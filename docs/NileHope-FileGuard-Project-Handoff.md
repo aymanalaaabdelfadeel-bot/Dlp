@@ -34,7 +34,7 @@ Earlier isolated Docker and recovery tests ran in the assistant's remote Linux w
 | Linux file monitoring | Observe changes in selected folders, in addition to system health |
 | First recovery scope | One disposable lab folder, with separate repository and state directories |
 | Recovery behavior | Preserve stable versions and restore after deletion according to local policy |
-| Initial controls | Monitoring first; remote restrictions and directory writes disabled |
+| Initial controls | Monitoring first; remote commands on from install (the ransomware SMB cut needs them); directory writes disabled until approvals are configured |
 | Database inspection | MySQL Workbench on the user's PC |
 | Repository | Public repository owned by `Ziadsalah25` |
 | Working preference | Explain steps and ask about meaningful feature, scope, and architecture choices |

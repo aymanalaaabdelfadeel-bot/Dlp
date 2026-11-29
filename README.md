@@ -167,9 +167,10 @@ hospital files. The response runs by itself in two independent steps:
 1. the file server closes the offending account's SMB sessions (`cut_smb_user`, run by the worker),
 2. the console disables the account in Active Directory over the same LDAPS connection sign-in uses.
 
-Either step can fail alone - remote commands disabled on that worker, a domain controller that cannot
-be reached, a service account without rights on the OU - and the email names exactly which step
-worked and which did not. Reporting "handled" when half of it ran would be worse than not responding.
+Either step can fail alone - remote commands turned off on the console, a file server enrolled with the
+wrong role, a domain controller that cannot be reached, a service account without rights on the OU -
+and the email names exactly which step worked and which did not. Remote commands are on from install
+for this reason; `-MonitoringOnly` turns them off for a console that only watches. Reporting "handled" when half of it ran would be worse than not responding.
 
 **Nothing is cut** for an allowlisted account, an allowlisted machine, or inside the nightly backup
 window (20:00-06:00 server time by default, wraps past midnight). That is what keeps Veeam and the

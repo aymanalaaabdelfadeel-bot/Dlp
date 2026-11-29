@@ -9,6 +9,7 @@ param(
   [string]$InstallDir = "$env:ProgramData\NileHopeDLP",
   [string]$DatabaseUrl = '',
   [switch]$EnableRemoteCommands,
+  [switch]$MonitoringOnly,
   [switch]$EnableDirectoryApprovals,
   [string]$LdapUri = '',
   [string]$LdapBindDn = '',
@@ -96,7 +97,7 @@ $secret = New-Secret; $enroll = New-Secret
 if ($old) { $secret = $old.SECRET_KEY; $enroll = $old.ENROLL_TOKEN }
 $config = @{
   FC_ENV='production'; SECRET_KEY=$secret; ENROLL_TOKEN=$enroll; DATABASE_URL=$DatabaseUrl
-  ENABLE_REMOTE_COMMANDS='0'; ENABLE_DIRECTORY_WRITES='0'; STAFF_REQUESTS_ENABLED='0'; AD_GROUP_PREFIX='FC-'
+  ENABLE_REMOTE_COMMANDS='1'; ENABLE_DIRECTORY_WRITES='0'; STAFF_REQUESTS_ENABLED='0'; AD_GROUP_PREFIX='FC-'
   TLS_CERTIFICATE_FILE=(Join-Path $tlsDir 'server-fullchain.pem')
   TLS_PRIVATE_KEY_FILE=(Join-Path $tlsDir 'server.key')
   TLS_BIND_ADDRESS=$BindAddress; TLS_PORT=[string]$HttpsPort
@@ -108,7 +109,11 @@ if ($old) {
     if ($old.PSObject.Properties.Name -contains $name) { $config[$name] = [string]$old.$name }
   }
 }
-if ($EnableRemoteCommands) { $config.ENABLE_REMOTE_COMMANDS='1' }
+# Remote commands are on from the start: the automatic ransomware response closes the offending
+# account's SMB sessions with one, and a monitoring-only console cannot stop a burst. This also turns
+# them on for a reinstall over an older monitoring-only install, which is intended. EnableRemoteCommands
+# is accepted for older install lines and no longer changes anything; MonitoringOnly is the opt-out.
+if ($MonitoringOnly) { $config.ENABLE_REMOTE_COMMANDS='0' }
 if ($EnableDirectoryApprovals) {
   $credential = Get-Credential -UserName $LdapBindDn -Message 'Delegated AD group-membership account (not Domain Admin)'
   if (-not $credential) { throw 'No AD credential supplied.' }

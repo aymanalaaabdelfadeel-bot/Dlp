@@ -1,6 +1,6 @@
 # MySQL on EXAMPLE-FILE01; Workbench on your PC
 
-The console test is monitoring-only. Remote commands and directory writes are disabled by default; no USB, SMB session, NTFS or GPO changes are part of the initial connection test.
+The console test starts with remote commands on, because the automatic ransomware response needs them; nothing runs unless an administrator or the response sends a command. Directory writes are disabled by default; no USB, SMB session, NTFS or GPO changes are part of the initial connection test.
 
 ## Connection layout
 

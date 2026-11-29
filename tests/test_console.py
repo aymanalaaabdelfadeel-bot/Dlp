@@ -224,3 +224,12 @@ def test_production_cannot_use_mock_approvals(monkeypatch):
     monkeypatch.delenv('LDAP_URI', raising=False)
     with pytest.raises(RuntimeError, match='LDAPS'):
         create_app({'ENABLE_DIRECTORY_WRITES': True})
+
+
+def test_remote_commands_are_on_unless_turned_off(monkeypatch):
+    """The ransomware response needs remote commands, so a fresh install is not monitoring-only."""
+    monkeypatch.delenv('FC_ENV', raising=False)
+    monkeypatch.delenv('ENABLE_REMOTE_COMMANDS', raising=False)
+    assert create_app({'TESTING': True, 'SECRET_KEY': 'x'}).config['ENABLE_REMOTE_COMMANDS'] is True
+    monkeypatch.setenv('ENABLE_REMOTE_COMMANDS', '0')
+    assert create_app({'TESTING': True, 'SECRET_KEY': 'x'}).config['ENABLE_REMOTE_COMMANDS'] is False

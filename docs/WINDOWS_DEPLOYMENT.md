@@ -56,7 +56,16 @@ Replace the example URL, LAN address, and certificate paths with the actual valu
 5. Registers the web and expiry-worker startup tasks as LOCAL SERVICE with restart behavior; the web application serves TLS directly.
 6. Starts those tasks. Do not expose any loopback-only HTTP listener to client networks.
 
-The initial test leaves remote commands and directory writes disabled. Use `-EnableRemoteCommands` for a later control test; supply real LDAPS settings for approvals. An installer message that tasks started is not proof that HTTPS or hospital connectivity works; perform the checks below.
+The installer turns **remote commands on** and leaves them on. The automatic ransomware response closes the offending account's SMB sessions with a remote command, so a monitoring-only console cannot stop a burst; this is a one-time decision at install, not a switch to revisit. `-MonitoringOnly` is the only opt-out, and it turns them off for the whole console. Directory writes stay disabled until you supply real LDAPS settings for approvals. An installer message that tasks started is not proof that HTTPS or hospital connectivity works; perform the checks below.
+
+### Enable remote commands on each file server, once
+
+The switch is the console setting `ENABLE_REMOTE_COMMANDS` in `C:\ProgramData\NileHopeDLP\runtime.json`; every enrolled agent follows it, so you set it once per console rather than once per server. After the file servers are enrolled, confirm two things:
+
+1. The console Settings page shows remote commands as enabled (no "monitoring only" banner), or `runtime.json` has `"ENABLE_REMOTE_COMMANDS": "1"`.
+2. Each file server was enrolled with the file-server role, because `cut_smb_user` refuses to run on any other role.
+
+A reinstall keeps remote commands on unless you pass `-MonitoringOnly`. A test burst on one lab file server is the proof: the agent returns "Closed N SMB session(s)" in the audit trail instead of "Remote commands are disabled in monitoring mode".
 
 For PostgreSQL, pass `-DatabaseUrl` with your actual connection URL, supplied locally from a protected input/variable. URL-encode special characters in credentials, and configure database TLS as required by the hospital. Do not paste the URL into chat. The installer does not migrate an existing database.
 
