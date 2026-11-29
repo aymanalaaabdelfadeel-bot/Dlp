@@ -93,3 +93,24 @@ Tested: 28 recovery-engine scenarios and 77 Python tests, ruff clean, console pr
    save stores nothing; an SMTP failure is recorded and does not stop the next machine.
 4. **Tests**: 117 Python tests (9 new for alerts: silence detection, cooldown, recovery notice, SMTP
    failure isolation, validation, role denial, the test button, and the environment-held password).
+
+## Round 7 — Nov 30, 2026: Active Directory sign-in over LDAPS
+
+1. **LDAPS by default.** `ad_auth` binds over TLS with `CERT_REQUIRED` (optional CA file) on 636, or
+   StartTLS on 389. Plain `ldap` is refused by validation, so a bind password cannot cross the network
+   in clear.
+2. **Two binds, no password stored.** The read-only service account finds the user by `sAMAccountName`;
+   a second bind as that user verifies the password; `memberOf` decides the role through the configured
+   group map (highest role wins). The user's password only ever reaches the TLS connection.
+3. **Mirrored accounts.** A successful AD sign-in creates or updates a local `admins` row with
+   `source='ad'` and a random local hash, so it cannot be used for a local password sign-in. A local
+   account of the same name always wins, which keeps the break-glass account out of AD's reach. An AD
+   user whose groups map to nothing is refused and audited (`ad_denied:no-mapped-group`).
+4. **Secrets and audit.** The service account password comes from `FC_LDAP_PASSWORD`; the settings row
+   holds the bind DN and never the password. Sign-ins are audited as `login` with `success_ad`,
+   `failed`, `ad_denied:<reason>` or `ad_error:<reason>`, and the settings save is audited as
+   `ad.settings.save` (admin role only).
+5. **Tests**: 9 new Python tests with the directory replaced by a stub (mapped role, wrong password,
+   unmapped group, local break-glass precedence, mirrored account cannot use a local password, no
+   attempt when switched off, no password in the audit trail, validation and role gating, role
+   precedence). The ldap3 calls themselves still need a real domain controller.

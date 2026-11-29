@@ -1,0 +1,183 @@
+"""Active Directory sign-in over LDAPS: mapped roles, local break-glass, nothing secret in the log."""
+
+import pytest
+from app import ad_auth, audit, db
+from werkzeug.security import generate_password_hash
+
+PASSWORD = 'TestPassword123!'
+AD_PASSWORD = 'Directory-Password-9'
+IT_GROUP = 'CN=FileGuard-IT,OU=Groups,DC=hospital,DC=local'
+DOC_GROUP = 'CN=FileGuard-Docs,OU=Groups,DC=hospital,DC=local'
+
+SETTINGS = {
+    'enabled': True,
+    'server': 'dc01.hospital.local',
+    'port': 636,
+    'transport': 'ldaps',
+    'base_dn': 'DC=hospital,DC=local',
+    'bind_dn': 'CN=svc-fileguard,OU=Service,DC=hospital,DC=local',
+    'ca_cert_file': '/etc/ssl/certs/hospital-ca.pem',
+    'group_map': {IT_GROUP: 'admin', DOC_GROUP: 'viewer'},
+}
+
+
+def sign_in(client, username, password):
+    token = client.get('/api/console/session').json['csrf']
+    return client.post(
+        '/api/console/login',
+        json={'username': username, 'password': password},
+        headers={'X-CSRF-Token': token},
+    )
+
+
+def admin_headers(client):
+    result = sign_in(client, 'admin', PASSWORD)
+    assert result.status_code == 200, result.json
+    return {'X-CSRF-Token': result.json['csrf']}
+
+
+def add_account(username, role='viewer', source='local'):
+    db.q(
+        'INSERT INTO admins (username,password_hash,created_at,role,active,must_change_password,source) '
+        'VALUES (?,?,?,?,1,0,?)',
+        (username, generate_password_hash(PASSWORD), audit.now(), role, source),
+    )
+
+
+@pytest.fixture(autouse=True)
+def application_context(app):
+    with app.app_context():
+        yield
+
+
+def enable_directory(client):
+    headers = admin_headers(client)
+    response = client.post('/api/console/ad', json=SETTINGS, headers=headers)
+    assert response.status_code == 200, response.json
+    return headers
+
+
+def fake_directory(monkeypatch, groups_by_user=None, password=AD_PASSWORD):
+    groups_by_user = groups_by_user or {}
+    calls = []
+
+    def verify(username, supplied):
+        calls.append(username)
+        if supplied != password:
+            return None
+        return {
+            'dn': f'CN={username},OU=Staff,DC=hospital,DC=local',
+            'display': username.replace('.', ' ').title(),
+            'groups': groups_by_user.get(username, [IT_GROUP]),
+        }
+
+    monkeypatch.setattr(ad_auth, 'verify', verify)
+    return calls
+
+
+def test_a_directory_user_signs_in_and_gets_the_role_their_group_maps_to(app, client, monkeypatch):
+    enable_directory(client)
+    fake_directory(monkeypatch, {'it.mona': [DOC_GROUP, IT_GROUP]})  # both groups: the higher wins
+    result = sign_in(client, 'it.mona', AD_PASSWORD)
+    assert result.status_code == 200, result.json
+    assert result.json['role'] == 'admin'
+    assert result.json['must_change_password'] is False
+    with app.app_context():
+        row = db.q('SELECT role,source FROM admins WHERE username=?', ('it.mona',), one=True)
+        outcome = db.q("SELECT outcome FROM audit WHERE action='login' AND actor=?", ('it.mona',), one=True)
+    assert row['role'] == 'admin' and row['source'] == 'ad'
+    assert outcome['outcome'] == 'success_ad'
+
+
+def test_a_wrong_directory_password_is_a_normal_failure(app, client, monkeypatch):
+    enable_directory(client)
+    fake_directory(monkeypatch)
+    assert sign_in(client, 'it.mona', 'not-the-password').status_code == 401
+    with app.app_context():
+        assert db.q("SELECT COUNT(*) AS c FROM admins WHERE username=?", ('it.mona',), one=True)['c'] == 0
+        row = db.q("SELECT outcome FROM audit WHERE action='login' AND target=?", ('it.mona',), one=True)
+    assert row['outcome'] == 'failed'
+
+
+def test_a_directory_user_without_a_mapped_group_is_refused_and_recorded(app, client, monkeypatch):
+    enable_directory(client)
+    fake_directory(monkeypatch, {'nurse.raw': ['CN=All Staff,OU=Groups,DC=hospital,DC=local']})
+    response = sign_in(client, 'nurse.raw', AD_PASSWORD)
+    assert response.status_code == 403
+    with app.app_context():
+        row = db.q("SELECT outcome FROM audit WHERE action='login' AND target=?", ('nurse.raw',), one=True)
+        assert db.q("SELECT COUNT(*) AS c FROM admins WHERE username=?", ('nurse.raw',), one=True)['c'] == 0
+    assert row['outcome'] == 'ad_denied:no-mapped-group'
+
+
+def test_a_local_account_of_the_same_name_keeps_its_local_password(app, client, monkeypatch):
+    # The fixture's 'admin' account is local: that is the break-glass account.
+    enable_directory(client)
+    fake_directory(monkeypatch, {'admin': [DOC_GROUP]})
+    # The local password still works and the role is not taken over by the directory.
+    local = sign_in(client, 'admin', PASSWORD)
+    assert local.status_code == 200 and local.json['role'] == 'admin'
+    # The directory password for that name does not open the console.
+    client.post('/api/console/logout', json={}, headers={'X-CSRF-Token': local.json['csrf']})
+    assert sign_in(client, 'admin', AD_PASSWORD).status_code == 401
+    with app.app_context():
+        row = db.q('SELECT role,source FROM admins WHERE username=?', ('admin',), one=True)
+    assert row['role'] == 'admin' and row['source'] == 'local'
+
+
+def test_a_directory_mirrored_account_cannot_be_used_with_a_local_password(app, client, monkeypatch):
+    enable_directory(client)
+    fake_directory(monkeypatch)
+    assert sign_in(client, 'it.mona', AD_PASSWORD).status_code == 200
+    client.post('/api/console/logout', json={})
+    assert sign_in(client, 'it.mona', 'some-local-guess-1').status_code == 401
+
+
+def test_directory_sign_in_is_not_attempted_when_it_is_switched_off(app, client, monkeypatch):
+    calls = fake_directory(monkeypatch)
+    assert sign_in(client, 'it.mona', AD_PASSWORD).status_code == 401
+    assert calls == []
+
+
+def test_the_directory_password_never_reaches_the_audit_trail(app, client, monkeypatch):
+    enable_directory(client)
+    fake_directory(monkeypatch)
+    assert sign_in(client, 'it.mona', AD_PASSWORD).status_code == 200
+    with app.app_context():
+        trail = db.q('SELECT actor,action,target,outcome FROM audit')
+        stored = db.q('SELECT * FROM ad_settings WHERE id=1', one=True)
+    text = ' '.join(
+        str(row[column]) for row in trail for column in ('actor', 'action', 'target', 'outcome')
+    )
+    assert AD_PASSWORD not in text
+    assert AD_PASSWORD not in ' '.join(str(value) for value in tuple(stored))
+
+
+def test_directory_settings_are_validated_and_only_an_admin_may_save_them(app, client):
+    with app.app_context():
+        add_account('it.supervisor', 'approver')
+    viewer = sign_in(client, 'it.supervisor', PASSWORD)
+    assert viewer.status_code == 200
+    viewer_headers = {'X-CSRF-Token': viewer.json['csrf']}
+    assert client.post('/api/console/ad', json=SETTINGS, headers=viewer_headers).status_code == 403
+
+    headers = admin_headers(client)
+    for bad in (
+        {**SETTINGS, 'transport': 'ldap'},          # plain LDAP is refused
+        {**SETTINGS, 'group_map': {IT_GROUP: 'owner'}},
+        {**SETTINGS, 'base_dn': ''},
+        {**SETTINGS, 'port': 0},
+        {**SETTINGS, 'enabled': 'yes'},
+        {**SETTINGS, 'group_map': {'not a dn': 'admin'}},
+    ):
+        assert client.post('/api/console/ad', json=bad, headers=headers).status_code == 400, bad
+    page = client.get('/api/console/ad').json
+    assert page['can_edit'] is True
+    assert page['settings']['transport'] == 'ldaps'
+
+
+def test_the_role_mapping_picks_the_highest_group():
+    mapping = {IT_GROUP.lower(): 'admin', DOC_GROUP.lower(): 'viewer'}
+    assert ad_auth.role_for([DOC_GROUP], mapping) == 'viewer'
+    assert ad_auth.role_for([DOC_GROUP, IT_GROUP], mapping) == 'admin'
+    assert ad_auth.role_for(['CN=Other,DC=hospital,DC=local'], mapping) is None

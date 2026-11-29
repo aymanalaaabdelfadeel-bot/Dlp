@@ -97,6 +97,25 @@ sign-in; the `create-admin` CLI remains the bootstrap and reset path.
 - Retention is opt-in (`maxVersionsPerFile`, default 0 keeps every version); remote restore commands are still not implemented. Watch lab capacity.
 - Console accounts have viewer, approver and admin roles. Responsible-user attribution, signed installers, USN Journal tracking, and production deployment are later phases.
 
+## Directory sign-in (AD over LDAPS)
+
+The console can authenticate people against Active Directory. Configure it under Settings: server,
+port (636 by default), LDAPS or StartTLS on 389, base DN, bind DN, an optional CA certificate file, and
+a group-to-role map (`admin`, `approver`, `viewer`). Plain LDAP is refused on purpose: the bind
+password would cross the network in clear.
+
+How a sign-in works: the console binds with the read-only service account over TLS, finds the user by
+`sAMAccountName`, binds again as that user to verify the password, then reads `memberOf` and takes the
+highest role any mapped group grants. The account is mirrored in `admins` with `source='ad'` and a
+random local hash, so it can never be used for a local password sign-in. A local account of the same
+name always wins: AD cannot take over the break-glass account. An AD user whose groups map to nothing
+is refused and the refusal is audited. Passwords for directory accounts are policed by AD, not by the
+console's own length rule.
+
+The service account password is read from `FC_LDAP_PASSWORD` in the console's environment and is never
+stored or logged; the bind DN is not a secret, the password is. Sign-ins are audited as `login` with
+outcome `success_ad`, `failed`, `ad_denied:<reason>` or `ad_error:<reason>`.
+
 ## Offline alerts
 
 The console can email a list of people when a machine stops sending heartbeats. Settings live on the

@@ -1,0 +1,229 @@
+"""Active Directory sign-in over LDAPS for the console.
+
+Local accounts stay the break-glass path. An AD account is created on first successful sign-in and
+mirrors the role its group maps to; its stored local hash is random, so it can never be used to sign
+in locally. Bind credentials are never logged, and the user's password only ever reaches the TLS
+connection that verifies it.
+"""
+
+import json
+import os
+import re
+import secrets
+
+from werkzeug.security import generate_password_hash
+
+from . import audit, db
+
+TRANSPORTS = ("ldaps", "starttls")
+ROLES = ("viewer", "approver", "admin")
+MAX_GROUPS = 50
+_DN = re.compile(r"[A-Za-z0-9 _.,=+@-]{3,400}")
+
+
+def _row():
+    row = db.q("SELECT * FROM ad_settings WHERE id=1", one=True)
+    if row:
+        return row
+    try:
+        db.q(
+            "INSERT INTO ad_settings (id,enabled,server,port,transport,base_dn,bind_dn,group_map,ca_cert_file,"
+            "updated_at,updated_by) VALUES (1,0,'',636,'ldaps','','','{}','','','')"
+        )
+    except db.IntegrityError:
+        pass
+    return db.q("SELECT * FROM ad_settings WHERE id=1", one=True)
+
+
+def current():
+    row = _row()
+    try:
+        groups = json.loads(row["group_map"] or "{}")
+    except ValueError:
+        groups = {}
+    return {
+        "enabled": bool(row["enabled"]),
+        "server": row["server"],
+        "port": int(row["port"]),
+        "transport": row["transport"],
+        "base_dn": row["base_dn"],
+        "bind_dn": row["bind_dn"],
+        "ca_cert_file": row["ca_cert_file"],
+        "group_map": groups,
+        "bind_password_set": bool(os.environ.get("FC_LDAP_PASSWORD")),
+        "updated_at": row["updated_at"],
+        "updated_by": row["updated_by"],
+    }
+
+
+def normalize(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("Send the directory settings as a JSON object.")
+    enabled = payload.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled must be true or false.")
+    server = str(payload.get("server", "")).strip()
+    if enabled and not re.fullmatch(r"[A-Za-z0-9.-]{1,255}", server):
+        raise ValueError("Enter the directory server name, for example dc01.hospital.local.")
+    try:
+        port = int(payload.get("port", 636))
+    except (TypeError, ValueError):
+        raise ValueError("The port must be a number.") from None
+    if not 1 <= port <= 65535:
+        raise ValueError("The port must be between 1 and 65535.")
+    transport = str(payload.get("transport", "ldaps")).strip().lower()
+    if transport not in TRANSPORTS:
+        # Plain LDAP is refused on purpose: the bind password would cross the network in clear.
+        raise ValueError("Use ldaps (636) or starttls (389). Plain LDAP is refused.")
+    base_dn = str(payload.get("base_dn", "")).strip()
+    bind_dn = str(payload.get("bind_dn", "")).strip()
+    ca_cert_file = str(payload.get("ca_cert_file", "")).strip()
+    if enabled:
+        for label, value in (("base DN", base_dn), ("bind DN", bind_dn)):
+            if not _DN.fullmatch(value):
+                raise ValueError(f"Enter the {label}, for example DC=hospital,DC=local.")
+    group_map = payload.get("group_map", {})
+    if not isinstance(group_map, dict):
+        raise ValueError("Send group_map as an object of group DN to role.")
+    if len(group_map) > MAX_GROUPS:
+        raise ValueError(f"Map at most {MAX_GROUPS} groups.")
+    cleaned = {}
+    for group, role in group_map.items():
+        group = str(group).strip()
+        role = str(role).strip().lower()
+        if role not in ROLES:
+            raise ValueError(f"'{role}' is not a role. Use viewer, approver or admin.")
+        if not group:
+            continue
+        if "=" not in group or not _DN.fullmatch(group):
+            raise ValueError(f"'{group}' is not a group distinguished name.")
+        cleaned[group.lower()] = role
+    return {
+        "enabled": 1 if enabled else 0,
+        "server": server,
+        "port": port,
+        "transport": transport,
+        "base_dn": base_dn,
+        "bind_dn": bind_dn,
+        "ca_cert_file": ca_cert_file,
+        "group_map": json.dumps(cleaned, sort_keys=True),
+    }
+
+
+def save(payload, actor):
+    values = normalize(payload)
+    _row()
+    with db.transaction():
+        db.q(
+            "UPDATE ad_settings SET enabled=?,server=?,port=?,transport=?,base_dn=?,bind_dn=?,group_map=?,"
+            "ca_cert_file=?,updated_at=?,updated_by=? WHERE id=1",
+            (
+                values["enabled"], values["server"], values["port"], values["transport"], values["base_dn"],
+                values["bind_dn"], values["group_map"], values["ca_cert_file"], audit.now(), actor,
+            ),
+        )
+        audit.log(
+            actor, "ad.settings.save", "directory sign-in",
+            ("on" if values["enabled"] else "off") + f", {values['transport']} {values['port']}, "
+            + f"{len(json.loads(values['group_map']))} groups",
+        )
+    return current()
+
+
+def role_for(groups, group_map):
+    """The highest role any of the user's groups maps to, or None when nothing matches."""
+    order = {"viewer": 0, "approver": 1, "admin": 2}
+    found = None
+    for group in groups:
+        role = group_map.get(str(group).strip().lower())
+        if role and (found is None or order[role] > order[found]):
+            found = role
+    return found
+
+
+def verify(username, password):
+    """Bind as the user over TLS and return {dn, display, groups} or None for a bad password.
+
+    Everything that touches ldap3 lives in _lookup, so tests replace one function and never need a
+    directory. The user's password is passed straight to the TLS bind and is not stored or logged.
+    """
+    settings = current()
+    if not settings["enabled"] or not settings["server"]:
+        return None
+    return _lookup(settings, username, password)
+
+
+def _lookup(settings, username, password):
+    import ssl
+
+    from ldap3 import ALL, Connection, Server, Tls
+    from ldap3.utils.conv import escape_filter_chars
+
+    tls = Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=settings["ca_cert_file"] or None)
+    server = Server(
+        settings["server"], port=settings["port"], use_ssl=settings["transport"] == "ldaps",
+        tls=tls, get_info=ALL, connect_timeout=8,
+    )
+    service = Connection(
+        server, user=settings["bind_dn"], password=os.environ.get("FC_LDAP_PASSWORD", ""),
+        auto_bind=True, read_only=True, receive_timeout=8,
+    )
+    try:
+        escaped = escape_filter_chars(username)
+        if not service.search(
+            settings["base_dn"], f"(sAMAccountName={escaped})",
+            attributes=["distinguishedName", "displayName", "memberOf", "sAMAccountName"],
+            size_limit=2,
+        ) or not service.entries:
+            return None
+        entry = service.entries[0]
+        dn = str(entry.entry_dn)
+        groups = [str(group) for group in (entry.memberOf or [])]
+        display = str(entry.displayName) if entry.displayName else username
+    finally:
+        service.unbind()
+    user = Connection(server, user=dn, password=password, auto_bind=True, read_only=True, receive_timeout=8)
+    try:
+        if not user.bound:
+            return None
+    finally:
+        user.unbind()
+    return {"dn": dn, "display": display, "groups": groups}
+
+
+def sign_in(username, password):
+    """Authenticate through AD and mirror the account locally. Returns (role, created) or raises ValueError.
+
+    The caller audits the outcome; this function never logs the password.
+    """
+    settings = current()
+    if not settings["enabled"] or not settings["server"]:
+        return None
+    result = verify(username, password)
+    if not result:
+        return None
+    role = role_for(result["groups"], settings["group_map"])
+    if not role:
+        raise PermissionError("no-mapped-group")
+    existing = db.q("SELECT role, active, source FROM admins WHERE username=?", (username,), one=True)
+    if existing and not existing["active"]:
+        raise PermissionError("disabled")
+    if existing and existing["source"] == "local":
+        # A local account of the same name wins: AD must not take over the break-glass account.
+        return None
+    created = False
+    with db.transaction():
+        if existing:
+            if existing["role"] != role:
+                db.q("UPDATE admins SET role=? WHERE username=?", (role, username))
+                audit.log(username, "user.role", username, role + " (directory group)")
+        else:
+            # A random local hash: this account cannot be used for a local password sign-in.
+            db.q(
+                "INSERT INTO admins (username,password_hash,created_at,role,active,must_change_password,source) "
+                "VALUES (?,?,?,?,1,0,'ad')",
+                (username, generate_password_hash(secrets.token_urlsafe(32)), audit.now(), role),
+            )
+            created = True
+            audit.log(username, "user.create", username, role + " (directory)")
+    return role, created

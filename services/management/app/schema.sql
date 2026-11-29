@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS admins (
   id {PK}, username VARCHAR(64) UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL,
   role VARCHAR(16) NOT NULL DEFAULT 'admin', active INTEGER NOT NULL DEFAULT 1,
-  must_change_password INTEGER NOT NULL DEFAULT 0);
+  must_change_password INTEGER NOT NULL DEFAULT 0, source VARCHAR(8) NOT NULL DEFAULT 'local');
 CREATE TABLE IF NOT EXISTS devices (
   id {PK}, hostname VARCHAR(63) UNIQUE NOT NULL, win_user TEXT, department TEXT, ip TEXT, mac TEXT,
   agent_version TEXT, ring VARCHAR(16) NOT NULL DEFAULT 'pilot', api_key_hash VARCHAR(64) NOT NULL,
@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS recovery_agents (
   device_id INTEGER PRIMARY KEY, host_name VARCHAR(63) NOT NULL, mode VARCHAR(16) NOT NULL,
   protected_root VARCHAR(400) NOT NULL, monitoring_status VARCHAR(20) NOT NULL,
   message TEXT NOT NULL, reported_at VARCHAR(40) NOT NULL);
+CREATE TABLE IF NOT EXISTS ad_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, server TEXT NOT NULL DEFAULT '', port INTEGER NOT NULL DEFAULT 636,
+  transport VARCHAR(10) NOT NULL DEFAULT 'ldaps', base_dn TEXT NOT NULL DEFAULT '', bind_dn TEXT NOT NULL DEFAULT '',
+  group_map TEXT NOT NULL DEFAULT '{}', ca_cert_file TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS alert_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 0, smtp_host TEXT NOT NULL DEFAULT '', smtp_port INTEGER NOT NULL DEFAULT 587,
   smtp_security VARCHAR(10) NOT NULL DEFAULT 'starttls', smtp_username TEXT NOT NULL DEFAULT '',

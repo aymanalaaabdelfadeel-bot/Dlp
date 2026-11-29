@@ -212,6 +212,7 @@ def migrate_monitoring():
             "role": "VARCHAR(16) NOT NULL DEFAULT 'admin'",
             "active": "INTEGER NOT NULL DEFAULT 1",
             "must_change_password": "INTEGER NOT NULL DEFAULT 0",
+            "source": "VARCHAR(8) NOT NULL DEFAULT 'local'",
         },
         "alert_settings": {
             "offline_seconds": "INTEGER NOT NULL DEFAULT 30",

@@ -63,6 +63,24 @@ def login():
                 if row["must_change_password"]:
                     return redirect(url_for("main.change_password"))
                 return redirect(url_for("main.overview"))
+            from . import ad_auth
+
+            try:
+                directory = ad_auth.sign_in(user, pw)
+            except PermissionError:
+                audit.log(None, "login", user or "-", "ad_denied")
+                flash("This directory account may not use the console.", "error")
+                return render_template("login.html")
+            except Exception as exc:
+                audit.log(None, "login", user or "-", "ad_error:" + str(exc)[:120])
+                flash("The directory is not reachable right now. Try again or use a local account.", "error")
+                return render_template("login.html")
+            if directory is not None:
+                session.clear()
+                session.permanent = True
+                session["admin"], session["csrf"] = user, secrets.token_hex(16)
+                audit.log(user, "login", "-", "success_ad")
+                return redirect(url_for("main.overview"))
             audit.log(None, "login", user or "-", "failed")
             flash("Wrong username or password.", "error")
     return render_template("login.html")

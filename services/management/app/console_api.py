@@ -110,7 +110,9 @@ def login():
         one=True,
     )
     if not account_row or not check_password_hash(account_row["password_hash"], password):
-        audit.log(None, "login", username or "-", "failed")
+        directory = _directory_sign_in(username, password)
+        if directory is not None:
+            return directory
         return jsonify(error="The username or password is incorrect."), 401
     if not account_row["active"]:
         audit.log(None, "login", username, "disabled")
@@ -126,6 +128,50 @@ def login():
         csrf=session["csrf"],
         must_change_password=bool(account_row["must_change_password"]),
     )
+
+
+def _directory_sign_in(username, password):
+    """AD sign-in when the local password does not match. None means 'fall through to the error'."""
+    from . import ad_auth
+
+    try:
+        result = ad_auth.sign_in(username, password)
+    except PermissionError as exc:
+        audit.log(None, "login", username or "-", f"ad_denied:{exc}")
+        return jsonify(error="This directory account may not use the console."), 403
+    except Exception as exc:  # directory down, TLS, bad service bind: say so, never guess
+        audit.log(None, "login", username or "-", "ad_error:" + str(exc)[:120])
+        return jsonify(error="The directory is not reachable right now. Try again or use a local account."), 503
+    if result is None:
+        audit.log(None, "login", username or "-", "failed")
+        return None
+    role = result[0]
+    session.clear()
+    session.permanent = True
+    session["admin"], session["csrf"] = username, secrets.token_hex(24)
+    session["role"] = role
+    audit.log(username, "login", "-", "success_ad")
+    return jsonify(user=username, role=role, csrf=session["csrf"], must_change_password=False)
+
+
+@console.get("/ad")
+@authenticated
+def ad_get():
+    from . import ad_auth
+
+    return jsonify(
+        settings=ad_auth.current(),
+        can_edit=auth.permitted(g.account["role"], "admin"),
+        roles=list(auth.ROLES),
+    )
+
+
+@console.post("/ad")
+@requires("admin")
+def ad_save():
+    from . import ad_auth
+
+    return jsonify(settings=ad_auth.save(body(), session["admin"]))
 
 
 @console.post("/logout")
