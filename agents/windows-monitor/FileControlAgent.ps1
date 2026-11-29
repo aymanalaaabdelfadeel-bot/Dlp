@@ -26,8 +26,11 @@ $CorrelationFile = Join-Path $Dir 'event-correlation.json'
 $ResultFile = Join-Path $Dir 'pending-result.json'
 $UsbFile = Join-Path $Dir 'usb-before.json'
 $LogFile = Join-Path $Dir 'agent.log'
+$UsageStateFile = Join-Path $Dir 'usage-state.json'
+$UsageTaskFile = Join-Path $Dir 'usage-task.json'
 $Device = $env:COMPUTERNAME
 $script:Folders = @()
+$script:Usage = $null
 New-Item -ItemType Directory -Force $Dir | Out-Null
 function Write-AgentLog($Message) {
   if ((Test-Path $LogFile) -and (Get-Item $LogFile).Length -gt 5MB) { Move-Item $LogFile "$LogFile.1" -Force }
@@ -125,6 +128,51 @@ function Process-Command($cmd) {
 function Refresh-Config {
   $config = Send '/api/agent/config' $null $true 'Get'
   $script:Folders = @($config.folders)
+  $script:Usage = $config.usage
+}
+
+function Parse-Utc($value) {
+  if (-not $value) { return $null }
+  try {
+    return [datetime]::Parse([string]$value, [System.Globalization.CultureInfo]::InvariantCulture,
+      [System.Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime()
+  } catch { return $null }
+}
+
+function Maybe-Start-UsageScan {
+  # The console decides the schedule; this only starts the walk when it is due, in its own process,
+  # so heartbeats and the event tail keep running while a 25 TB share is counted.
+  if ($Role -ne 'fileserver') { return }
+  if (-not $script:Usage -or -not $script:Usage.enabled) { return }
+  if (-not $script:Folders.Count) { return }
+  $now = Get-Date
+  $state = $null
+  if (Test-Path $UsageStateFile) {
+    try { $state = Get-Content $UsageStateFile -Raw | ConvertFrom-Json } catch { $state = $null }
+  }
+  if ($state -and $state.startedAt -and -not $state.lastRun) {
+    $running = Parse-Utc $state.startedAt
+    if ($running -and ($now - $running).TotalMinutes -lt 360) { return }  # still walking, or died mid-walk
+  }
+  $last = $null
+  if ($state -and $state.lastRun) { $last = Parse-Utc $state.lastRun }
+  if (-not $last -and $script:Usage.last_scan_finished) { $last = Parse-Utc $script:Usage.last_scan_finished }
+  $interval = [int]$script:Usage.interval_hours
+  if ($interval -lt 1) { $interval = 24 }
+  if ($last -and ($now - $last).TotalHours -lt $interval) { return }
+  $startHour = [int]$script:Usage.start_hour
+  if ($now.Hour -lt $startHour -and $last -and ($now - $last).TotalHours -lt ($interval * 2)) { return }
+  @{ server=$Server; stateDir=$Dir; roots=@($script:Folders); exclude=@($script:Usage.exclude_names)
+     maxMinutes=360 } | ConvertTo-Json -Depth 4 | Set-Content $UsageTaskFile -Encoding UTF8
+  @{ startedAt=$now.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); lastRun=''; shares=@() } |
+    ConvertTo-Json -Depth 4 | Set-Content $UsageStateFile -Encoding UTF8
+  $scanScript = Join-Path $PSScriptRoot 'Invoke-UsageScan.ps1'
+  if (-not (Test-Path $scanScript)) { Write-AgentLog 'usage scan script missing'; return }
+  $launch = @('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$scanScript`"",'-TaskFile',"`"$UsageTaskFile`"")
+  if ($AllowInsecureLocalhost) { $launch += '-AllowInsecureLocalhost' }
+  if ($DirectConnection) { $launch += '-DirectConnection' }
+  Start-Process -FilePath 'powershell.exe' -ArgumentList $launch -WindowStyle Hidden
+  Write-AgentLog 'usage scan started'
 }
 function Heartbeat {
   $adapters = @(Get-NetAdapter | Where-Object Status -eq 'Up' | Sort-Object -Property @{Expression='HardwareInterface';Descending=$true},InterfaceIndex)
@@ -164,6 +212,7 @@ function Heartbeat {
   }
   $resp = Send '/api/agent/heartbeat' $body
   Process-Command $resp.command
+  Maybe-Start-UsageScan
 }
 function In-Scope($path) {
   # Compare share and relative path; FQDN/NetBIOS host spelling can differ.

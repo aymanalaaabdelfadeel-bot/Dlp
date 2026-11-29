@@ -14,8 +14,9 @@ import {
   ShieldCheck,
   UserCheck,
   X,
+  PieChart,
 } from "lucide-react";
-import { api, relative, type Row } from "./api";
+import { api, clock, relative, type Row } from "./api";
 
 /** Set or change your own password. The current one is always required. */
 export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
@@ -1116,6 +1117,206 @@ const AD_DEFAULTS = {
 /** The port each transport expects, applied when the transport changes. */
 const TRANSPORT_PORTS: Record<string, number> = { ldaps: 636, starttls: 389, ldap: 389 };
 
+function space(bytes: number) {
+  const value = Number(bytes || 0);
+  if (value >= 1024 ** 4) return `${(value / 1024 ** 4).toFixed(2)} TB`;
+  return `${(value / 1024 ** 3).toFixed(1)} GB`;
+}
+
+/** When the file server counts files per account, and what it skips while walking. */
+function ScanPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({
+    enabled: true,
+    interval_hours: 24,
+    start_hour: 2,
+    exclude_text: "",
+  });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/usage-settings");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        interval_hours: result.settings.interval_hours,
+        start_hour: result.settings.start_hour,
+        exclude_text: (result.settings.exclude_names || []).join("\n"),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/usage-settings", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: form.enabled,
+          interval_hours: Number(form.interval_hours),
+          start_hour: Number(form.start_hour),
+          exclude_names: String(form.exclude_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+        }),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setForm((current: any) => ({
+        ...current,
+        exclude_text: (result.settings.exclude_names || []).join("\n"),
+      }));
+      setNotice("Scan schedule saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const scope = data?.scope || [];
+  const scans = data?.scans || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Share usage scan</h2>
+          <p>
+            The file server counts files and space per account so the console can show
+            who keeps what. It reads names, sizes and owners, never file contents, and it
+            walks on its own schedule so a 25 TB share does not slow the watcher.
+          </p>
+        </div>
+        <PieChart size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Count share usage on a schedule</span>
+        </label>
+        <label>
+          <span>How often (hours, 1-168)</span>
+          <input
+            type="number"
+            min={1}
+            max={168}
+            value={form.interval_hours}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({ ...form, interval_hours: Number(e.target.value) })
+            }
+          />
+        </label>
+        <label>
+          <span>Not before (server hour, 0-23)</span>
+          <input
+            type="number"
+            min={0}
+            max={23}
+            value={form.start_hour}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, start_hour: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          <span>Folders to skip, one name per line (skipped at any depth)</span>
+          <textarea
+            rows={4}
+            value={form.exclude_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, exclude_text: e.target.value })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save scan settings
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          Scope follows the shares registered for monitoring: {scope.length} share
+          {scope.length === 1 ? "" : "s"} right now. Register or remove a share on the
+          Shares page and the scan follows it; there is no second list to keep in step.
+          A scan that cannot read every folder says so, and its totals cover what it
+          could read.
+        </p>
+      </form>
+      <div className="table-scroll" style={{ marginTop: 16 }}>
+        <table>
+          <thead>
+            <tr>
+              <th>SERVER</th>
+              <th>LAST SCAN FINISHED</th>
+              <th>ACCOUNTS</th>
+              <th>FILES</th>
+              <th>SPACE</th>
+            </tr>
+          </thead>
+          <tbody>
+            {scans.map((scan: Row) => (
+              <tr key={scan.id}>
+                <td>{scan.device}</td>
+                <td className="text-muted nowrap">{clock(scan.finished_at)}</td>
+                <td>{Number(scan.owner_count).toLocaleString()}</td>
+                <td>{Number(scan.file_count).toLocaleString()}</td>
+                <td>{space(scan.byte_count)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!scans.length && (
+        <p className="text-muted" style={{ marginTop: 12 }}>
+          No file server has reported a scan yet. The first one runs on the file server
+          after its next heartbeat, inside the window above.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function DirectoryPanel() {
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(AD_DEFAULTS);
@@ -1608,6 +1809,8 @@ export default function Settings({ session }: { session: any }) {
       <BurstPanel />
 
       <ResponsePanel />
+
+      <ScanPanel />
 
       <ReportPanel />
 

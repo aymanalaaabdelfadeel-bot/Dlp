@@ -123,11 +123,14 @@ def _body():
 @api.get("/config")
 @agent_required
 def agent_config(dev):
+    from . import usage_settings
+
     return jsonify(
         folders=configured_linux_paths(dev["hostname"])
         if dev["os_family"] == "linux"
         else configured_paths(dev["hostname"]),
         remote_commands_enabled=current_app.config["ENABLE_REMOTE_COMMANDS"],
+        usage=usage_settings.for_agent(dev),
     )
 
 

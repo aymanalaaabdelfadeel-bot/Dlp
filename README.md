@@ -185,6 +185,31 @@ the right to write `userAccountControl` on accounts in the target OU - delegated
 not Domain Admin. Every step is recorded: `response.cut`, `response.skipped`, `response.reenable`,
 `response.settings.save`, and a `security_responses` row per event carrying both step outcomes.
 
+## Share usage scan
+
+The console can show who keeps what on the shares: files and bytes per NTFS owner, and one row per
+file server for its newest scan. The file server does the counting; the console never walks a share
+and never copies a file list.
+
+- **What it reads:** names, sizes and owners. Not contents, not hashes.
+- **Where it runs:** on the file-server agent, in its own process, started when a scan is due. The
+  watcher and the heartbeat keep running while a 25 TB share is counted.
+- **When:** a cadence and a not-before hour on the Settings page (daily from 02:00 server time by
+  default), plus a skip list of folder names that are passed over at any depth
+  (`$RECYCLE.BIN`, `System Volume Information`, `~snapshots`, `.snapshot` by default).
+- **Scope:** the shares registered for monitoring. There is no second list to keep in step; add or
+  remove a share on the Shares page and the scan follows it.
+- **What it reports:** one summary per share with per-owner totals, plus how many folders it could
+  not read. A scan that hits its time limit says so and its totals cover what it walked.
+- **Where it lands:** `usage.scan` in the audit trail, one row per share; the page and the weekly
+  report read the newest scan per server. Owners show as the server reported them, including a SID
+  when an account no longer resolves.
+
+Cadence survives an agent restart: the heartbeat hands the agent the schedule and the time of its
+last stored scan, so a worker that was offline during its window catches up instead of skipping the
+day. An account with no files never appears; an empty page means no scan has run yet, and it says so
+rather than showing zeros.
+
 ## Weekly email report
 
 One plain-text email a week to the same recipients as the offline alerts. The Settings page sets the

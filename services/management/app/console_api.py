@@ -541,6 +541,33 @@ def usage_page():
     )
 
 
+@console.get("/usage-settings")
+@requires("approver")
+def usage_settings_get():
+    from . import usage, usage_settings
+
+    settings = usage_settings.current()
+    return jsonify(
+        settings=settings,
+        scope=folder_rows(),
+        scans=usage.latest(),
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/usage-settings")
+@requires("approver")
+def usage_settings_save():
+    from . import usage_settings
+
+    try:
+        settings = usage_settings.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
 @console.get("/audit/export")
 @requires("approver")
 def audit_export():
