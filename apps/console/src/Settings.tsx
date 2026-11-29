@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Save,
   CalendarClock,
+  ShieldOff,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -603,6 +604,277 @@ function ReportPanel() {
             ))}
           </div>
         </div>
+      )}
+    </section>
+  );
+}
+
+const RESPONSE_DEFAULTS = {
+  auto_respond: true,
+  cut_smb: true,
+  disable_ad: true,
+  allow_accounts: "",
+  allow_machines: "",
+  backup_window_enabled: true,
+  backup_start_hour: 20,
+  backup_end_hour: 6,
+};
+
+/** Automatic response to a confirmed burst: what it cuts, what it never touches, and how to undo it. */
+function ResponsePanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>(RESPONSE_DEFAULTS);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/response");
+      setData(result);
+      setForm({
+        ...result.settings,
+        allow_accounts: (result.settings.allow_accounts || []).join(", "),
+        allow_machines: (result.settings.allow_machines || []).join(", "),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/response", {
+        method: "POST",
+        body: JSON.stringify(form),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setNotice("Response settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function reenable(id: number) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api(`/response/${id}/reenable`, { method: "POST", body: "{}" });
+      setNotice("Account re-enabled in the directory.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const responses: Row[] = data?.responses || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Automatic ransomware response</h2>
+          <p>
+            When a burst is confirmed, FileGuard stops the account itself: the file server
+            closes its SMB sessions and the directory account is disabled. Nobody has to
+            be awake for it. Allowlisted accounts, allowlisted machines and the backup
+            window are never touched.
+          </p>
+        </div>
+        <ShieldOff size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.auto_respond)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, auto_respond: e.target.checked })}
+          />
+          <span>Respond automatically to a confirmed burst</span>
+        </label>
+        {form.auto_respond && (
+          <div className="plaintext-warning" role="alert">
+            <ShieldAlert size={18} />
+            <div>
+              <b>This cuts people off without asking.</b>
+              <p>
+                A false positive stops a working account in the middle of the day. The
+                allowlist and the backup window below are what keep Veeam and the other
+                known-good jobs safe, so fill them in before relying on this.
+              </p>
+            </div>
+          </div>
+        )}
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.cut_smb)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, cut_smb: e.target.checked })}
+          />
+          <span>Close the account&apos;s SMB sessions on the file server</span>
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.disable_ad)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, disable_ad: e.target.checked })}
+          />
+          <span>Disable the account in Active Directory (needs directory sign-in configured)</span>
+        </label>
+        <label>
+          <span>Accounts never cut (comma separated, e.g. svc-veeam)</span>
+          <input
+            value={form.allow_accounts}
+            placeholder="svc-veeam, NILEHOPE\backup"
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, allow_accounts: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>Machines never cut (comma separated)</span>
+          <input
+            value={form.allow_machines}
+            placeholder="HOSP-BACKUP01"
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, allow_machines: e.target.value })}
+          />
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.backup_window_enabled)}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({ ...form, backup_window_enabled: e.target.checked })
+            }
+          />
+          <span>Quiet hours: no response inside the nightly backup window</span>
+        </label>
+        <label>
+          <span>Backup window (server time, hours 0-23)</span>
+          <span className="inline-row">
+            <input
+              type="number"
+              min={0}
+              max={23}
+              value={form.backup_start_hour}
+              disabled={!canEdit || !form.backup_window_enabled}
+              onChange={(e) =>
+                setForm({ ...form, backup_start_hour: Number(e.target.value) })
+              }
+            />
+            <input
+              type="number"
+              min={0}
+              max={23}
+              value={form.backup_end_hour}
+              disabled={!canEdit || !form.backup_window_enabled}
+              onChange={(e) =>
+                setForm({ ...form, backup_end_hour: Number(e.target.value) })
+              }
+            />
+          </span>
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save response
+            </button>
+            <button className="btn secondary" type="button" onClick={load} disabled={busy}>
+              <RefreshCw size={15} />
+              Refresh
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          {data?.directory_ready
+            ? "Directory sign-in is configured, so the account can be disabled and re-enabled."
+            : "Directory sign-in is not configured: the session cut still runs, the account step is skipped."}
+        </p>
+      </form>
+      <h3 className="burst-alerts-title">Recent automatic responses</h3>
+      {responses.length ? (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>WHEN</th>
+                <th>ACCOUNT</th>
+                <th>MACHINE</th>
+                <th>SESSIONS</th>
+                <th>DIRECTORY</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {responses.map((row) => (
+                <tr key={row.id}>
+                  <td className="text-muted">{relative(row.ts)}</td>
+                  <td>
+                    <b>{row.account}</b>
+                  </td>
+                  <td>{row.device}</td>
+                  <td className="text-muted">{row.smb_state}</td>
+                  <td className="text-muted">
+                    {row.ad_state}
+                    {row.reenabled_at ? ` · re-enabled by ${row.reenabled_by}` : ""}
+                  </td>
+                  <td>
+                    {row.ad_state === "disabled" && !row.reenabled_at && (
+                      <button
+                        className="btn secondary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void reenable(row.id)}
+                      >
+                        <RotateCcw size={14} />
+                        Re-enable account
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-muted">
+          Nothing has been cut. When it happens, every step and its outcome is listed here.
+        </p>
       )}
     </section>
   );
@@ -1334,6 +1606,8 @@ export default function Settings({ session }: { session: any }) {
       <AlertsPanel />
 
       <BurstPanel />
+
+      <ResponsePanel />
 
       <ReportPanel />
 

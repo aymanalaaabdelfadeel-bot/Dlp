@@ -159,6 +159,31 @@ migration or a backup job, so the first step is to check the account, not to act
 are acknowledged in the console by an approver or administrator (`burst.acknowledge`); acknowledged
 alerts leave the open list and stay in the audit trail.
 
+## Automatic ransomware response
+
+A confirmed burst is a machine destroying files, so waiting for someone to read an email costs the
+hospital files. The response runs by itself in two independent steps:
+
+1. the file server closes the offending account's SMB sessions (`cut_smb_user`, run by the worker),
+2. the console disables the account in Active Directory over the same LDAPS connection sign-in uses.
+
+Either step can fail alone - remote commands disabled on that worker, a domain controller that cannot
+be reached, a service account without rights on the OU - and the email names exactly which step
+worked and which did not. Reporting "handled" when half of it ran would be worse than not responding.
+
+**Nothing is cut** for an allowlisted account, an allowlisted machine, or inside the nightly backup
+window (20:00-06:00 server time by default, wraps past midnight). That is what keeps Veeam and the
+other known-good jobs from being stopped mid-run; the suppression is audited as `burst.suppressed`
+with the reason, so silence is explainable later. The allowlist, the two toggles and the window are
+all on the Settings page, and the panel warns that a false positive stops a working account.
+
+The email goes to the alert recipients with the account, the machine, the file count, the reasons, the
+latest file it touched, and a link to the console. A person re-enables a wrongly cut account with one
+button (`response.reenable`, audited, idempotent). The service account used for directory changes needs
+the right to write `userAccountControl` on accounts in the target OU - delegated account restrictions,
+not Domain Admin. Every step is recorded: `response.cut`, `response.skipped`, `response.reenable`,
+`response.settings.save`, and a `security_responses` row per event carrying both step outcomes.
+
 ## Weekly email report
 
 One plain-text email a week to the same recipients as the offline alerts. The Settings page sets the
