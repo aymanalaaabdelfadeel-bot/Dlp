@@ -7,6 +7,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  CalendarClock,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -407,6 +408,201 @@ function BurstPanel() {
         <p className="text-muted">
           No open alerts. Acknowledged alerts stay in the audit trail.
         </p>
+      )}
+    </section>
+  );
+}
+
+const REPORT_DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+/** The weekly email report: when it goes out, and the numbers it will carry. */
+function ReportPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({ enabled: true, weekday: 0, hour: 8 });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/report");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        weekday: result.settings.weekday,
+        hour: result.settings.hour,
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/report", {
+        method: "POST",
+        body: JSON.stringify(form),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setNotice("Report schedule saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function sendNow() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/report/send", { method: "POST", body: "{}" });
+      setNotice(
+        `Report sent with ${result.summary.protected_versions} protected files and ${result.summary.restored} restores.`,
+      );
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const summary = data?.summary;
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Weekly report</h2>
+          <p>
+            One email a week with what FileGuard did: files protected, restores,
+            storage used, machines that went silent and any burst of file activity. It
+            goes to the same recipients as the offline alerts.
+          </p>
+        </div>
+        <CalendarClock size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Send the weekly report</span>
+        </label>
+        <label>
+          <span>Day (Monday morning by default)</span>
+          <select
+            value={form.weekday}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, weekday: Number(e.target.value) })}
+          >
+            {REPORT_DAYS.map((day, index) => (
+              <option key={day} value={index}>
+                {day}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Hour (server time, 0-23)</span>
+          <input
+            type="number"
+            min={0}
+            max={23}
+            value={form.hour}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, hour: Number(e.target.value) })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save schedule
+            </button>
+            <button
+              className="btn secondary"
+              type="button"
+              disabled={busy || !data?.alerts_ready}
+              onClick={sendNow}
+            >
+              <Send size={15} />
+              Send it now
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          {data?.alerts_ready
+            ? "SMTP is configured, so the report can go out."
+            : "SMTP is not configured yet: the report will not send until the offline alerts have a server and a recipient."}{" "}
+          {data?.settings.last_sent_at
+            ? `Last sent ${relative(data.settings.last_sent_at)}.`
+            : "It has not been sent yet."}
+        </p>
+      </form>
+      {summary && (
+        <div className="report-preview">
+          <h3>What the next report will say</h3>
+          <p className="text-muted">
+            {summary.start} to {summary.end}
+          </p>
+          <div className="report-grid">
+            {[
+              ["Files protected", summary.protected_versions],
+              ["Restores", summary.restored],
+              ["Problems", summary.issues],
+              ["File changes seen", summary.observed],
+              [
+                "Storage used",
+                `${(summary.storage_bytes / (1024 * 1024)).toFixed(1)} MB`,
+              ],
+              ["Machines online", `${summary.online} of ${summary.devices}`],
+            ].map(([label, value]) => (
+              <div key={String(label)}>
+                <span>{label}</span>
+                <b>{value}</b>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
     </section>
   );
@@ -1138,6 +1334,8 @@ export default function Settings({ session }: { session: any }) {
       <AlertsPanel />
 
       <BurstPanel />
+
+      <ReportPanel />
 
       <section className="panel">
         <div className="panel-heading">

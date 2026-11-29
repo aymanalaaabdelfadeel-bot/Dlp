@@ -1,7 +1,7 @@
 """Background worker: removes expired approvals every 30 seconds. Run: python -m app.worker"""
 import time
 
-from . import alerts, audit, burst, create_app
+from . import alerts, audit, burst, create_app, report
 from .services import expire_grants, save_setting
 
 app = create_app()
@@ -20,6 +20,10 @@ while True:
                     burst.check_once()
                 except Exception as exc:  # a slow query must not stop the worker heartbeat
                     print("burst check error:", exc, flush=True)
+                try:
+                    report.check_once()
+                except Exception as exc:  # a mail problem must not stop the worker heartbeat
+                    print("weekly report error:", exc, flush=True)
             save_setting("_worker_heartbeat", audit.now())
     except Exception as exc:  # never die: log and try again
         print("worker error:", exc, flush=True)

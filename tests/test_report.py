@@ -1,0 +1,214 @@
+"""The weekly email report: what it counts, when it is due, and who may change it."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from app import audit, db, report
+from werkzeug.security import generate_password_hash
+
+PASSWORD = 'TestPassword123!'
+IT_GROUP = 'CN=FileGuard-IT,OU=Groups,DC=hospital,DC=local'
+
+
+def sign_in(client, username='admin', password=PASSWORD):
+    session = client.get('/api/console/session').json
+    result = client.post(
+        '/api/console/login',
+        json={'username': username, 'password': password},
+        headers={'X-CSRF-Token': session['csrf']},
+    )
+    assert result.status_code == 200, result.json
+    return {'X-CSRF-Token': result.json['csrf']}
+
+
+def add_account(username, role):
+    db.q(
+        'INSERT INTO admins (username,password_hash,created_at,role,active) VALUES (?,?,?,?,1)',
+        (username, generate_password_hash(PASSWORD), audit.now(), role),
+    )
+
+
+def add_device(hostname='HOSP-FILE01'):
+    db.q(
+        'INSERT INTO devices (hostname,api_key_hash,created_at,last_seen) VALUES (?,?,?,?)',
+        (hostname, 'x' * 64, audit.now(), audit.now()),
+    )
+    return db.q('SELECT id FROM devices WHERE hostname=?', (hostname,), one=True)['id']
+
+
+_SEQUENCE = {'n': 0}
+
+
+def add_recovery(device_id, kind, count=1, size=1024, ts=None):
+    ts = ts or audit.now()
+    for _ in range(count):
+        _SEQUENCE['n'] += 1
+        index = _SEQUENCE['n']
+        db.q(
+            'INSERT INTO recovery_events (event_key,ts,device_id,kind,relative_path,version_id,sha256,bytes,message) '
+            'VALUES (?,?,?,?,?,?,?,?,?)',
+            (f'{kind}-{index}', ts, device_id, kind, f'shared/file-{index}.docx', f'v{index}', 'a' * 64,
+             size, 'recorded'),
+        )
+
+
+SMTP = {
+    'enabled': True,
+    'smtp_host': 'mail.hospital.local',
+    'smtp_port': 587,
+    'smtp_security': 'starttls',
+    'smtp_username': 'fileguard',
+    'mail_from': 'fileguard@hospital.local',
+    'recipients': 'it@hospital.local',
+    'offline_seconds': 30,
+    'cooldown_minutes': 60,
+}
+
+
+class Mailbox:
+    def __init__(self, fail=False):
+        self.messages = []
+        self.fail = fail
+
+    def __call__(self, settings, subject, body):
+        if self.fail:
+            raise OSError('mailbox full')
+        self.messages.append({'to': settings['recipients'], 'subject': subject, 'body': body})
+
+
+@pytest.fixture(autouse=True)
+def application_context(app):
+    with app.app_context():
+        yield
+
+
+def configure_smtp(client, headers):
+    assert client.post('/api/console/alerts', json=SMTP, headers=headers).status_code == 200
+
+
+def test_the_default_schedule_is_monday_morning(app):
+    settings = report.current()
+    assert settings['enabled'] is True
+    assert settings['weekday'] == 0 and settings['weekday_name'] == 'Monday'
+    assert settings['hour'] == 8
+
+
+def test_the_numbers_come_from_the_tables_that_hold_them(app, client):
+    device = add_device()
+    add_recovery(device, 'version_captured', count=3, size=2 * 1024 * 1024)
+    add_recovery(device, 'restored', count=2)
+    add_recovery(device, 'restore_failed', count=1)
+    add_recovery(device, 'version_captured', count=5, ts=audit.since(30 * 86400))  # last month
+    db.q(
+        "INSERT INTO file_events (ts,win_user,device,action,file,result) VALUES (?,?,?,?,?,?)",
+        (audit.now(), 'NILEHOPE\\ahmed', 'HOSP-FILE01', 'File deleted', '\\\\HOSP-FILE01\\Share\\a.pdf', 'observed'),
+    )
+
+    data = report.summary()
+    assert data['protected_versions'] == 3  # the old month is outside the window
+    assert data['restored'] == 2
+    assert data['issues'] == 1
+    assert data['storage_files'] == 3
+    assert data['storage_bytes'] == 6 * 1024 * 1024
+    assert data['observed'] == 1
+    assert data['devices'] == 1 and data['online'] == 1
+
+
+def test_the_report_is_only_sent_when_it_is_due(app, client):
+    headers = sign_in(client)
+    configure_smtp(client, headers)
+    mailbox = Mailbox()
+    now = datetime.now(timezone.utc)
+
+    assert report.send(mailbox, now=now) == {'sent': False, 'reason': 'not due'}
+    assert mailbox.messages == []
+
+    # Pretend the clock is inside this week's slot.
+    slot = now.replace(hour=report.current()['hour'], minute=5, second=0, microsecond=0)
+    result = report.send(mailbox, now=slot)
+    if slot.weekday() != report.current()['weekday']:
+        assert result['sent'] is False
+    else:
+        assert result['sent'] is True
+        assert mailbox.messages[0]['subject'].startswith('[FileGuard] Weekly report')
+        # A second pass in the same week sends nothing.
+        assert report.send(mailbox, now=slot) == {'sent': False, 'reason': 'not due'}
+
+
+def test_a_send_now_ignores_the_schedule_but_not_the_smtp_settings(app, client, monkeypatch):
+    headers = sign_in(client)
+    mailbox = Mailbox()
+    with pytest.raises(ValueError):
+        report.send(mailbox, force=True)  # no SMTP configured yet
+
+    configure_smtp(client, headers)
+    assert report.send(mailbox, force=True)['sent'] is True
+    assert len(mailbox.messages) == 1
+    assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='report.sent'", one=True)['c'] == 1
+    monkeypatch.setattr('app.alerts.deliver', mailbox)  # the endpoint sends for real otherwise
+    response = client.post('/api/console/report/send', headers=headers)
+    assert response.status_code == 200, response.json
+    assert response.json['sent'] is True and len(mailbox.messages) == 2
+
+
+def test_the_message_carries_the_week_and_says_what_it_does_not_claim(app, client):
+    headers = sign_in(client)
+    configure_smtp(client, headers)
+    device = add_device()
+    add_recovery(device, 'version_captured', count=4, size=5 * 1024 * 1024)
+    add_recovery(device, 'restored', count=1)
+    mailbox = Mailbox()
+    report.send(mailbox, force=True)
+    message = mailbox.messages[0]
+    data = report.summary()
+    assert f"{data['start']} to {data['end']}" in message['subject']
+    assert 'Files protected (new recovery copies): 4' in message['body']
+    assert 'Restores completed and verified: 1' in message['body']
+    assert '20.0 MB' in message['body']
+    assert 'not confirmed deletions' in message['body']
+
+
+def test_a_mail_failure_is_recorded_and_the_schedule_is_not_advanced(app, client):
+    headers = sign_in(client)
+    configure_smtp(client, headers)
+    with pytest.raises(ValueError):
+        report.send(Mailbox(fail=True), force=True)
+    assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='report.failed'", one=True)['c'] == 1
+    assert report.current()['last_sent_at'] == ''
+    assert report.check_once(Mailbox(fail=True)) == {'sent': False, 'reason': 'not due'}
+
+
+def test_the_schedule_is_validated_and_saved_with_an_audit_entry(app, client):
+    headers = sign_in(client)
+    for bad in ({'weekday': 7}, {'hour': 24}, {'weekday': -1}, {'enabled': 'yes'}):
+        assert client.post(
+            '/api/console/report', json={**report.current(), **bad}, headers=headers
+        ).status_code == 400, bad
+    saved = client.post(
+        '/api/console/report', json={'enabled': True, 'weekday': 2, 'hour': 6}, headers=headers
+    ).json['settings']
+    assert saved['weekday'] == 2 and saved['weekday_name'] == 'Wednesday' and saved['hour'] == 6
+    entry = db.q("SELECT outcome FROM audit WHERE action='report.settings.save'", one=True)
+    assert 'Wednesday at 06:00' in entry['outcome']
+
+
+def test_a_viewer_reads_the_preview_and_cannot_change_or_send(app, client):
+    add_account('viewer1', 'viewer')
+    headers = sign_in(client, 'viewer1')
+    page = client.get('/api/console/report')
+    assert page.status_code == 200
+    assert page.json['can_edit'] is False
+    assert 'protected_versions' in page.json['summary']
+    assert client.post('/api/console/report', json=report.current(), headers=headers).status_code == 403
+    assert client.post('/api/console/report/send', headers=headers).status_code == 403
+
+
+def test_switching_the_report_off_stops_the_worker(app, client):
+    headers = sign_in(client)
+    configure_smtp(client, headers)
+    client.post('/api/console/report', json={'enabled': False, 'weekday': 0, 'hour': 8}, headers=headers)
+    mailbox = Mailbox()
+    assert report.send(mailbox, now=datetime.now(timezone.utc) + timedelta(days=1)) == {
+        'sent': False, 'reason': 'not due'
+    }
+    assert mailbox.messages == []

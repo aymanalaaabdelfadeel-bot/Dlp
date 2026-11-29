@@ -794,6 +794,38 @@ def alerts_test():
     return jsonify(**alerts.send_test(session["admin"]))
 
 
+@console.get("/report")
+@authenticated
+def report_get():
+    """The weekly report: when it goes out, and a preview of the numbers it will carry."""
+    from . import report
+
+    return jsonify(
+        settings=report.current(),
+        summary=report.summary(),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+        alerts_ready=bool(alerts.current()["enabled"] and alerts.current()["smtp_host"]),
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/report")
+@requires("approver")
+def report_save():
+    from . import report
+
+    return jsonify(settings=report.save(body(), session["admin"]))
+
+
+@console.post("/report/send")
+@requires("approver")
+def report_send():
+    from . import report
+
+    result = report.send(force=True, actor=session["admin"])
+    return jsonify(sent=result["sent"], summary=result["summary"])
+
+
 @console.get("/burst")
 @authenticated
 def burst_get():

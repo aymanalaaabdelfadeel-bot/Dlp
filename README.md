@@ -159,6 +159,23 @@ migration or a backup job, so the first step is to check the account, not to act
 are acknowledged in the console by an approver or administrator (`burst.acknowledge`); acknowledged
 alerts leave the open list and stay in the audit trail.
 
+## Weekly email report
+
+One plain-text email a week to the same recipients as the offline alerts. The Settings page sets the
+day and hour (Monday 08:00 server time by default) and can send one immediately with **Send it now**.
+
+It reports the last seven days: files protected (new recovery copies) and the storage those copies
+use, restores completed and verified, approved deletes, problems (failed or conflicting restores,
+suppressed loops, scan failures), file changes observed by the agents, machines enrolled and online,
+the offline notices that were sent, and any burst alert. The same page shows a preview of those
+numbers, so nobody has to wait a week to see what the email will claim.
+
+It is honest about its limits: access checks describe permissions evaluated, not confirmed deletions,
+and recovery copies stay with the agent while the console holds only metadata. The schedule is checked
+by the management worker every 30 seconds; a slot missed because the worker was down sends on the next
+pass, and a mail failure is recorded as `report.failed` and retried rather than counted as sent.
+`report.sent` and `report.settings.save` are in the audit trail.
+
 ## What a user without rights cannot do, and what none of this stops
 
 Proven by tests (`tests/test_bypass.py`, and the instance-lock and link scenarios in
