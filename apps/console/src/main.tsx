@@ -53,6 +53,7 @@ import {
   Monitor,
   Moon,
   MoreHorizontal,
+  PieChart,
   Plus,
   RefreshCw,
   Search,
@@ -545,6 +546,12 @@ const navItems = [
   },
   { path: "/audit", icon: FileCheck2, en: "Audit trail", ar: "سجل التدقيق" },
   {
+    path: "/usage",
+    icon: PieChart,
+    en: "Share usage",
+    ar: "استخدام المشاركات",
+  },
+  {
     path: "/settings",
     icon: SlidersHorizontal,
     en: "Settings",
@@ -782,6 +789,20 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
               element={<Approvals session={session} />}
             />
             <Route path="/audit" element={<Audit session={session} />} />
+            <Route
+              path="/usage"
+              element={
+                session.role === "admin" || session.role === "approver" ? (
+                  <Usage />
+                ) : (
+                  <Empty
+                    title="Approvers only"
+                    description="Share usage names people and what they keep, so it is limited to administrators and approvers."
+                    icon={ShieldCheck}
+                  />
+                )
+              }
+            />
             <Route
               path="/users"
               element={
@@ -2717,6 +2738,163 @@ function Approvals({ session }: { session: any }) {
             </div>
           </form>
         </Modal>
+      )}
+    </>
+  );
+}
+
+function gigabytes(bytes: number) {
+  const value = Number(bytes || 0);
+  if (value >= 1024 ** 4) return `${(value / 1024 ** 4).toFixed(1)} TB`;
+  if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(1)} GB`;
+  return `${(value / 1024 ** 2).toFixed(0)} MB`;
+}
+
+function Usage() {
+  const { t } = useLang();
+  const { data, error, load } = useData("/usage", 60000);
+  if (!data) return error ? <ErrorBox message={error} retry={load} /> : <Loading />;
+  const s = data.summary;
+  const top = s.top || [];
+  const biggest = top.length ? Number(top[0].bytes) || 1 : 1;
+  return (
+    <>
+      <PageHeader
+        eyebrow={t("WHO KEEPS WHAT", "مين بيحتفظ بإيه")}
+        title={t("Share usage", "استخدام المشاركات")}
+        description={t(
+          "Files and space per account, as the file server reported them. Totals only: FileGuard never copies the file list here.",
+          "عدد الملفات والمساحة لكل حساب كما أبلغها سيرفر الملفات. الإجماليات فقط، بدون نسخ قائمة الملفات.",
+        )}
+      >
+        <button className="btn secondary" onClick={load}>
+          <RefreshCw size={15} />
+          {t("Refresh", "تحديث")}
+        </button>
+      </PageHeader>
+      {!s.scans?.length ? (
+        <Empty
+          title={t("No scan yet", "لا يوجد فحص بعد")}
+          description={t(
+            "The file server reports usage on its own schedule once the scanner is enabled. Until then this page stays empty rather than showing zeros that look like real numbers.",
+            "سيرفر الملفات بيبعت الاستخدام حسب جدوله لما الماسح يتفعّل. لحد ساعتها الصفحة فاضية بدل ما تعرض أصفار.",
+          )}
+          icon={PieChart}
+        />
+      ) : (
+        <>
+          <div className="metrics-grid">
+            {[
+              {
+                label: t("Accounts", "الحسابات"),
+                value: s.owners,
+                note: t("With files on the shares", "لديها ملفات على المشاركات"),
+              },
+              {
+                label: t("Files counted", "الملفات المحسوبة"),
+                value: s.files,
+                note: t("From the newest scan per server", "من أحدث فحص لكل سيرفر"),
+              },
+              {
+                label: t("Space used", "المساحة المستخدمة"),
+                value: gigabytes(s.bytes),
+                note: t("Across every counted file", "لكل الملفات المحسوبة"),
+              },
+            ].map((m) => (
+              <div className="metric-card" key={m.label}>
+                <div className="metric-label">{m.label}</div>
+                <div className="metric-value">
+                  {typeof m.value === "number"
+                    ? Number(m.value).toLocaleString()
+                    : m.value}
+                </div>
+                <p>{m.note}</p>
+              </div>
+            ))}
+          </div>
+          <Panel
+            title={t("Busiest accounts by space", "أكثر الحسابات استخدامًا للمساحة")}
+            description={t(
+              "Top 20 accounts across the newest scan of every file server",
+              "أعلى ٢٠ حسابًا من أحدث فحص لكل سيرفر",
+            )}
+          >
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("ACCOUNT", "الحساب")}</th>
+                    <th>{t("FILES", "الملفات")}</th>
+                    <th>{t("SPACE", "المساحة")}</th>
+                    <th>{t("SHARE OF THE BIGGEST", "نسبة أكبر حساب")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {top.map((row: Row) => (
+                    <tr key={row.owner}>
+                      <td>
+                        <code className="audit-code">{row.owner}</code>
+                      </td>
+                      <td>{Number(row.files).toLocaleString()}</td>
+                      <td>{gigabytes(row.bytes)}</td>
+                      <td>
+                        <div className="usage-bar">
+                          <span
+                            style={{
+                              width: `${Math.max(2, (Number(row.bytes) / biggest) * 100)}%`,
+                            }}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+          <Panel
+            title={t("Scans", "الفحوص")}
+            description={t(
+              "One row per file server, newest scan each",
+              "صف لكل سيرفر، أحدث فحص",
+            )}
+          >
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("SERVER", "السيرفر")}</th>
+                    <th>{t("ROOT", "المسار")}</th>
+                    <th>{t("FINISHED", "انتهى")}</th>
+                    <th>{t("ACCOUNTS", "الحسابات")}</th>
+                    <th>{t("FILES", "الملفات")}</th>
+                    <th>{t("SPACE", "المساحة")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.scans.map((scan: Row) => (
+                    <tr key={scan.id}>
+                      <td>{scan.device}</td>
+                      <td>
+                        <code className="audit-code">{scan.root}</code>
+                      </td>
+                      <td className="text-muted nowrap">{clock(scan.finished_at)}</td>
+                      <td>{Number(scan.owner_count).toLocaleString()}</td>
+                      <td>{Number(scan.file_count).toLocaleString()}</td>
+                      <td>{gigabytes(scan.byte_count)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="table-footer">
+              {t(
+                "A scan that could not read every folder says so in its errors column on the server; totals then cover what it could read.",
+                "الفحص اللي مقدرش يقرأ كل المجلدات بيظهر الخطأ على السيرفر، والإجمالي بيغطي اللي اقرأه.",
+              )}
+            </div>
+          </Panel>
+        </>
       )}
     </>
   );

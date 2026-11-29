@@ -3746,3 +3746,17 @@ td code {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.usage-bar {
+  height: 7px;
+  border-radius: 4px;
+  background: #f0f4ef;
+  overflow: hidden;
+  min-width: 120px;
+}
+.usage-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #3f7f63;
+}
