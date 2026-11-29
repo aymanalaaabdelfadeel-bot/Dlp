@@ -208,6 +208,10 @@ def migrate_monitoring():
             "target_os": "VARCHAR(16) NOT NULL DEFAULT 'windows'",
             "target_host": "VARCHAR(63) NOT NULL DEFAULT ''",
         },
+        "admins": {
+            "role": "VARCHAR(16) NOT NULL DEFAULT 'admin'",
+            "active": "INTEGER NOT NULL DEFAULT 1",
+        },
         "recovery_events": {
             "grant_id": "VARCHAR(64)",
         },

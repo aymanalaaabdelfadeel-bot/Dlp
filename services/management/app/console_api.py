@@ -2,11 +2,12 @@
 
 import csv
 import io
+import re
 import secrets
 from functools import wraps
 
-from flask import Blueprint, Response, current_app, jsonify, request, session
-from werkzeug.security import check_password_hash
+from flask import Blueprint, Response, current_app, g, jsonify, request, session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import audit, auth, db, services
 from .shares import valid_linux_path, valid_share
@@ -15,13 +16,38 @@ console = Blueprint("console", __name__, url_prefix="/api/console")
 
 
 def authenticated(view):
+    """Any live account may read. A disabled account loses its session immediately."""
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if not session.get("admin"):
+        account = auth.account(session.get("admin"))
+        if account is None:
+            if session.get("admin"):
+                session.clear()
             return jsonify(error="Sign in to continue."), 401
+        g.account = account
         return view(*args, **kwargs)
 
     return wrapped
+
+
+def requires(need):
+    """Guard a mutating endpoint: viewer reads, approver changes, admin manages accounts."""
+    def decorator(view):
+        @wraps(view)
+        @authenticated
+        def wrapped(*args, **kwargs):
+            if not auth.permitted(g.account["role"], need):
+                return jsonify(error=f"This action needs the {need} role."), 403
+            return view(*args, **kwargs)
+
+        return wrapped
+
+    return decorator
+
+
+def _role_of(username):
+    account = auth.account(username)
+    return account["role"] if account else None
 
 
 def body():
@@ -41,6 +67,8 @@ def session_info():
     session.setdefault("csrf", secrets.token_hex(24))
     return jsonify(
         user=session.get("admin"),
+        role=_role_of(session.get("admin")),
+        roles=list(auth.ROLES),
         csrf=session["csrf"],
         environment=current_app.config["CONSOLE_ENVIRONMENT"],
         remote_commands=current_app.config["ENABLE_REMOTE_COMMANDS"],
@@ -57,17 +85,21 @@ def login():
     password = str(data.get("password", ""))
     if auth.locked(username):
         return jsonify(error="Too many attempts. Try again in 15 minutes."), 429
-    admin = db.q(
-        "SELECT password_hash FROM admins WHERE username=?", (username,), one=True
+    account_row = db.q(
+        "SELECT password_hash, role, active FROM admins WHERE username=?", (username,), one=True
     )
-    if not admin or not check_password_hash(admin["password_hash"], password):
+    if not account_row or not check_password_hash(account_row["password_hash"], password):
         audit.log(None, "login", username or "-", "failed")
         return jsonify(error="The username or password is incorrect."), 401
+    if not account_row["active"]:
+        audit.log(None, "login", username, "disabled")
+        return jsonify(error="This account is disabled."), 403
     session.clear()
     session.permanent = True
     session["admin"], session["csrf"] = username, secrets.token_hex(24)
+    session["role"] = account_row["role"]
     audit.log(username, "login", "-", "success")
-    return jsonify(user=username, csrf=session["csrf"])
+    return jsonify(user=username, role=account_row["role"], csrf=session["csrf"])
 
 
 @console.post("/logout")
@@ -155,7 +187,7 @@ def recovery_purge_list():
 
 
 @console.post("/recovery/purges")
-@authenticated
+@requires("approver")
 def recovery_purge_approve():
     from .recovery import approve_purge
 
@@ -163,7 +195,7 @@ def recovery_purge_approve():
 
 
 @console.post("/recovery/purges/<grant_key>/revoke")
-@authenticated
+@requires("approver")
 def recovery_purge_revoke(grant_key):
     from .recovery import revoke_purge
 
@@ -178,14 +210,14 @@ def upload_list():
 
 
 @console.post("/uploads")
-@authenticated
+@requires("approver")
 def upload_submit():
     from .uploads import submit
     return submit()
 
 
 @console.post("/uploads/<int:identifier>/<decision>")
-@authenticated
+@requires("approver")
 def upload_decide(identifier, decision):
     from .uploads import decide
     return decide(identifier, decision)
@@ -199,7 +231,7 @@ def upload_download(identifier):
 
 
 @console.post("/devices/<int:device_id>/ring")
-@authenticated
+@requires("approver")
 def change_ring(device_id):
     ring = body().get("ring")
     if ring not in services.RINGS:
@@ -212,7 +244,7 @@ def change_ring(device_id):
 
 
 @console.post("/devices/<int:device_id>/commands")
-@authenticated
+@requires("approver")
 def command(device_id):
     services.queue_device_command(
         device_id, body().get("command", ""), session["admin"]
@@ -294,7 +326,7 @@ def shares():
 
 
 @console.post("/shares")
-@authenticated
+@requires("approver")
 def add_share():
     data = body()
     family = data.get("target_os", "windows")
@@ -329,7 +361,7 @@ def add_share():
 
 
 @console.delete("/shares/<int:folder_id>")
-@authenticated
+@requires("approver")
 def remove_share(folder_id):
     row = db.q("SELECT path FROM folders WHERE id=?", (folder_id,), one=True)
     if not row:
@@ -348,7 +380,7 @@ def requests():
 
 
 @console.post("/requests")
-@authenticated
+@requires("approver")
 def add_request():
     data = body()
     rid = services.create_request(
@@ -358,7 +390,7 @@ def add_request():
 
 
 @console.post("/requests/<int:request_id>/<action>")
-@authenticated
+@requires("approver")
 def decide_request(request_id, action):
     if action == "revoke":
         services.revoke(request_id, session["admin"])
@@ -464,7 +496,7 @@ def settings():
 
 
 @console.post("/settings")
-@authenticated
+@requires("approver")
 def save_settings():
     data = body()
     try:
@@ -502,3 +534,92 @@ def schema_download():
         headers={"Content-Disposition": 'attachment; filename="nile-hope-schema.sql"'},
     )
 
+
+
+def _active_admins():
+    return db.q(
+        "SELECT COUNT(*) AS c FROM admins WHERE role='admin' AND active=1", one=True
+    )["c"]
+
+
+@console.get("/users")
+@requires("admin")
+def user_list():
+    rows = db.q(
+        "SELECT username, role, active, created_at FROM admins ORDER BY username"
+    )
+    return jsonify(
+        items=[{**dict(row), "active": bool(row["active"])} for row in rows],
+        roles=list(auth.ROLES),
+        current=session["admin"],
+    )
+
+
+@console.post("/users")
+@requires("admin")
+def user_create():
+    """Create an account. The generated password is returned once and never stored in clear."""
+    data = body()
+    username = str(data.get("username", "")).strip()
+    role = str(data.get("role", "viewer")).strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", username):
+        raise ValueError("Use 1-64 characters: letters, digits, dot, dash or underscore.")
+    if role not in auth.ROLES:
+        raise ValueError("Choose viewer, approver or admin.")
+    if db.q("SELECT id FROM admins WHERE username=?", (username,), one=True):
+        return jsonify(error="That account already exists."), 409
+    password = secrets.token_urlsafe(18)
+    with db.transaction():
+        db.q(
+            "INSERT INTO admins (username, password_hash, created_at, role, active) VALUES (?,?,?,?,1)",
+            (username, generate_password_hash(password), audit.now(), role),
+        )
+        audit.log(session["admin"], "user.create", username, role)
+    return jsonify(username=username, role=role, password=password), 201
+
+
+@console.post("/users/<username>/role")
+@requires("admin")
+def user_role(username):
+    data = body()
+    role = str(data.get("role", "")).strip()
+    if role not in auth.ROLES:
+        raise ValueError("Choose viewer, approver or admin.")
+    row = db.q("SELECT role, active FROM admins WHERE username=?", (username,), one=True)
+    if not row:
+        return jsonify(error="No such account."), 404
+    if row["role"] == "admin" and role != "admin" and _active_admins() <= 1:
+        return jsonify(
+            error="This is the last active admin. Promote another account first."
+        ), 409
+    with db.transaction():
+        db.q("UPDATE admins SET role=? WHERE username=?", (role, username))
+        audit.log(session["admin"], "user.role", username, role)
+    return jsonify(ok=True, username=username, role=role)
+
+
+@console.post("/users/<username>/active")
+@requires("admin")
+def user_active(username):
+    data = body()
+    active = data.get("active")
+    if not isinstance(active, bool):
+        raise ValueError("Send active: true or false.")
+    row = db.q("SELECT role FROM admins WHERE username=?", (username,), one=True)
+    if not row:
+        return jsonify(error="No such account."), 404
+    if not active and username == session["admin"]:
+        return jsonify(
+            error="Sign in as another admin to disable this account."
+        ), 409
+    if not active and row["role"] == "admin" and _active_admins() <= 1:
+        return jsonify(error="This is the last active admin."), 409
+    with db.transaction():
+        db.q(
+            "UPDATE admins SET active=? WHERE username=?",
+            (1 if active else 0, username),
+        )
+        audit.log(
+            session["admin"], "user.enable" if active else "user.disable", username
+        )
+    return jsonify(ok=True, username=username, active=active)

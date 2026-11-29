@@ -1,5 +1,6 @@
 CREATE TABLE IF NOT EXISTS admins (
-  id {PK}, username VARCHAR(64) UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+  id {PK}, username VARCHAR(64) UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL,
+  role VARCHAR(16) NOT NULL DEFAULT 'admin', active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS devices (
   id {PK}, hostname VARCHAR(63) UNIQUE NOT NULL, win_user TEXT, department TEXT, ip TEXT, mac TEXT,
   agent_version TEXT, ring VARCHAR(16) NOT NULL DEFAULT 'pilot', api_key_hash VARCHAR(64) NOT NULL,

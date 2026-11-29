@@ -71,6 +71,7 @@ import "./style.css";
 import { api, clock, relative, type Row } from "./api";
 import Recovery from "./Recovery";
 import Uploads from "./Uploads";
+import Users from "./Users";
 
 const Language = createContext({
   lang: "en",
@@ -540,6 +541,13 @@ const navItems = [
     ar: "طلبات الوصول",
   },
   { path: "/audit", icon: FileCheck2, en: "Audit trail", ar: "سجل التدقيق" },
+  {
+    path: "/users",
+    icon: ShieldCheck,
+    en: "Console accounts",
+    ar: "حسابات الكونسول",
+    adminOnly: true,
+  },
 ];
 function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
   const { t, lang, toggle } = useLang(),
@@ -598,7 +606,9 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
         </div>
         <div className="nav-label">{t("WORKSPACE", "مساحة العمل")}</div>
         <nav>
-          {navItems.map((item) => (
+          {navItems
+            .filter((item: any) => !item.adminOnly || session.role === "admin")
+            .map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
@@ -763,6 +773,19 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
               element={<Approvals session={session} />}
             />
             <Route path="/audit" element={<Audit />} />
+            <Route
+              path="/users"
+              element={
+                session.role === "admin" ? (
+                  <Users />
+                ) : (
+                  <Empty
+                    title="Administrators only"
+                    description="This page manages console accounts."
+                  />
+                )
+              }
+            />
             <Route path="/system" element={<System />} />
             <Route
               path="*"

@@ -16,6 +16,8 @@ public sealed record RecoveryOptions
     public int MaxRestoresPerMinute { get; init; } = 3;
     /// <summary>0 keeps every version (default, previous behaviour). A positive value keeps only the newest N versions per file and removes blobs nothing references.</summary>
     public int MaxVersionsPerFile { get; init; }
+    /// <summary>Optional allowlist of file extensions to capture, for example [".docx", ".xlsx"]. Empty captures every type.</summary>
+    public string[]? IncludeExtensions { get; init; }
     public string? ServerUrl { get; init; }
     public string? EnrollmentToken { get; init; }
     public string Hostname { get; init; } = Environment.MachineName;
@@ -33,6 +35,14 @@ public sealed class FileHistory
 public sealed record RecoveryEvent(string EventId, string Ts, string Kind, string RelativePath,
     string? VersionId, string? Sha256, long? Bytes, string Message, string? GrantId = null);
 
+/// <summary>A file left out by configuration (size limit or extension allowlist), not by a fault. Policy skips are
+/// counted and summarised; they never make the agent report degraded and never emit one event per file.</summary>
+internal sealed class PolicySkipException : Exception
+{
+    public PolicySkipException(string kind) : base(kind) { Kind = kind; }
+    public string Kind { get; }
+}
+
 /// <summary>A console-approved delete for one path. The console never deletes files; the agent stops protecting this one.</summary>
 public sealed record PurgeGrant(string Id, string Path, DateTime ExpiresUtc);
 
@@ -48,6 +58,12 @@ public sealed class RecoveryEngine : IDisposable
     private readonly Dictionary<string, FileHistory> histories;
     public IReadOnlyDictionary<string, FileHistory> Histories => histories;
     private readonly Dictionary<string, string> skipped = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly HashSet<string> extensions;
+    private readonly Dictionary<string, string> policySkips = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly Dictionary<string, int> policyNew = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTime> policySummaryAt = new(StringComparer.Ordinal);
+    /// <summary>A policy summary is written at most this often per kind, so a busy share cannot flood the console.</summary>
+    public const int PolicySummaryMinutes = 15;
     private bool dirty;
     private readonly List<FileVersion> pruned = [];
     private readonly string purgesPath;
@@ -69,6 +85,7 @@ public sealed class RecoveryEngine : IDisposable
         this.options = options;
         if (options.ScanSeconds < 1 || options.SettleMilliseconds < 0 || options.MaxFileBytes < 1 || options.MaxRestoresPerMinute < 1 || options.MaxVersionsPerFile is < 0 or 1)
             throw new ArgumentException("Invalid recovery limits.");
+        extensions = NormalizeExtensions(options.IncludeExtensions);
         root = Normalize(options.ProtectedRoot); repository = Normalize(options.RepositoryRoot); state = Normalize(options.StateRoot);
         if (root == Path.GetPathRoot(root) || Within(root, repository) || Within(repository, root) || Within(root, state) || Within(state, root)
             || Within(state, repository) || Within(repository, state))
@@ -107,6 +124,24 @@ public sealed class RecoveryEngine : IDisposable
         }
         catch { instanceLock.Dispose(); throw; }
     }
+
+    private static HashSet<string> NormalizeExtensions(string[]? values)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string? raw in values ?? [])
+        {
+            string value = (raw ?? "").Trim();
+            if (value.Length == 0) continue;
+            if (value is "*" or ".*") throw new ArgumentException("List the extensions explicitly: an empty includeExtensions already captures every type.");
+            if (!value.StartsWith('.')) value = "." + value;
+            if (value.Length < 2 || value.Any(c => char.IsWhiteSpace(c) || c is '/' or '\\' or ':'))
+                throw new ArgumentException("Invalid extension in includeExtensions: " + raw);
+            set.Add(value.ToLowerInvariant());
+        }
+        return set;
+    }
+
+    private bool ExtensionAllowed(string relative) => extensions.Count == 0 || extensions.Contains(Path.GetExtension(relative));
 
     private static string Normalize(string path)
     {
@@ -251,7 +286,9 @@ public sealed class RecoveryEngine : IDisposable
                     if (Excluded(relative)) continue;
                     if (suppressed.Contains(relative)) continue; // an approved delete: no new copies, no restore
                     found.Add(relative);
+                    if (!ExtensionAllowed(relative)) { RecordPolicySkip(relative, "extension"); continue; }
                     try { Capture(relative); skipped.Remove(relative); }
+                    catch (PolicySkipException policy) { RecordPolicySkip(relative, policy.Kind); }
                     catch (FileNotFoundException) { found.Remove(relative); } // vanished mid-scan: the next scan decides if it was deleted
                     catch (DirectoryNotFoundException) { found.Remove(relative); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -312,19 +349,53 @@ public sealed class RecoveryEngine : IDisposable
                 { Emit("delete_observed", item.Key, item.Value.Versions[^1], "Automatic restore is disabled by the local policy."); item.Value.MissingReported = true; }
             }
             Persist();
+            EmitPolicySummaries();
+            foreach (var gone in policySkips.Keys.Where(k => !found.Contains(k)).ToArray()) policySkips.Remove(gone);
             // Copies pruned from the manifest are only removed once the manifest that no longer lists them is on disk.
             DeleteUnreferenced(pruned);
             pruned.Clear();
             PersistPurges();
             foreach (var gone in skipped.Keys.Where(k => !found.Contains(k)).ToArray()) skipped.Remove(gone);
+            // A size limit or an extension allowlist is configuration, not a fault: it never degrades the agent.
             Status = skipped.Count > 0 || histories.Values.Any(h => h.ProtectionSuspended is not null || h.MissingReported) ? "degraded" : "healthy";
-            StatusMessage = $"{histories.Count} versioned files. Auto-restore: {options.AutoRestore}. Skipped files: {skipped.Count}. Approved deletes active: {purges.Count}. Local lab policy; review recovery issues.";
+            StatusMessage = $"{histories.Count} versioned files. Auto-restore: {options.AutoRestore}. Skipped files: {skipped.Count}. "
+                + $"Skipped by policy: {policySkips.Count}. Approved deletes active: {purges.Count}. Local lab policy; review recovery issues.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException)
         {
             Status = "degraded"; StatusMessage = ex.Message;
             try { Persist(); } catch (Exception save) when (save is IOException or UnauthorizedAccessException or JsonException) { /* the next scan retries */ }
             Emit("scan_failed", "", null, "Recovery paused: " + ex.Message);
+        }
+    }
+
+    private void RecordPolicySkip(string relative, string kind)
+    {
+        skipped.Remove(relative);
+        if (policySkips.TryGetValue(relative, out string? known) && known == kind) return;
+        policySkips[relative] = kind;
+        policyNew[kind] = policyNew.GetValueOrDefault(kind) + 1;
+    }
+
+    private void EmitPolicySummaries()
+    {
+        foreach (string kind in policyNew.Keys.ToArray())
+        {
+            if (policyNew[kind] == 0) continue;
+            bool first = !policySummaryAt.TryGetValue(kind, out DateTime last);
+            if (!first && DateTime.UtcNow - last < TimeSpan.FromMinutes(PolicySummaryMinutes)) continue;
+            int total = policySkips.Values.Count(v => v == kind);
+            int fresh = policyNew[kind];
+            policySummaryAt[kind] = DateTime.UtcNow;
+            policyNew[kind] = 0;
+            string limit = options.MaxFileBytes >= 1024 * 1024
+                ? $"{options.MaxFileBytes / (1024 * 1024)} MB"
+                : $"{options.MaxFileBytes} bytes";
+            string what = kind == "size"
+                ? $"{total} files are larger than the {limit} size limit"
+                : $"{total} files are outside the configured extension allowlist";
+            Emit("scan_failed", "", null, $"Policy, not a fault: {what}, so they are not protected ({fresh} new since the last summary). "
+                + "Raise maxFileBytes, change includeExtensions, or point protectedRoot at the folders that need protection.");
         }
     }
 
@@ -338,7 +409,7 @@ public sealed class RecoveryEngine : IDisposable
             // An oversized current file must not be replaced with an older version after deletion.
             if (histories.TryGetValue(relative, out var previous))
             { previous.ProtectionSuspended = "The last observed file exceeded the size limit; automatic restoration of an older copy is paused."; dirty = true; }
-            throw new IOException("File exceeds the configured lab size limit: " + relative);
+            throw new PolicySkipException("size");
         }
         if (DateTime.UtcNow - modified < TimeSpan.FromMilliseconds(options.SettleMilliseconds)) return;
         var temp = Path.Combine(repository, "objects", ".fileguard-" + Guid.NewGuid().ToString("N") + ".tmp"); RejectLinks(temp);
@@ -441,22 +512,52 @@ public sealed class RecoveryEngine : IDisposable
 /// <summary>Sends queued recovery events oldest first. A permanently rejected event is parked so it cannot block the rest.</summary>
 public static class OutboxFlusher
 {
-    public static async Task FlushAsync(HttpClient http, string stateRoot, CancellationToken cancel)
+    /// <summary>The console accepts at most 100 events per request. Sending them one at a time capped delivery at
+    /// one event per heartbeat interval, so a first scan of a large share took hours to report.</summary>
+    public const int MaxBatchSize = 100;
+
+    /// <summary>Delivers one batch and returns how many events left the outbox.</summary>
+    public static async Task<int> FlushAsync(HttpClient http, string stateRoot, CancellationToken cancel)
     {
-        foreach (var path in Directory.EnumerateFiles(RecoveryEngine.Native(Path.Combine(stateRoot, "outbox")), "*.json").Order().Take(100))
+        var batch = Directory.EnumerateFiles(RecoveryEngine.Native(Path.Combine(stateRoot, "outbox")), "*.json")
+            .Order().Take(MaxBatchSize).ToArray();
+        if (batch.Length == 0) return 0;
+        var items = new List<(string Path, RecoveryEvent Event)>(batch.Length);
+        foreach (var path in batch)
         {
             var item = JsonSerializer.Deserialize<RecoveryEvent>(File.ReadAllText(RecoveryEngine.Native(path)), RecoveryEngine.Json)
                 ?? throw new InvalidDataException("Empty queued recovery event");
-            using var result = await http.PostAsJsonAsync("api/agent/recovery-events", new { events = new[] { item } }, cancel);
-            int code = (int)result.StatusCode;
-            if (code is >= 400 and < 500 && code is not (401 or 403 or 408 or 429))
-            {
-                var rejected = Path.Combine(stateRoot, "outbox-rejected"); Directory.CreateDirectory(RecoveryEngine.Native(rejected));
-                File.Move(RecoveryEngine.Native(path), RecoveryEngine.Native(Path.Combine(rejected, Path.GetFileName(path))), true);
-                continue;
-            }
-            result.EnsureSuccessStatusCode();
-            File.Delete(RecoveryEngine.Native(path)); // Only acknowledged events leave the outbox. Server deduplicates event IDs.
+            items.Add((path, item));
         }
+        if (items.Count > 1)
+        {
+            using var result = await http.PostAsJsonAsync("api/agent/recovery-events",
+                new { events = items.Select(i => i.Event).ToArray() }, cancel);
+            int code = (int)result.StatusCode;
+            if (!IsPermanentRejection(code))
+            {
+                result.EnsureSuccessStatusCode();
+                foreach (var item in items) File.Delete(RecoveryEngine.Native(item.Path));
+                return items.Count;
+            }
+            // The console rejects a batch as a whole, so retry one by one to park only the offending event.
+        }
+        foreach (var item in items) await DeliverOne(http, stateRoot, item.Path, item.Event, cancel);
+        return items.Count;
+    }
+
+    private static bool IsPermanentRejection(int code) => code is >= 400 and < 500 && code is not (401 or 403 or 408 or 429);
+
+    private static async Task DeliverOne(HttpClient http, string stateRoot, string path, RecoveryEvent item, CancellationToken cancel)
+    {
+        using var result = await http.PostAsJsonAsync("api/agent/recovery-events", new { events = new[] { item } }, cancel);
+        if (IsPermanentRejection((int)result.StatusCode))
+        {
+            var rejected = Path.Combine(stateRoot, "outbox-rejected"); Directory.CreateDirectory(RecoveryEngine.Native(rejected));
+            File.Move(RecoveryEngine.Native(path), RecoveryEngine.Native(Path.Combine(rejected, Path.GetFileName(path))), true);
+            return;
+        }
+        result.EnsureSuccessStatusCode();
+        File.Delete(RecoveryEngine.Native(path)); // Only acknowledged events leave the outbox. Server deduplicates event IDs.
     }
 }

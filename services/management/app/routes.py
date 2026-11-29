@@ -30,6 +30,21 @@ def healthz():
 
 
 # ---------- login ----------
+@bp.before_request
+def role_gate():
+    """The server-rendered pages are read-only for a viewer; every POST needs the approver role."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    if request.endpoint in ("main.login", "main.logout"):
+        return None
+    row = auth.account(session.get("admin"))
+    if row is None:
+        return None  # the view's login_required answers this case
+    if not auth.permitted(row["role"], "approver"):
+        abort(403)
+    return None
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":

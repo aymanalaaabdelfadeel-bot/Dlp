@@ -10,4 +10,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The heartbeat seam (Reporter) is internal, but it is the only place a console grant reaches the agent. -->
+    <InternalsVisibleTo Include="FileGuard.Recovery.Tests" />
+  </ItemGroup>
 </Project>

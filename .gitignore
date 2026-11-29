@@ -26,6 +26,7 @@ work/
 **/recovery-config.json
 **/hospital-profile.json
 **/hospital-shares.csv
+**/recovery-profile.json
 network_devices.json
 *.pfx
 *.p12

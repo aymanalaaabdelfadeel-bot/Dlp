@@ -1,10 +1,13 @@
 using FileGuard.Recovery;
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 
 int passed = 0;
 // Windows reaches paths past the legacy 260-character limit only through the extended-length prefix.
 string N(string path) => Paths.N(path);
+// Deterministic, unique 1 KB payload per seed so the repository cannot deduplicate two files.
+byte[] Content(int seed) { var bytes = new byte[1024]; new Random(seed).NextBytes(bytes); return bytes; }
 void Test(string name, Action<Lab> check)
 {
     using var lab = new Lab();
@@ -107,9 +110,13 @@ Test("an oversized sibling does not stop restoration of other deleted files", la
     File.WriteAllBytes(Path.Combine(options.ProtectedRoot, "big.bin"), new byte[5000]);
     File.Delete(lab.File); engine.Scan();
     Assert(File.ReadAllText(lab.File) == "important", "A deleted file must still be restored when another file is skipped.");
-    Assert(engine.Status == "degraded", "The skipped file must be visible as degraded.");
-    int reported = lab.Events().Count(e => e.Kind == "scan_failed"); engine.Scan(); engine.Scan();
-    Assert(lab.Events().Count(e => e.Kind == "scan_failed") == reported, "The same skipped-file error must be reported once, not every scan.");
+    Assert(engine.Status == "healthy", "A size policy must not mark the agent degraded.");
+    Assert(engine.StatusMessage.Contains("Skipped by policy: 1"), "The status must count policy skips: " + engine.StatusMessage);
+    int reported = lab.Events().Count(e => e.Kind == "scan_failed");
+    Assert(reported == 1, "A policy skip is summarised once, not per file.");
+    Assert(lab.Events().Single(e => e.Kind == "scan_failed").Message.StartsWith("Policy, not a fault"), "The summary must say it is policy, not a fault.");
+    engine.Scan(); engine.Scan();
+    Assert(lab.Events().Count(e => e.Kind == "scan_failed") == reported, "The summary must not repeat on every scan.");
 });
 Test("a path longer than the legacy Windows limit is protected and restored", lab =>
 {
@@ -313,6 +320,214 @@ Test("outbox: a permanently rejected event is parked and later events still flow
     mode = 0; OutboxFlusher.FlushAsync(http, lab.Options.StateRoot, default).GetAwaiter().GetResult();
     Assert(Directory.GetFiles(outbox).Length == 0, "Everything else must be delivered once the server recovers.");
     listener.Close();
+});
+
+Test("an unchanged scan stays linear in file count and reports its cost", lab =>
+{
+    const int count = 10000;
+    var root = lab.Options.ProtectedRoot;
+    for (int d = 0; d < 20; d++)
+    {
+        var dir = Path.Combine(root, "bulk" + d.ToString("00")); Directory.CreateDirectory(dir);
+        for (int f = 0; f < count / 20; f++) File.WriteAllBytes(Path.Combine(dir, "f" + f.ToString("0000") + ".txt"), Content(d * 1000 + f));
+    }
+    using var engine = new RecoveryEngine(lab.Options);
+    var clock = Stopwatch.StartNew();
+    engine.Scan();
+    long cold = clock.ElapsedMilliseconds;
+    clock.Restart(); engine.Scan(); long warm = clock.ElapsedMilliseconds;
+    clock.Restart(); engine.Scan(); long warm2 = clock.ElapsedMilliseconds;
+    double perFile = warm2 * 1.0 / count;
+    var manifest = new FileInfo(Path.Combine(lab.Options.StateRoot, "manifest.json"));
+    double manifestKbPerFile = manifest.Length * 1.0 / count / 1024;
+    Console.WriteLine($"  scan cost: cold {cold} ms, unchanged {warm} ms then {warm2} ms, {perFile:F3} ms/file, manifest {manifestKbPerFile:F2} KB/file");
+    Assert(engine.Histories.Count == count, "Every file must be captured.");
+    // A scan re-reads every protected file; the ceiling is loose enough for a slow CI runner but catches a
+    // change that turns the scan quadratic or adds a second full pass.
+    Assert(perFile <= 2.0, $"An unchanged scan must stay under 2 ms per file; measured {perFile:F3} ms.");
+    Assert(manifestKbPerFile <= 4.0, $"The manifest must stay under 4 KB per file; measured {manifestKbPerFile:F2} KB.");
+    Assert(engine.Status == "healthy", "A plain tree must not report recovery issues.");
+});
+Test("two thousand files deleted in one pass are all restored and reported once", lab =>
+{
+    const int count = 2000;
+    var root = lab.Options.ProtectedRoot;
+    for (int d = 0; d < 10; d++)
+    {
+        var dir = Path.Combine(root, "dept" + d.ToString("00")); Directory.CreateDirectory(dir);
+        for (int f = 0; f < count / 10; f++) File.WriteAllBytes(Path.Combine(dir, "f" + f.ToString("000") + ".txt"), Content(d * 1000 + f));
+    }
+    using var engine = new RecoveryEngine(lab.Options);
+    engine.Scan();
+    var files = Directory.GetFiles(root, "*.txt", SearchOption.AllDirectories);
+    Assert(files.Length == count, "The fixture must hold every file before the mass deletion.");
+    foreach (var file in files) File.Delete(file);
+    var clock = Stopwatch.StartNew();
+    engine.Scan();
+    long elapsed = clock.ElapsedMilliseconds;
+    int restoredOnDisk = Directory.GetFiles(root, "*.txt", SearchOption.AllDirectories).Length;
+    var restoredEvents = lab.Events().Where(e => e.Kind == "restored").ToArray();
+    Console.WriteLine($"  restore storm: {count} deletions restored in {elapsed} ms, {restoredEvents.Length} events");
+    Assert(restoredOnDisk == count, $"Every deleted file must be back on disk; found {restoredOnDisk}.");
+    Assert(restoredEvents.Length == count, $"Each restore must be reported exactly once; got {restoredEvents.Length}.");
+    Assert(restoredEvents.Select(e => e.EventId).Distinct().Count() == count, "Restore events must not be duplicated.");
+    Assert(elapsed < 60000, "A 2,000-file restore storm must finish inside a minute.");
+});
+Test("retention bounds the repository on disk", lab =>
+{
+    const int files = 100, versions = 10;
+    var root = lab.Options.ProtectedRoot;
+    for (int i = 0; i < files; i++) File.WriteAllBytes(Path.Combine(root, "doc" + i.ToString("000") + ".bin"), Content(i));
+    var options = lab.Options with { MaxVersionsPerFile = 3 };
+    using var engine = new RecoveryEngine(options);
+    engine.Scan();
+    for (int v = 1; v < versions; v++)
+    {
+        for (int i = 0; i < files; i++) File.WriteAllBytes(Path.Combine(root, "doc" + i.ToString("000") + ".bin"), Content(10000 + v * 1000 + i));
+        engine.Scan();
+    }
+    var blobs = Directory.GetFiles(Path.Combine(options.RepositoryRoot, "objects"), "*.blob");
+    long bytes = blobs.Sum(b => new FileInfo(b).Length);
+    Console.WriteLine($"  retention: {files} files x {versions} versions -> {blobs.Length} copies, {bytes / 1024} KB");
+    Assert(engine.Histories.Count == files, "Every file must stay tracked.");
+    Assert(blobs.Length <= files * 3, $"Retention must keep at most three copies per file; found {blobs.Length}.");
+    Assert(bytes <= files * 3L * 1024 * 2, "The repository must stay bounded by the retained versions.");
+});
+Test("a large outbox drains in batches, not one request per event", lab =>
+{
+    var outbox = Path.Combine(lab.Options.StateRoot, "outbox"); Directory.CreateDirectory(outbox);
+    const int count = 5000;
+    for (int i = 0; i < count; i++)
+        RecoveryEngine.AtomicJson(Path.Combine(outbox, i.ToString("000000") + ".json"),
+            new RecoveryEvent(Guid.NewGuid().ToString("N"), DateTime.UtcNow.ToString("O"), "restored", "x.txt", null, null, null, "m"));
+    using var listener = new HttpListener(); string prefix = "http://127.0.0.1:" + new Random().Next(20000, 40000) + "/";
+    listener.Prefixes.Add(prefix); listener.Start();
+    int requests = 0;
+    var serve = Task.Run(() => { try { while (true) { var c = listener.GetContext(); Interlocked.Increment(ref requests); _ = new StreamReader(c.Request.InputStream).ReadToEnd(); c.Response.StatusCode = 200; c.Response.Close(); } } catch { } });
+    using var http = new HttpClient { BaseAddress = new Uri(prefix) };
+    var clock = Stopwatch.StartNew();
+    int flushes = 0;
+    while (Directory.GetFiles(outbox).Length > 0 && flushes < 200)
+    {
+        OutboxFlusher.FlushAsync(http, lab.Options.StateRoot, default).GetAwaiter().GetResult();
+        flushes++;
+    }
+    clock.Stop(); listener.Close();
+    Console.WriteLine($"  outbox drain: {count} events in {flushes} flushes, {requests} requests, {clock.ElapsedMilliseconds} ms");
+    Assert(Directory.GetFiles(outbox).Length == 0, "Every queued event must be delivered.");
+    Assert(requests <= count / 50, $"Batching must keep the request count near one per 100 events; made {requests}.");
+});
+Test("an approved delete travels the heartbeat and is reported back", lab =>
+{
+    File.WriteAllText(lab.File, "confidential");
+    using var engine = new RecoveryEngine(lab.Options);
+    engine.Scan();
+    string prefix = "http://127.0.0.1:" + new Random().Next(20000, 40000) + "/";
+    using var listener = new HttpListener(); listener.Prefixes.Add(prefix); listener.Start();
+    var seen = new List<string>();
+    string expiry = DateTime.UtcNow.AddMinutes(30).ToString("yyyy-MM-ddTHH:mm:ssZ");
+    var serve = Task.Run(() =>
+    {
+        try
+        {
+            while (true)
+            {
+                var c = listener.GetContext();
+                string body = new StreamReader(c.Request.InputStream).ReadToEnd();
+                string path = c.Request.Url!.AbsolutePath;
+                lock (seen) seen.Add(path + " " + body);
+                string reply = path.EndsWith("/enroll") ? "{\"key\":\"testkey\"}"
+                    : path.EndsWith("/heartbeat") ? "{\"ok\":true,\"approved_purges\":[{\"id\":\"grant_e2e000001\",\"path\":\"sample.txt\",\"expires_at\":\"" + expiry + "\"}]}"
+                    : "{\"stored\":1}";
+                byte[] payload = System.Text.Encoding.UTF8.GetBytes(reply);
+                c.Response.ContentType = "application/json";
+                c.Response.StatusCode = 200; c.Response.OutputStream.Write(payload); c.Response.Close();
+            }
+        }
+        catch { }
+    });
+    var options = lab.Options with { ServerUrl = prefix, EnrollmentToken = "token", AllowInsecureLoopback = true, Hostname = "TEST-PC" };
+    using (var reporter = new Reporter(options, engine))
+    {
+        reporter.Send("healthy", "test", default).GetAwaiter().GetResult(); // enroll + heartbeat, grant queued
+        engine.Scan();                                                      // grant applied on the scan thread
+        reporter.Send("healthy", "test", default).GetAwaiter().GetResult(); // the delete_approved event is flushed
+    }
+    listener.Close();
+    Assert(!engine.Histories.ContainsKey("sample.txt"), "The grant must reach the engine through the heartbeat.");
+    File.Delete(lab.File); engine.Scan();
+    Assert(!File.Exists(lab.File), "An approved delete that arrived over the heartbeat must not be restored.");
+    lock (seen) Assert(seen.Any(s => s.Contains("delete_approved")), "The agent must report the approved delete to the console.");
+    lock (seen) Assert(seen.Any(s => s.Contains("grant_e2e000001")), "The report must carry the grant ID.");
+});
+
+Test("policy skips are counted, summarised once, and never degrade the agent", lab =>
+{
+    var options = lab.Options with { MaxFileBytes = 1000 };
+    for (int i = 0; i < 100; i++) File.WriteAllBytes(Path.Combine(options.ProtectedRoot, "video" + i.ToString("000") + ".mp4"), new byte[2000]);
+    using var engine = new RecoveryEngine(options);
+    engine.Scan();
+    Console.WriteLine($"  policy skip: {engine.Status} / {engine.StatusMessage}");
+    Assert(engine.Histories.Count == 0, "Nothing over the size limit may be captured.");
+    Assert(engine.Status == "healthy", "A size policy is configuration, not a fault.");
+    var summaries = lab.Events().Where(e => e.Kind == "scan_failed").ToArray();
+    Assert(summaries.Length == 1, $"One summary for the whole first pass, not one per file; got {summaries.Length}.");
+    Assert(summaries[0].Message.Contains("100 files are larger than"), "The summary must carry the count: " + summaries[0].Message);
+    engine.Scan();
+    Assert(lab.Events().Count(e => e.Kind == "scan_failed") == 1, "The summary must not repeat inside the summary window.");
+});
+Test("a real read error still degrades the agent", lab =>
+{
+    if (OperatingSystem.IsWindows()) { Console.WriteLine("  (permission test is POSIX-only)"); return; }
+    File.WriteAllText(lab.File, "locked");
+    File.SetUnixFileMode(lab.File, UnixFileMode.None);
+    using var engine = new RecoveryEngine(lab.Options);
+    try { engine.Scan(); }
+    finally { File.SetUnixFileMode(lab.File, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+    Assert(engine.Status == "degraded", "An unreadable file is a fault and must be visible.");
+    var failure = lab.Events().Single(e => e.Kind == "scan_failed");
+    Assert(failure.RelativePath == "sample.txt" && failure.Message.Contains("UnauthorizedAccessException"), "A fault keeps its own path and reason.");
+});
+Test("the extension allowlist captures only the listed types", lab =>
+{
+    var options = lab.Options with { IncludeExtensions = [".docx", "pdf"] };
+    var root = options.ProtectedRoot;
+    File.WriteAllText(Path.Combine(root, "report.docx"), "docx");
+    File.WriteAllText(Path.Combine(root, "sheet.xlsx"), "xlsx");
+    File.WriteAllText(Path.Combine(root, "clip.mp4"), "mp4");
+    File.WriteAllText(Path.Combine(root, "manual.pdf"), "pdf");
+    File.WriteAllText(Path.Combine(root, "README"), "no extension");
+    using var engine = new RecoveryEngine(options);
+    engine.Scan();
+    var names = engine.Histories.Keys.Order().ToArray();
+    Console.WriteLine("  captured: " + string.Join(", ", names));
+    Assert(names.SequenceEqual(new[] { "manual.pdf", "report.docx" }), "Only the listed extensions may be captured.");
+    Assert(engine.Status == "healthy", "An allowlist is configuration, not a fault.");
+    var summary = lab.Events().Single(e => e.Kind == "scan_failed");
+    Assert(summary.Message.Contains("outside the configured extension allowlist"), "The summary must name the allowlist: " + summary.Message);
+    File.Delete(Path.Combine(root, "clip.mp4")); engine.Scan();
+    Assert(!File.Exists(Path.Combine(root, "clip.mp4")), "A file outside the allowlist was never captured, so nothing can be restored.");
+    Assert(!lab.Events().Any(e => e.Kind == "restored"), "No restore may be attempted for an uncaptured type.");
+    File.Delete(Path.Combine(root, "report.docx")); engine.Scan();
+    Assert(File.ReadAllText(Path.Combine(root, "report.docx")) == "docx", "A listed type is still protected and restored.");
+});
+Test("the extension allowlist is normalised and invalid entries are refused", lab =>
+{
+    using (var engine = new RecoveryEngine(lab.Options with { IncludeExtensions = [".DOCX", " Pdf ", ""] })) { }
+    bool star = false, path = false;
+    try { using var _ = new RecoveryEngine(lab.Options with { IncludeExtensions = ["*"] }); } catch (ArgumentException) { star = true; }
+    try { using var _ = new RecoveryEngine(lab.Options with { IncludeExtensions = ["../etc"] }); } catch (ArgumentException) { path = true; }
+    Assert(star, "A wildcard must be refused: an empty list already captures everything.");
+    Assert(path, "An extension carrying a path separator must be refused.");
+});
+Test("a listed extension over the size limit is still skipped by size", lab =>
+{
+    var options = lab.Options with { IncludeExtensions = [".docx"], MaxFileBytes = 10 };
+    File.WriteAllBytes(Path.Combine(options.ProtectedRoot, "big.docx"), new byte[11]);
+    using var engine = new RecoveryEngine(options);
+    engine.Scan();
+    Assert(engine.Histories.Count == 0, "The size limit still applies inside the allowlist.");
+    Assert(lab.Events().Single(e => e.Kind == "scan_failed").Message.Contains("larger than the 10 bytes size limit"), "The size policy must still report.");
 });
 Console.WriteLine($"{passed} recovery engine scenarios passed.");
 

@@ -64,6 +64,7 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
 
 sealed class Reporter : IDisposable
 {
+    private const int DrainBatchesPerHeartbeat = 10;
     private readonly RecoveryOptions options;
     private readonly RecoveryEngine engine;
     private readonly HttpClient? http;
@@ -122,7 +123,13 @@ sealed class Reporter : IDisposable
                 if (grants.Count > 0) engine.QueueApprovedPurges(grants);
             }
         }
-        await OutboxFlusher.FlushAsync(http, options.StateRoot, cancel);
+        // One batch per heartbeat capped reporting at 100 events per 5 s. Drain a bounded number of batches so a
+        // first scan of a large share reports in minutes, not hours, without ever starving the scan loop.
+        for (int batch = 0; batch < DrainBatchesPerHeartbeat; batch++)
+        {
+            int delivered = await OutboxFlusher.FlushAsync(http, options.StateRoot, cancel);
+            if (delivered < OutboxFlusher.MaxBatchSize) break;
+        }
     }
     public void Dispose() => http?.Dispose();
 }

@@ -33,3 +33,25 @@ An administrator can authorise **one file** for deletion without recovery. It is
 - Guardrails: the path must be relative and inside the protected folder; an expired or invalid grant changes nothing; a purge is limited to the named device.
 
 Tested: 28 recovery-engine scenarios and 77 Python tests, ruff clean, console production build clean.
+
+## Round 4 — Nov 30, 2026: policy skips, extension allowlist, reporting throughput
+
+1. **Policy skips are not faults.** A file over `maxFileBytes`, or of a type outside `includeExtensions`, is a
+   configuration skip. It is counted, it no longer sets the agent to `degraded`, and the status line reports
+   `Skipped by policy: N`. Real faults (locked, unreadable, invalid path, suspended protection) still degrade.
+2. **Skip summaries instead of one event per file.** The first pass over a media-heavy tree used to write one
+   `scan_failed` event per oversized file: measured 20,000 events and about 5 s of fsynced writes for 20,000
+   skipped files. Now one summary per kind is written at most every 15 minutes, carrying the total and how many
+   are new. Per-file detail stays in the local audit trail only when a file is a real fault.
+3. **`includeExtensions` allowlist.** Optional list such as `[".docx", ".xlsx", ".pdf"]`; empty captures every
+   type. Entries are normalised (a leading dot is added, case is ignored) and a wildcard is refused because an
+   empty list already means everything. `maxFileBytes` still applies on top as a safety cap. A file captured
+   before the allowlist was set keeps its history.
+4. **Outbox batching and a bounded drain.** Events are sent up to 100 per request (the console limit) instead of
+   one request each, and the reporter drains up to 10 batches per heartbeat instead of one. Measured: 5,000
+   queued events drain in 50 requests and 146 ms locally; the old code made 5,000 requests. The reporting
+   ceiling rises from 100 events per 5 s to 1,000.
+5. **New scenarios** (38 total): scan cost and manifest size per file, a 2,000-file restore storm, retention
+   bounds on disk, a 5,000-event outbox drain, an approved delete arriving through the heartbeat seam, policy
+   skip counting and summary behaviour, a real read error still degrading, and the allowlist with its
+   normalisation, refusals and interplay with the size limit.

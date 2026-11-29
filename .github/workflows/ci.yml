@@ -19,6 +19,27 @@ jobs:
       - name: PowerShell 7 native configuration permissions
         shell: pwsh
         run: ./tests/Test-LocalPermissions.ps1
+  powershell-syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse every PowerShell script
+        shell: pwsh
+        run: |
+          $scripts = Get-ChildItem -Path . -Recurse -Filter *.ps1 -File | Where-Object { $_.FullName -notmatch '\\node_modules\\' }
+          $failed = 0
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors -and $errors.Count -gt 0) {
+              $failed++
+              Write-Host "FAIL $($script.FullName)"
+              $errors | ForEach-Object { Write-Host "  line $($_.Extent.StartLineNumber): $($_.Message)" }
+            }
+          }
+          Write-Host "Parsed $($scripts.Count) PowerShell scripts."
+          if ($failed -gt 0) { throw "PowerShell syntax errors in $failed file(s)." }
   console-and-api:
     runs-on: ubuntu-latest
     steps:

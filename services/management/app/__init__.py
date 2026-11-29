@@ -114,8 +114,11 @@ def create_app(config=None):
             raise click.ClickException("Username must have 1–64 characters")
         with db.transaction():
             db.q("DELETE FROM admins WHERE username=?", (username,))
-            db.q("INSERT INTO admins (username, password_hash, created_at) VALUES (?,?,?)",
-                 (username, generate_password_hash(password), audit.now()))
+            db.q(
+                "INSERT INTO admins (username, password_hash, created_at, role, active) "
+                "VALUES (?,?,?,'admin',1)",
+                (username, generate_password_hash(password), audit.now()),
+            )
         audit.log("cli", "admin.create", username)
         click.echo("admin saved")
 

@@ -87,7 +87,7 @@ See [validation evidence](docs/VALIDATION.md), [accepted architecture](docs/ARCH
 - Rename/move currently appear as a new path and a missing old path; auto-restore can recreate the old name. Directory recovery requires review.
 - Links/reparse points are excluded. Path checks do not provide race-proof defense against a malicious local administrator.
 - A local repository is suitable for this isolated lab, not ransomware resilience. Production needs hardened external storage and recovery drills.
-- Retention deletion and remote restore commands are not implemented. Versions remain until reviewed cleanup; watch lab capacity.
-- Central RBAC, responsible-user attribution, signed installers, USN Journal tracking, and production deployment are later phases.
+- Retention is opt-in (`maxVersionsPerFile`, default 0 keeps every version); remote restore commands are still not implemented. Watch lab capacity.
+- Console accounts have viewer, approver and admin roles. Responsible-user attribution, signed installers, USN Journal tracking, and production deployment are later phases.
 
 The [original product plan](docs/PROJECT-PLAN.md) is proposal material. The accepted implementation retains React/Python/MySQL and adds the C# recovery agent. Its suggested stack and later phases are not claims of implemented behavior.

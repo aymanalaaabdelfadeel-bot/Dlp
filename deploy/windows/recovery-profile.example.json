@@ -1,0 +1,25 @@
+{
+  "_comment": "Copy this file to recovery-profile.json, fill it in, and keep it out of source control. Then run: .\\Install-RecoveryWorker.ps1 -PreflightOnly -ProfilePath .\\recovery-profile.json",
+  "installSource": "C:\\FileGuard\\recovery",
+  "serverUrl": "https://fileguard.nilehope.local",
+  "enrollToken": "SET_LOCALLY_DO_NOT_COMMIT",
+  "protectedRoot": "E:\\Shares\\NileHope",
+  "repositoryRoot": "F:\\FileGuard\\repository",
+  "stateRoot": "C:\\ProgramData\\NileHopeFileGuard\\state",
+  "autoRestore": false,
+  "scanSeconds": 2,
+  "settleMilliseconds": 500,
+  "maxFileBytes": 104857600,
+  "maxRestoresPerMinute": 3,
+  "maxVersionsPerFile": 0,
+  "includeExtensions": [],
+  "allowInsecureLoopback": false,
+  "_notes": {
+    "autoRestore": "false records deletions without restoring. Set true only after the test file round trip works.",
+    "repositoryRoot": "Must not sit inside protectedRoot, and should be its own volume: the first pass writes a full copy of everything.",
+    "maxVersionsPerFile": "0 keeps every version and grows without limit. 3 keeps the newest three per file. 1 is refused.",
+    "maxFileBytes": "Files above this size are skipped by policy and counted, not treated as errors. Raise it deliberately, and size the repository for it.",
+    "includeExtensions": "Empty captures every type. For a mixed share, list the document types only, for example [\".docx\", \".xlsx\", \".pdf\"]. The size limit still applies on top.",
+    "enrollToken": "From the console host: ENROLL_TOKEN in .env, or runtime.json on a native Windows install."
+  }
+}
