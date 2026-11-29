@@ -642,7 +642,11 @@ const AD_DEFAULTS = {
   bind_dn: "",
   ca_cert_file: "",
   group_map: {} as Record<string, string>,
+  plaintext_acknowledged: false,
 };
+
+/** The port each transport expects, applied when the transport changes. */
+const TRANSPORT_PORTS: Record<string, number> = { ldaps: 636, starttls: 389, ldap: 389 };
 
 function DirectoryPanel() {
   const [data, setData] = useState<any>(null);
@@ -702,9 +706,9 @@ function DirectoryPanel() {
         <div>
           <h2>Directory sign-in</h2>
           <p>
-            People sign in with their Active Directory account over LDAPS. Their groups
-            decide the console role. Local accounts keep working, so a broken directory
-            never locks you out.
+            People sign in with their Active Directory account over the connection you
+            configure below, LDAPS by default. Their groups decide the console role. Local
+            accounts keep working, so a broken directory never locks you out.
           </p>
         </div>
         <UserCheck size={22} />
@@ -758,13 +762,55 @@ function DirectoryPanel() {
             <select
               value={form.transport}
               disabled={!canEdit}
-              onChange={(e) => setForm({ ...form, transport: e.target.value })}
+              onChange={(e) => {
+                const transport = e.target.value;
+                setForm({
+                  ...form,
+                  transport,
+                  port: TRANSPORT_PORTS[transport] ?? form.port,
+                  plaintext_acknowledged:
+                    transport === "ldap" ? form.plaintext_acknowledged : false,
+                });
+              }}
             >
               <option value="ldaps">LDAPS (636)</option>
               <option value="starttls">StartTLS (389)</option>
+              <option value="ldap">Plain LDAP (389, unencrypted)</option>
             </select>
           </span>
         </label>
+        {form.transport === "ldap" && (
+          <div className="plaintext-warning" role="alert">
+            <ShieldAlert size={18} />
+            <div>
+              <b>Plain LDAP sends the bind password across the network unencrypted.</b>
+              <p>
+                Anyone on the path between this console and the domain controller can
+                read the service account password and the password of every person who
+                signs in. Use it only on an isolated management network, and only while a
+                certificate is being sorted out. LDAPS on 636 is the default for this
+                reason.
+              </p>
+              <label className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.plaintext_acknowledged)}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      plaintext_acknowledged: e.target.checked,
+                    })
+                  }
+                />
+                <span>
+                  I understand the risk and want plain LDAP anyway. This choice is
+                  written to the audit trail.
+                </span>
+              </label>
+            </div>
+          </div>
+        )}
         <label>
           <span>Base DN</span>
           <input
@@ -852,15 +898,22 @@ function DirectoryPanel() {
         </div>
         {canEdit && (
           <div>
-            <button className="btn" disabled={busy}>
+            <button
+              className="btn"
+              disabled={
+                busy ||
+                (form.transport === "ldap" && !form.plaintext_acknowledged)
+              }
+            >
               <Save size={15} />
               Save directory settings
             </button>
           </div>
         )}
         <p className="text-muted">
-          Plain LDAP is refused: the bind password would cross the network in clear. An
-          account whose groups map to nothing is refused and the attempt is audited.
+          LDAPS on 636 is the default. StartTLS upgrades a 389 connection before the
+          bind. An account whose groups map to nothing is refused and the attempt is
+          audited.
         </p>
       </form>
     </section>

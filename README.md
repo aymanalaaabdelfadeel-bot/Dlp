@@ -97,12 +97,20 @@ sign-in; the `create-admin` CLI remains the bootstrap and reset path.
 - Retention is opt-in (`maxVersionsPerFile`, default 0 keeps every version); remote restore commands are still not implemented. Watch lab capacity.
 - Console accounts have viewer, approver and admin roles. Responsible-user attribution, signed installers, USN Journal tracking, and production deployment are later phases.
 
-## Directory sign-in (AD over LDAPS)
+## Directory sign-in (AD over LDAPS, StartTLS or plain LDAP)
 
 The console can authenticate people against Active Directory. Configure it under Settings: server,
-port (636 by default), LDAPS or StartTLS on 389, base DN, bind DN, an optional CA certificate file, and
-a group-to-role map (`admin`, `approver`, `viewer`). Plain LDAP is refused on purpose: the bind
-password would cross the network in clear.
+transport and port, base DN, bind DN, an optional CA certificate file, and a group-to-role map
+(`admin`, `approver`, `viewer`). The transport is switchable at any time and each carries its own port:
+
+- **LDAPS (636)** - the default. TLS from the first byte, certificate verified against the system store
+  or the CA file.
+- **StartTLS (389)** - a clear connection upgraded before anything is sent, so the bind never crosses
+  the network unencrypted.
+- **Plain LDAP (389)** - available for an appliance that speaks nothing else, and never the default.
+  The bind password crosses the network in clear, so saving it needs an administrator to tick an
+  acknowledged-risk box on the page, and the choice is written to the audit trail as
+  `plain LDAP acknowledged: bind password unencrypted`.
 
 How a sign-in works: the console binds with the read-only service account over TLS, finds the user by
 `sAMAccountName`, binds again as that user to verify the password, then reads `memberOf` and takes the

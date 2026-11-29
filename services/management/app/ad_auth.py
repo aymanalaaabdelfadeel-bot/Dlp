@@ -1,8 +1,13 @@
-"""Active Directory sign-in over LDAPS for the console.
+"""Active Directory sign-in for the console: LDAPS, StartTLS, or plain LDAP when someone insists.
+
+LDAPS on 636 is the default and the transport the page recommends. StartTLS upgrades a 389 connection
+before the bind. Plain LDAP is available because a site may have an appliance that only speaks it, but
+it sends the bind password across the network in clear: the save needs an explicit acknowledged-risk
+tick from an administrator and the choice is written to the audit trail.
 
 Local accounts stay the break-glass path. An AD account is created on first successful sign-in and
 mirrors the role its group maps to; its stored local hash is random, so it can never be used to sign
-in locally. Bind credentials are never logged, and the user's password only ever reaches the TLS
+in locally. Bind credentials are never logged, and the user's password only ever reaches the
 connection that verifies it.
 """
 
@@ -15,7 +20,7 @@ from werkzeug.security import generate_password_hash
 
 from . import audit, db
 
-TRANSPORTS = ("ldaps", "starttls")
+TRANSPORTS = ("ldaps", "starttls", "ldap")
 ROLES = ("viewer", "approver", "admin")
 MAX_GROUPS = 50
 _DN = re.compile(r"[A-Za-z0-9 _.,=+@-]{3,400}")
@@ -50,6 +55,7 @@ def current():
         "bind_dn": row["bind_dn"],
         "ca_cert_file": row["ca_cert_file"],
         "group_map": groups,
+        "plaintext_acknowledged": bool(row["plaintext_acknowledged"]),
         "bind_password_set": bool(os.environ.get("FC_LDAP_PASSWORD")),
         "updated_at": row["updated_at"],
         "updated_by": row["updated_by"],
@@ -73,8 +79,15 @@ def normalize(payload):
         raise ValueError("The port must be between 1 and 65535.")
     transport = str(payload.get("transport", "ldaps")).strip().lower()
     if transport not in TRANSPORTS:
-        # Plain LDAP is refused on purpose: the bind password would cross the network in clear.
-        raise ValueError("Use ldaps (636) or starttls (389). Plain LDAP is refused.")
+        raise ValueError("Use ldaps (636), starttls (389) or ldap (389, unencrypted).")
+    acknowledged = payload.get("plaintext_acknowledged", False)
+    if not isinstance(acknowledged, bool):
+        raise ValueError("plaintext_acknowledged must be true or false.")
+    if enabled and transport == "ldap" and not acknowledged:
+        # Allowed, but never silently: the bind password would cross the network in clear.
+        raise ValueError(
+            "Plain LDAP sends the bind password unencrypted. Tick the acknowledged-risk box to use it."
+        )
     base_dn = str(payload.get("base_dn", "")).strip()
     bind_dn = str(payload.get("bind_dn", "")).strip()
     ca_cert_file = str(payload.get("ca_cert_file", "")).strip()
@@ -107,6 +120,7 @@ def normalize(payload):
         "bind_dn": bind_dn,
         "ca_cert_file": ca_cert_file,
         "group_map": json.dumps(cleaned, sort_keys=True),
+        "plaintext_acknowledged": 1 if (transport == "ldap" and acknowledged) else 0,
     }
 
 
@@ -116,16 +130,18 @@ def save(payload, actor):
     with db.transaction():
         db.q(
             "UPDATE ad_settings SET enabled=?,server=?,port=?,transport=?,base_dn=?,bind_dn=?,group_map=?,"
-            "ca_cert_file=?,updated_at=?,updated_by=? WHERE id=1",
+            "ca_cert_file=?,plaintext_acknowledged=?,updated_at=?,updated_by=? WHERE id=1",
             (
                 values["enabled"], values["server"], values["port"], values["transport"], values["base_dn"],
-                values["bind_dn"], values["group_map"], values["ca_cert_file"], audit.now(), actor,
+                values["bind_dn"], values["group_map"], values["ca_cert_file"],
+                values["plaintext_acknowledged"], audit.now(), actor,
             ),
         )
         audit.log(
             actor, "ad.settings.save", "directory sign-in",
             ("on" if values["enabled"] else "off") + f", {values['transport']} {values['port']}, "
-            + f"{len(json.loads(values['group_map']))} groups",
+            + f"{len(json.loads(values['group_map']))} groups"
+            + (", plain LDAP acknowledged: bind password unencrypted" if values["plaintext_acknowledged"] else ""),
         )
     return current()
 
@@ -153,20 +169,38 @@ def verify(username, password):
     return _lookup(settings, username, password)
 
 
-def _lookup(settings, username, password):
+def _connection_mode(settings):
+    """(use_ssl, tls, auto_bind) for the configured transport.
+
+    ldaps: TLS from the first byte. starttls: a 389 connection upgraded before any bind, which is why
+    the bind has to wait for AUTO_BIND_TLS_BEFORE_BIND. ldap: no TLS at all - the password is in clear
+    and the page says so before anyone can save it.
+    """
     import ssl
 
-    from ldap3 import ALL, Connection, Server, Tls
+    from ldap3 import AUTO_BIND_TLS_BEFORE_BIND, Tls
+
+    transport = settings["transport"]
+    if transport == "ldap":
+        return False, None, True
+    tls = Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=settings["ca_cert_file"] or None)
+    if transport == "starttls":
+        return False, tls, AUTO_BIND_TLS_BEFORE_BIND
+    return True, tls, True
+
+
+def _lookup(settings, username, password):
+    from ldap3 import ALL, Connection, Server
     from ldap3.utils.conv import escape_filter_chars
 
-    tls = Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=settings["ca_cert_file"] or None)
+    use_ssl, tls, auto_bind = _connection_mode(settings)
     server = Server(
-        settings["server"], port=settings["port"], use_ssl=settings["transport"] == "ldaps",
+        settings["server"], port=settings["port"], use_ssl=use_ssl,
         tls=tls, get_info=ALL, connect_timeout=8,
     )
     service = Connection(
         server, user=settings["bind_dn"], password=os.environ.get("FC_LDAP_PASSWORD", ""),
-        auto_bind=True, read_only=True, receive_timeout=8,
+        auto_bind=auto_bind, read_only=True, receive_timeout=8,
     )
     try:
         escaped = escape_filter_chars(username)
@@ -182,7 +216,7 @@ def _lookup(settings, username, password):
         display = str(entry.displayName) if entry.displayName else username
     finally:
         service.unbind()
-    user = Connection(server, user=dn, password=password, auto_bind=True, read_only=True, receive_timeout=8)
+    user = Connection(server, user=dn, password=password, auto_bind=auto_bind, read_only=True, receive_timeout=8)
     try:
         if not user.bound:
             return None

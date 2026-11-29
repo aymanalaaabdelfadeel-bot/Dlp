@@ -233,6 +233,9 @@ def migrate_monitoring():
         "worker_settings": {
             "exclude_extensions": "TEXT NOT NULL DEFAULT ''",
         },
+        "ad_settings": {
+            "plaintext_acknowledged": "INTEGER NOT NULL DEFAULT 0",
+        },
         "recovery_events": {
             "grant_id": "VARCHAR(64)",
         },

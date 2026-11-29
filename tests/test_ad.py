@@ -163,7 +163,9 @@ def test_directory_settings_are_validated_and_only_an_admin_may_save_them(app, c
 
     headers = admin_headers(client)
     for bad in (
-        {**SETTINGS, 'transport': 'ldap'},          # plain LDAP is refused
+        {**SETTINGS, 'transport': 'ldap'},          # plain LDAP without the acknowledged-risk tick
+        {**SETTINGS, 'transport': 'ldap', 'plaintext_acknowledged': 'yes'},
+        {**SETTINGS, 'transport': 'nonsense'},
         {**SETTINGS, 'group_map': {IT_GROUP: 'owner'}},
         {**SETTINGS, 'base_dn': ''},
         {**SETTINGS, 'port': 0},
@@ -181,3 +183,121 @@ def test_the_role_mapping_picks_the_highest_group():
     assert ad_auth.role_for([DOC_GROUP], mapping) == 'viewer'
     assert ad_auth.role_for([DOC_GROUP, IT_GROUP], mapping) == 'admin'
     assert ad_auth.role_for(['CN=Other,DC=hospital,DC=local'], mapping) is None
+
+
+def test_plain_ldap_is_allowed_only_with_the_acknowledged_risk_tick(app, client):
+    headers = admin_headers(client)
+    refused = client.post('/api/console/ad', json={**SETTINGS, 'transport': 'ldap'}, headers=headers)
+    assert refused.status_code == 400
+    assert 'unencrypted' in refused.json['error']
+
+    accepted = client.post(
+        '/api/console/ad',
+        json={**SETTINGS, 'transport': 'ldap', 'port': 389, 'plaintext_acknowledged': True},
+        headers=headers,
+    )
+    assert accepted.status_code == 200, accepted.json
+    assert accepted.json['settings']['transport'] == 'ldap'
+    assert accepted.json['settings']['plaintext_acknowledged'] is True
+    entry = db.q("SELECT outcome FROM audit WHERE action='ad.settings.save' ORDER BY id DESC", one=True)
+    assert 'plain LDAP acknowledged' in entry['outcome']
+
+
+def test_ldaps_is_still_the_default_and_switching_back_clears_the_tick(app, client):
+    headers = admin_headers(client)
+    client.post(
+        '/api/console/ad',
+        json={**SETTINGS, 'transport': 'ldap', 'port': 389, 'plaintext_acknowledged': True},
+        headers=headers,
+    )
+    page = client.get('/api/console/ad').json['settings']
+    assert page['transport'] == 'ldap' and page['plaintext_acknowledged'] is True
+
+    back = client.post('/api/console/ad', json=SETTINGS, headers=headers).json['settings']
+    assert back['transport'] == 'ldaps'
+    assert back['plaintext_acknowledged'] is False
+    assert ad_auth.current()['transport'] == 'ldaps'
+
+
+class FakeLdap3:
+    """Enough of ldap3 to record how each transport opens its connection."""
+
+    ALL = 'ALL'
+    AUTO_BIND_TLS_BEFORE_BIND = 'starttls-before-bind'
+
+    def __init__(self):
+        self.servers = []
+        self.connections = []
+        outer = self
+
+        class Entry:
+            entry_dn = 'CN=Ahmed,OU=Staff,DC=hospital,DC=local'
+            memberOf = [IT_GROUP]
+            displayName = 'Ahmed'
+
+        class Connection:
+            def __init__(self, server, user=None, password=None, auto_bind=None, **kwargs):
+                self.server = server
+                self.user = user
+                self.auto_bind = auto_bind
+                self.bound = True
+                self.entries = [Entry()]
+                outer.connections.append(self)
+
+            def search(self, *args, **kwargs):
+                return True
+
+            def unbind(self):
+                return None
+
+        class Server:
+            def __init__(self, host, port=None, use_ssl=False, tls=None, **kwargs):
+                self.host, self.port, self.use_ssl, self.tls = host, port, use_ssl, tls
+                outer.servers.append(self)
+
+        self.Connection = Connection
+        self.Server = Server
+        self.Tls = lambda **kwargs: ('tls', kwargs)
+
+
+@pytest.fixture
+def fake_ldap3(monkeypatch):
+    import sys
+
+    fake = FakeLdap3()
+    module = type(sys)('ldap3')
+    module.ALL, module.AUTO_BIND_TLS_BEFORE_BIND = fake.ALL, fake.AUTO_BIND_TLS_BEFORE_BIND
+    module.Connection, module.Server, module.Tls = fake.Connection, fake.Server, fake.Tls
+    utils = type(sys)('ldap3.utils')
+    conv = type(sys)('ldap3.utils.conv')
+    conv.escape_filter_chars = lambda value: value
+    monkeypatch.setitem(sys.modules, 'ldap3', module)
+    monkeypatch.setitem(sys.modules, 'ldap3.utils', utils)
+    monkeypatch.setitem(sys.modules, 'ldap3.utils.conv', conv)
+    monkeypatch.setenv('FC_LDAP_PASSWORD', 'service-secret')
+    return fake
+
+
+def test_each_transport_opens_the_connection_it_promises(app, client, fake_ldap3):
+    headers = admin_headers(client)
+
+    def settings(**overrides):
+        client.post('/api/console/ad', json={**SETTINGS, **overrides}, headers=headers)
+
+    settings()
+    assert ad_auth.verify('ahmed', AD_PASSWORD)
+    assert fake_ldap3.servers[-1].use_ssl is True
+    assert fake_ldap3.connections[-1].auto_bind is True
+    assert fake_ldap3.servers[-1].tls[0] == 'tls'
+
+    settings(transport='starttls', port=389)
+    assert ad_auth.verify('ahmed', AD_PASSWORD)
+    assert fake_ldap3.servers[-1].use_ssl is False
+    # The bind waits for the upgrade: no credential goes out on the clear connection.
+    assert fake_ldap3.connections[-1].auto_bind == 'starttls-before-bind'
+
+    settings(transport='ldap', port=389, plaintext_acknowledged=True)
+    assert ad_auth.verify('ahmed', AD_PASSWORD)
+    assert fake_ldap3.servers[-1].use_ssl is False
+    assert fake_ldap3.servers[-1].tls is None
+    assert fake_ldap3.connections[-1].auto_bind is True

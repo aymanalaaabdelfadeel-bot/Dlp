@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS ad_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 0, server TEXT NOT NULL DEFAULT '', port INTEGER NOT NULL DEFAULT 636,
   transport VARCHAR(10) NOT NULL DEFAULT 'ldaps', base_dn TEXT NOT NULL DEFAULT '', bind_dn TEXT NOT NULL DEFAULT '',
   group_map TEXT NOT NULL DEFAULT '{}', ca_cert_file TEXT NOT NULL DEFAULT '',
+  plaintext_acknowledged INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS alert_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 0, smtp_host TEXT NOT NULL DEFAULT '', smtp_port INTEGER NOT NULL DEFAULT 587,

@@ -3581,3 +3581,33 @@ td code {
   letter-spacing: 0.06em;
   margin: 18px 0 10px;
 }
+
+.plaintext-warning {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  background: #fdf3e8;
+  border: 1px solid #f0d9bb;
+  border-radius: 8px;
+  padding: 13px 15px;
+  color: #8a5a25;
+}
+.plaintext-warning svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.plaintext-warning b {
+  font-size: 10px;
+  font-weight: 550;
+}
+.plaintext-warning p {
+  font-size: 9px;
+  line-height: 1.65;
+  margin: 5px 0 8px;
+  color: #9b6d38;
+  max-width: 620px;
+}
+.plaintext-warning .inline-check span {
+  font-size: 9px;
+  color: #8a5a25;
+}
