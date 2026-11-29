@@ -580,6 +580,18 @@ Test("an excluded file type is never captured, even with an empty allowlist", la
     Assert(!engine.Histories.ContainsKey("clip.mkv"), "The new exclusion applies on the next scan.");
     Assert(engine.Histories.ContainsKey("clip.mp4"), "A type no longer excluded is captured again.");
 });
+Test("a manifest edited to escape the protected folder stops the agent", lab =>
+{
+    File.WriteAllText(lab.File, "original");
+    using (var first = new RecoveryEngine(lab.Options)) { first.Scan(); }
+    var manifest = Path.Combine(lab.Options.StateRoot, "manifest.json");
+    var text = File.ReadAllText(manifest);
+    Assert(text.Contains("sample.txt"), "The manifest should list the captured file: " + text);
+    File.WriteAllText(manifest, text.Replace("\"sample.txt\"", "\"../outside.txt\""));
+    bool refused = false;
+    try { using var _ = new RecoveryEngine(lab.Options); } catch (InvalidDataException) { refused = true; }
+    Assert(refused, "A tampered manifest entry outside the protected folder must stop the agent, not be trusted.");
+});
 Console.WriteLine($"{passed} recovery engine scenarios passed.");
 
 static class Paths

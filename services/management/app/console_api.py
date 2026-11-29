@@ -47,6 +47,13 @@ def requires(need):
         @authenticated
         def wrapped(*args, **kwargs):
             if not auth.permitted(g.account["role"], need):
+                # A refused action is worth knowing about: it is how a compromised viewer account looks.
+                audit.log(
+                    session.get("admin"),
+                    "console.denied",
+                    f"{request.method} {request.path}",
+                    f"needs {need}",
+                )
                 return jsonify(error=f"This action needs the {need} role."), 403
             return view(*args, **kwargs)
 

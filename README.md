@@ -97,4 +97,39 @@ sign-in; the `create-admin` CLI remains the bootstrap and reset path.
 - Retention is opt-in (`maxVersionsPerFile`, default 0 keeps every version); remote restore commands are still not implemented. Watch lab capacity.
 - Console accounts have viewer, approver and admin roles. Responsible-user attribution, signed installers, USN Journal tracking, and production deployment are later phases.
 
+## What a user without rights cannot do, and what none of this stops
+
+Proven by tests (`tests/test_bypass.py`, and the instance-lock and link scenarios in
+`tests/recovery-engine`):
+
+- A viewer can read and cannot change anything: every mutating console endpoint and every mutating
+  server-rendered page refuses the request, and each refusal is written to the audit trail as
+  `console.denied` with the account, the request and the role it needed.
+- An agent API key reaches only the agent endpoints. It cannot read console data, change worker
+  settings, or act for another machine: the device identity comes from the key, not the request body.
+- A device whose key is removed is refused on its next request, so a decommissioned machine cannot keep reporting.
+- A second worker instance on the same state folder refuses to start, and links inside the protected
+  folder are never traversed, so storage cannot be reached or redirected through one.
+- A manifest edited to point outside the protected folder stops the agent instead of being trusted.
+- A stopped or killed worker stops heartbeating, and the console marks the machine offline after 90
+  seconds without a heartbeat. Nothing polls the machine, so this is the same signal a dead network
+  path produces.
+
+What an honest README has to say out loud:
+
+- **A local administrator on the file server can stop the service, delete the state folder, or
+  replace the binary.** No user-space agent survives that. What survives is the audit trail: the gap
+  shows up as silence, and the machine goes offline in the console.
+- **FileGuard is post-delete recovery, not prevention.** Anyone who can delete a file on the share can
+  still delete it; the protection is that a captured copy exists and can be restored. Renaming needs
+  Delete permission in NTFS, so "edit and rename but never delete" cannot be enforced through NTFS alone.
+- **A console admin can approve a delete**, and an approver can change the policy. Both are audited,
+  and both are limited by role, but neither is a second person check: an admin account is enough.
+- **The local audit file and manifest are protected by folder ACLs, not by cryptography.** The
+  server-side audit trail is hash-chained and verified; the agent's local files are not sealed, so a
+  local administrator can edit or delete them.
+- **The console trusts the machine's report.** Nothing signs agent traffic beyond the API key, so
+  whoever holds that key can report as that machine.
+
+
 The [original product plan](docs/PROJECT-PLAN.md) is proposal material. The accepted implementation retains React/Python/MySQL and adds the C# recovery agent. Its suggested stack and later phases are not claims of implemented behavior.

@@ -41,6 +41,7 @@ def role_gate():
     if row is None:
         return None  # the view's login_required answers this case
     if not auth.permitted(row["role"], "approver"):
+        audit.log(session.get("admin"), "console.denied", f"{request.method} {request.path}", "needs approver")
         abort(403)
     return None
 
