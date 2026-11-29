@@ -145,13 +145,21 @@ def save(payload, actor):
     return current()
 
 
-def deliver(settings, subject, body):
-    """Send one plain-text message. Raises on any SMTP problem so the caller can record it."""
+def deliver(settings, subject, body, attachments=()):
+    """Send one plain-text message, optionally with attachments. Raises on any SMTP problem.
+
+    An attachment is a (filename, bytes) pair. The weekly report uses it to keep the mail a summary
+    while the per-user detail travels as a CSV.
+    """
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = settings["mail_from"]
     message["To"] = ", ".join(settings["recipients"])
     message.set_content(body)
+    for filename, content in attachments:
+        message.add_attachment(
+            content, maintype="text", subtype="csv", filename=filename
+        )
     password = os.environ.get("FC_SMTP_PASSWORD", "")
     if settings["smtp_security"] == "ssl":
         client = smtplib.SMTP_SSL(

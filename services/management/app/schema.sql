@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS security_alerts (
   notified TEXT NOT NULL DEFAULT '', acknowledged_by VARCHAR(64), acknowledged_at VARCHAR(40));
 CREATE TABLE IF NOT EXISTS report_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 1, weekday INTEGER NOT NULL DEFAULT 0,
-  hour INTEGER NOT NULL DEFAULT 8, last_sent_at VARCHAR(40) NOT NULL DEFAULT '',
+  hour INTEGER NOT NULL DEFAULT 8, top_n INTEGER NOT NULL DEFAULT 10,
+  last_sent_at VARCHAR(40) NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS usage_scans (
   id {PK}, device_id INTEGER NOT NULL, root VARCHAR(400) NOT NULL, started_at VARCHAR(40) NOT NULL,

@@ -236,6 +236,9 @@ def migrate_monitoring():
         "ad_settings": {
             "plaintext_acknowledged": "INTEGER NOT NULL DEFAULT 0",
         },
+        "report_settings": {
+            "top_n": "INTEGER NOT NULL DEFAULT 10",
+        },
         "recovery_events": {
             "grant_id": "VARCHAR(64)",
         },

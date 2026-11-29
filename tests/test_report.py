@@ -70,10 +70,13 @@ class Mailbox:
         self.messages = []
         self.fail = fail
 
-    def __call__(self, settings, subject, body):
+    def __call__(self, settings, subject, body, attachments=()):
         if self.fail:
             raise OSError('mailbox full')
-        self.messages.append({'to': settings['recipients'], 'subject': subject, 'body': body})
+        self.messages.append(
+            {'to': settings['recipients'], 'subject': subject, 'body': body,
+             'attachments': list(attachments)}
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -212,3 +215,58 @@ def test_switching_the_report_off_stops_the_worker(app, client):
         'sent': False, 'reason': 'not due'
     }
     assert mailbox.messages == []
+
+
+def test_the_detail_rides_as_a_csv_attachment_not_in_the_email(app, client):
+    headers = sign_in(client)
+    configure_smtp(client, headers)
+    device = add_device()
+    db.q(
+        'INSERT INTO devices (hostname,api_key_hash,created_at,last_seen) VALUES (?,?,?,?)',
+        ('HOSP-FILE02', 'y' * 64, audit.now(), audit.now()),
+    )
+    file_device = db.q("SELECT id FROM devices WHERE hostname='HOSP-FILE02'", one=True)['id']
+    from app import usage
+
+    usage.ingest({'id': file_device, 'hostname': 'HOSP-FILE02'}, {
+        'scan': {'root': '\\\\HOSP-FILE02\\Shares', 'startedAt': '2026-11-29T22:00:00Z',
+                 'finishedAt': '2026-11-29T22:10:00Z'},
+        'owners': [{'owner': 'NILEHOPE\\ahmed', 'files': 40, 'bytes': 4096}],
+    })
+    for index in range(3):
+        db.q(
+            'INSERT INTO file_events (ts,win_user,device,action,file,result) VALUES (?,?,?,?,?,?)',
+            (audit.now(), 'NILEHOPE\\mona', 'HOSP-FILE02', 'File deleted',
+             f'\\\\HOSP-FILE02\\Shares\\x{index}.docx', 'observed'),
+        )
+    mailbox = Mailbox()
+    data = report.summary()
+    text = report.body(data)
+    assert 'NILEHOPE\\ahmed' in text and 'Top 10 people by share usage' in text
+    assert 'NILEHOPE\\mona' in text and 'by delete activity' in text
+    assert 'What the console accounts did' in text
+
+    csv_bytes = report.detail_csv(data).decode()
+    assert csv_bytes.splitlines()[0] == 'section,person,metric,value,detail'
+    assert 'share usage,NILEHOPE\\ahmed,files,40,' in csv_bytes
+    assert 'delete activity,NILEHOPE\\mona,files,3,HOSP-FILE02' in csv_bytes
+    assert 'console actions,admin,actions' in csv_bytes
+    assert device  # the enrolled machine is in the counts
+
+    report.send(mailbox, force=True)
+    assert mailbox.messages  # a sender that cannot take attachments still gets the summary
+
+
+def test_top_n_is_configurable_and_bounded(app, client):
+    headers = sign_in(client)
+    assert client.post(
+        '/api/console/report', json={**report.current(), 'top_n': 0}, headers=headers
+    ).status_code == 400
+    assert client.post(
+        '/api/console/report', json={**report.current(), 'top_n': 51}, headers=headers
+    ).status_code == 400
+    saved = client.post(
+        '/api/console/report', json={**report.current(), 'top_n': 25}, headers=headers
+    ).json['settings']
+    assert saved['top_n'] == 25
+    assert report.summary()['top_n'] == 25

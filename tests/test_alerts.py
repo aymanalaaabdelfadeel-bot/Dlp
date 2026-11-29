@@ -231,3 +231,42 @@ def test_the_default_threshold_is_thirty_seconds_and_the_console_uses_the_same_o
     mailbox = Mailbox()
     assert alerts.check_once(mailbox)['sent'] == 1
     assert mailbox.messages[0]['subject'] == '[FileGuard] HOSP-FILE01 offline for 45 seconds'
+
+
+def test_a_message_can_carry_an_attachment(app, monkeypatch):
+    """The weekly report keeps the email a summary and sends the per-person detail as a CSV."""
+    from app import alerts as alerts_module
+
+    sent = {}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def ehlo(self):
+            return None
+
+        def starttls(self, context=None):
+            return None
+
+        def login(self, user, password):
+            return None
+
+        def send_message(self, message):
+            sent['message'] = message
+
+        def quit(self):
+            return None
+
+    monkeypatch.setattr(alerts_module.smtplib, 'SMTP', FakeClient)
+    settings = {**SETTINGS, 'smtp_username': '', 'smtp_security': 'none',
+                'recipients': ['it@hospital.local']}
+    alerts_module.deliver(
+        settings, 'Weekly report', 'summary body',
+        attachments=[('detail.csv', b'section,person\nshare usage,ahmed\n')],
+    )
+    message = sent['message']
+    assert message['Subject'] == 'Weekly report'
+    parts = [part.get_filename() for part in message.walk() if part.get_filename()]
+    assert parts == ['detail.csv']
+    assert b'share usage,ahmed' in message.get_payload()[-1].get_payload(decode=True)

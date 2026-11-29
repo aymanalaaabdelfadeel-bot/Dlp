@@ -6,14 +6,17 @@ touches the agents, and a mail problem is recorded and retried on the next pass 
 lost.
 """
 
+import csv
+import io
 from datetime import datetime, timedelta, timezone
 
 from flask import current_app
 
-from . import alerts, audit, db
+from . import alerts, audit, db, usage
 
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 DEFAULT_WEEKDAY, DEFAULT_HOUR = 0, 8  # Monday, 08:00
+DEFAULT_TOP_N = 10
 MAX_OFFLINE_EVENTS = 10
 
 
@@ -39,6 +42,7 @@ def current():
         "weekday": int(row["weekday"]),
         "hour": int(row["hour"]),
         "weekday_name": DAYS[int(row["weekday"])],
+        "top_n": int(row["top_n"]),
         "last_sent_at": row["last_sent_at"],
         "updated_at": row["updated_at"],
         "updated_by": row["updated_by"],
@@ -54,13 +58,16 @@ def normalize(payload):
     try:
         weekday = int(payload.get("weekday", DEFAULT_WEEKDAY))
         hour = int(payload.get("hour", DEFAULT_HOUR))
+        top_n = int(payload.get("top_n", DEFAULT_TOP_N))
     except (TypeError, ValueError):
-        raise ValueError("The weekday and the hour must be whole numbers.") from None
+        raise ValueError("The weekday, the hour and the list size must be whole numbers.") from None
+    if not 1 <= top_n <= 50:
+        raise ValueError("Show between 1 and 50 people in each list.")
     if not 0 <= weekday <= 6:
         raise ValueError("Pick a weekday from Monday to Sunday.")
     if not 0 <= hour <= 23:
         raise ValueError("Pick an hour from 0 to 23.")
-    return {"enabled": 1 if enabled else 0, "weekday": weekday, "hour": hour}
+    return {"enabled": 1 if enabled else 0, "weekday": weekday, "hour": hour, "top_n": top_n}
 
 
 def save(payload, actor):
@@ -68,13 +75,14 @@ def save(payload, actor):
     _row()
     with db.transaction():
         db.q(
-            "UPDATE report_settings SET enabled=?,weekday=?,hour=?,updated_at=?,updated_by=? WHERE id=1",
-            (values["enabled"], values["weekday"], values["hour"], audit.now(), actor),
+            "UPDATE report_settings SET enabled=?,weekday=?,hour=?,top_n=?,updated_at=?,updated_by=? WHERE id=1",
+            (values["enabled"], values["weekday"], values["hour"], values["top_n"], audit.now(), actor),
         )
         audit.log(
             actor, "report.settings.save", "weekly report",
             ("on" if values["enabled"] else "off")
-            + f", {DAYS[values['weekday']]} at {values['hour']:02d}:00 server time",
+            + f", {DAYS[values['weekday']]} at {values['hour']:02d}:00 server time"
+            + f", top {values['top_n']}",
         )
     return current()
 
@@ -124,6 +132,16 @@ def summary():
             (start_ts, end_ts, MAX_OFFLINE_EVENTS),
         )
     ]
+    top_n = current()["top_n"]
+    it_activity = [
+        dict(row)
+        for row in db.q(
+            "SELECT actor, COUNT(*) AS actions, MAX(ts) AS last_seen FROM audit "
+            "WHERE ts>=? AND ts<? AND actor IS NOT NULL AND action NOT IN ('audit.export') "
+            "GROUP BY actor ORDER BY actions DESC LIMIT ?",
+            (start_ts, end_ts, top_n),
+        )
+    ]
     devices = db.q("SELECT COUNT(*) AS c FROM devices", one=True)["c"]
     online = db.q(
         "SELECT COUNT(*) AS c FROM devices WHERE last_seen >= ?", (audit.since(alerts.offline_seconds()),), one=True
@@ -144,6 +162,10 @@ def summary():
         "burst_alerts": bursts,
         "devices": devices,
         "online": online,
+        "top_n": top_n,
+        "top_owners": usage.summary(top=top_n)["top"],
+        "top_deletes": usage.delete_attempts(start_ts, end_ts, top_n),
+        "it_activity": it_activity,
     }
 
 
@@ -178,18 +200,49 @@ def body(data):
     ]
     for event in data["offline_events"]:
         lines.append(f"    {event['target']} - {event['outcome']}")
+    if data["top_owners"]:
+        lines += ["", f"Top {data['top_n']} people by share usage (files and bytes)"]
+        for row in data["top_owners"]:
+            lines.append(f"  {row['owner']}: {row['files']} files, {_size(row['bytes'])}")
+    if data["top_deletes"]:
+        lines += ["", f"Top {data['top_n']} people by delete activity"]
+        for row in data["top_deletes"]:
+            lines.append(
+                f"  {row['owner']}: {row['files']} files on {row['device']} (last {row['last_seen']})"
+            )
+    if data["it_activity"]:
+        lines += ["", "What the console accounts did"]
+        for row in data["it_activity"]:
+            lines.append(f"  {row['actor']}: {row['actions']} actions, last {row['last_seen']}")
     if data["burst_alerts"]:
         lines += ["", "Bursts of file activity"]
         for alert in data["burst_alerts"]:
             lines.append(f"  {alert['device']}: {alert['detail']}")
     lines += [
         "",
+        "The per-person detail (share usage, delete activity, console actions) is attached as a CSV.",
         "Access checks describe permissions evaluated, not confirmed deletions. Recovery copies stay "
         "with the agent; the console only holds their metadata.",
         "",
         f"Console: {console}",
     ]
     return "\n".join(lines) + "\n"
+
+
+def detail_csv(data):
+    """The per-person detail behind the summary, as one CSV: usage, deletes, console actions."""
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["section", "person", "metric", "value", "detail"])
+    for row in data["top_owners"]:
+        writer.writerow(["share usage", row["owner"], "files", row["files"], ""])
+        writer.writerow(["share usage", row["owner"], "bytes", row["bytes"], ""])
+    for row in data["top_deletes"]:
+        writer.writerow(["delete activity", row["owner"], "files", row["files"], row["device"]])
+        writer.writerow(["delete activity", row["owner"], "last seen", row["last_seen"], row["device"]])
+    for row in data["it_activity"]:
+        writer.writerow(["console actions", row["actor"], "actions", row["actions"], row["last_seen"]])
+    return output.getvalue().encode("utf-8")
 
 
 def _due(settings, now=None):
@@ -214,10 +267,14 @@ def send(sender=None, force=False, actor="reporting", now=None):
         return {"sent": False, "reason": "not due"}
     data = summary()
     start, end = data["start"], data["end"]
+    subject = f"[FileGuard] Weekly report {start} to {end}"
+    text = body(data)
+    attachment = (f"fileguard-weekly-detail-{start}.csv", detail_csv(data))
     try:
-        (sender or alerts.deliver)(
-            mail_settings, f"[FileGuard] Weekly report {start} to {end}", body(data)
-        )
+        if sender is None:
+            alerts.deliver(mail_settings, subject, text, attachments=[attachment])
+        else:
+            sender(mail_settings, subject, text)
     except Exception as exc:
         audit.log(actor, "report.failed", f"{start} to {end}", str(exc)[:200])
         raise ValueError(f"The report could not be sent: {exc}") from None
