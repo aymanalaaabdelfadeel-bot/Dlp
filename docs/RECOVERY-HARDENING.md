@@ -76,3 +76,20 @@ Tested: 28 recovery-engine scenarios and 77 Python tests, ruff clean, console pr
 4. **Tests**: 41 recovery-engine scenarios (three new: console settings applied at runtime, a refused list
    leaving the current policy in force, and an excluded type never captured) and 101 Python tests (password
    flows, the forced-change redirect, the settings endpoints, and the version round-trip through the heartbeat).
+
+## Round 6 — Nov 30, 2026: offline alerts by email
+
+1. **One threshold, two uses.** The silence threshold (30 seconds by default, configurable 20 s – 24 h)
+   decides both when the console shows a machine offline and when an alert mail goes out. The Windows
+   monitor agent now heartbeats every 10 seconds (event forwarding stays at 30 s, the probe at 1 h), so a
+   30-second threshold survives a slow collection pass without flapping; the recovery worker heartbeats
+   every 5 seconds.
+2. **SMTP settings in the console**: host, port, STARTTLS / SSL / none, username, sender, recipients,
+   threshold and cooldown. The password is read from `FC_SMTP_PASSWORD` and never stored in a row or
+   returned to the browser.
+3. **Delivery**: the management worker loop checks every 30 seconds, sends one message per machine per
+   cooldown, sends one "back online" note when the machine reports again, and records `alert.sent`,
+   `alert.failed`, `alert.recovered`, `alert.settings.save` and `alert.test` in the audit trail. A refused
+   save stores nothing; an SMTP failure is recorded and does not stop the next machine.
+4. **Tests**: 117 Python tests (9 new for alerts: silence detection, cooldown, recovery notice, SMTP
+   failure isolation, validation, role denial, the test button, and the environment-held password).

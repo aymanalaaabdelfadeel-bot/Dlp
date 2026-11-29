@@ -9,6 +9,14 @@ from flask import current_app, g, jsonify, request
 
 from . import audit, db
 
+
+def _threshold():
+    """The silence threshold the console and the alert mail share."""
+    from .alerts import offline_seconds
+
+    return offline_seconds()
+
+
 KINDS = {
     "version_captured", "restored", "restore_failed", "restore_conflict",
     "loop_suppressed", "delete_observed", "scan_failed", "delete_approved",
@@ -101,7 +109,7 @@ def overview():
     return jsonify(
         items=[dict(row) for row in items],
         agents=[
-            {**dict(row), "online": row["reported_at"] >= audit.since(90)}
+            {**dict(row), "online": row["reported_at"] >= audit.since(_threshold())}
             for row in db.q(
                 "SELECT r.*,d.hostname AS device FROM recovery_agents r "
                 "JOIN devices d ON d.id=r.device_id ORDER BY r.host_name"

@@ -213,6 +213,9 @@ def migrate_monitoring():
             "active": "INTEGER NOT NULL DEFAULT 1",
             "must_change_password": "INTEGER NOT NULL DEFAULT 0",
         },
+        "alert_settings": {
+            "offline_seconds": "INTEGER NOT NULL DEFAULT 30",
+        },
         "worker_settings": {
             "exclude_extensions": "TEXT NOT NULL DEFAULT ''",
         },

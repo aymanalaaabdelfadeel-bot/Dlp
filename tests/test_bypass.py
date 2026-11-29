@@ -152,7 +152,7 @@ def test_a_removed_device_cannot_report_any_more(app, client):
     ).status_code == 401
 
 
-def test_a_stopped_worker_is_marked_offline_within_the_console_window(app, client):
+def test_a_stopped_worker_is_marked_offline_at_the_configured_threshold(app, client):
     sign_in(client)
     headers = enroll(client)
     assert client.post(
@@ -161,15 +161,15 @@ def test_a_stopped_worker_is_marked_offline_within_the_console_window(app, clien
     assert client.get('/api/console/devices').json['items'][0]['online'] is True
 
     with app.app_context():
-        # A worker killed 30 s ago still counts as online; the window is 90 s.
+        # 10 s of silence is inside the 30-second default threshold: still online.
         db.q('UPDATE devices SET last_seen=? WHERE hostname=?',
-             (audit.since(30), 'RECOVERY-LAB01'))
+             (audit.since(10), 'RECOVERY-LAB01'))
     assert client.get('/api/console/devices').json['items'][0]['online'] is True
 
     with app.app_context():
-        # Five minutes of silence: no heartbeat, so the console shows it offline.
+        # Past the threshold with no heartbeat: the console shows it offline.
         db.q('UPDATE devices SET last_seen=? WHERE hostname=?',
-             (audit.since(300), 'RECOVERY-LAB01'))
+             (audit.since(120), 'RECOVERY-LAB01'))
     assert client.get('/api/console/devices').json['items'][0]['online'] is False
 
 

@@ -38,6 +38,15 @@ CREATE TABLE IF NOT EXISTS recovery_agents (
   device_id INTEGER PRIMARY KEY, host_name VARCHAR(63) NOT NULL, mode VARCHAR(16) NOT NULL,
   protected_root VARCHAR(400) NOT NULL, monitoring_status VARCHAR(20) NOT NULL,
   message TEXT NOT NULL, reported_at VARCHAR(40) NOT NULL);
+CREATE TABLE IF NOT EXISTS alert_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, smtp_host TEXT NOT NULL DEFAULT '', smtp_port INTEGER NOT NULL DEFAULT 587,
+  smtp_security VARCHAR(10) NOT NULL DEFAULT 'starttls', smtp_username TEXT NOT NULL DEFAULT '',
+  mail_from TEXT NOT NULL DEFAULT '', recipients TEXT NOT NULL DEFAULT '',
+  offline_seconds INTEGER NOT NULL DEFAULT 30, cooldown_minutes INTEGER NOT NULL DEFAULT 60,
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS alert_state (
+  device_id INTEGER PRIMARY KEY, state VARCHAR(10) NOT NULL, alerted_at VARCHAR(40) NOT NULL,
+  detail TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS worker_config_state (
   device_id INTEGER PRIMARY KEY, version INTEGER NOT NULL, reported_at VARCHAR(40) NOT NULL);
 CREATE TABLE IF NOT EXISTS worker_settings (

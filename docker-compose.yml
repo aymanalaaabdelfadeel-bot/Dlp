@@ -14,6 +14,8 @@ x-runtime: &runtime
   CONSOLE_ENVIRONMENT: ${CONSOLE_ENVIRONMENT:-test}
   PUBLIC_CONSOLE_URL: ${PUBLIC_CONSOLE_URL:-http://localhost:8080}
   HOSPITAL_SHARE_PATH: ${HOSPITAL_SHARE_PATH:-}
+  # Offline alert mail: the password is an environment secret, never a database row.
+  FC_SMTP_PASSWORD: ${FC_SMTP_PASSWORD:-}
 services:
   database:
     image: ${MYSQL_IMAGE:-mysql:8.4}

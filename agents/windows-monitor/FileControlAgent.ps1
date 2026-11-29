@@ -333,19 +333,22 @@ function Probe {
     Send '/api/agent/probe' @{folder=$folder;result=$result} | Out-Null
   }
 }
+# The console treats a machine as offline after 30 seconds of silence by default, so the heartbeat
+# runs every 10 seconds and the heavier work keeps its own cadence: event forwarding every 30 s,
+# probe every hour. Three missed heartbeats before anything is called offline.
 $tick = 0
 while ($true) {
   try {
     Ensure-Enrolled
     Flush-Result
-    if ($tick % 2 -eq 0) { Refresh-Config }
+    if ($tick % 3 -eq 0) { Refresh-Config }
     Heartbeat
     if ($Role -eq 'fileserver') {
-      Forward-Events
-      if ($tick % 120 -eq 0) { Probe }
+      if ($tick % 3 -eq 0) { Forward-Events }
+      if ($tick % 360 -eq 0) { Probe }
     }
   } catch { Write-AgentLog $_.Exception.Message }
   $tick++
-  Start-Sleep -Seconds 30
+  Start-Sleep -Seconds 10
 }
 

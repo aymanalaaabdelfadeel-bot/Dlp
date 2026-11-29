@@ -170,6 +170,9 @@ string, so renaming instead of deleting leaves the file protected under its new 
 - Default `maxVersionsPerFile: 0` keeps every version forever. Set a number (3 is a reasonable start)
   before deploying to a share with real editing traffic. `1` is refused: it would drop the last good
   copy on the next change.
+- The console Settings page also configures offline email alerts: SMTP server, sender, recipients, the
+  silence threshold (30 seconds by default) and the repeat cooldown. The SMTP password is set as
+  `FC_SMTP_PASSWORD` in the console's environment, not in the page.
 - The console Settings page is the normal place to change the file-type policy: everything is protected except
   video by default, and a save reaches every connected worker on its next heartbeat without a restart. The
   worker's own profile still decides paths, `maxFileBytes` and restore limits.

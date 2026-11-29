@@ -167,12 +167,18 @@ def request_form():
 
 
 # ---------- devices ----------
+def _threshold():
+    from .alerts import offline_seconds
+
+    return offline_seconds()
+
+
 @bp.get("/devices")
 @login_required
 def devices():
     rows = q("SELECT * FROM devices ORDER BY hostname")
     cmds = services.list_device_commands(10)
-    return render_template("devices.html", rows=rows, rings=services.ring_progress(), commands=cmds, cutoff=audit.since(90))
+    return render_template("devices.html", rows=rows, rings=services.ring_progress(), commands=cmds, cutoff=audit.since(_threshold()))
 
 
 @bp.post("/devices/<int:did>/ring")

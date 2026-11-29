@@ -39,6 +39,12 @@ def _row():
     return db.q("SELECT * FROM worker_settings WHERE id=1", one=True)
 
 
+def _threshold():
+    from .alerts import offline_seconds
+
+    return offline_seconds()
+
+
 def _split(value):
     return [item for item in (value or "").split(",") if item]
 
@@ -142,7 +148,7 @@ def agent_state(version):
         "SELECT d.hostname AS device, d.last_seen, s.version AS config_version, s.reported_at "
         "FROM devices d LEFT JOIN worker_config_state s ON s.device_id=d.id ORDER BY d.hostname"
     )
-    cutoff = audit.since(90)
+    cutoff = audit.since(_threshold())
     return [
         {
             "device": row["device"],

@@ -9,7 +9,7 @@ from functools import wraps
 from flask import Blueprint, Response, current_app, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import audit, auth, db, services
+from . import alerts, audit, auth, db, services
 from .shares import valid_linux_path, valid_share
 
 console = Blueprint("console", __name__, url_prefix="/api/console")
@@ -172,7 +172,7 @@ def device_rows():
         "SELECT id,hostname,win_user,department,ip,mac,agent_version,ring,last_seen,created_at, "
         "os_family,os_version,architecture,cpu_percent,memory_total_mb,memory_used_mb,disk_total_mb,disk_used_mb,uptime_seconds,telemetry_at,monitoring_status,monitoring_message FROM devices ORDER BY hostname"
     )
-    cutoff = audit.since(90)
+    cutoff = audit.since(alerts.offline_seconds())
     return [
         {
             **dict(r),
@@ -710,3 +710,32 @@ def worker_settings_save():
         data.get("include_extensions", []), data.get("exclude_extensions", []), session["admin"]
     )
     return jsonify(settings=settings, agents=worker_settings.agent_state(settings["version"]))
+
+
+@console.get("/alerts")
+@authenticated
+def alerts_get():
+    """Offline email alerts: the settings, and whether the SMTP password is in the environment."""
+    from . import alerts
+
+    return jsonify(
+        settings=alerts.current(),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/alerts")
+@requires("approver")
+def alerts_save():
+    from . import alerts
+
+    return jsonify(settings=alerts.save(body(), session["admin"]))
+
+
+@console.post("/alerts/test")
+@requires("approver")
+def alerts_test():
+    from . import alerts
+
+    return jsonify(**alerts.send_test(session["admin"]))

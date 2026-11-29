@@ -1,7 +1,7 @@
 """Background worker: removes expired approvals every 30 seconds. Run: python -m app.worker"""
 import time
 
-from . import audit, create_app
+from . import alerts, audit, create_app
 from .services import expire_grants, save_setting
 
 app = create_app()
@@ -10,6 +10,12 @@ while True:
         with app.app_context():
             if app.config["ENABLE_DIRECTORY_WRITES"]:
                 expire_grants()
+            if app.config["SERVICE_ROLE"] in ("all", "console"):
+                # Offline alerts ride this loop: the same 90-second silence the console shows.
+                try:
+                    alerts.check_once()
+                except Exception as exc:  # a mail problem must not stop the worker heartbeat
+                    print("alert check error:", exc, flush=True)
             save_setting("_worker_heartbeat", audit.now())
     except Exception as exc:  # never die: log and try again
         print("worker error:", exc, flush=True)

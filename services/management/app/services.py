@@ -150,8 +150,14 @@ def device_by_key(hostname, key):
     return d if ok else None
 
 
+def _threshold():
+    from .alerts import offline_seconds
+
+    return offline_seconds()
+
+
 def ring_progress():
-    cutoff = audit.since(90)
+    cutoff = audit.since(_threshold())
     out = []
     for ring, label in zip(RINGS, ("Pilot", "Ring 20", "Ring 50", "Everyone else")):
         t = q("SELECT COUNT(*) AS c FROM devices WHERE ring=?", (ring,), one=True)["c"]
@@ -210,7 +216,7 @@ def list_device_commands(limit=20):
 
 # ---------- overview numbers ----------
 def stats():
-    day, cutoff = now()[:10], audit.since(90)
+    day, cutoff = now()[:10], audit.since(_threshold())
     total = device_count()
     online = q("SELECT COUNT(*) AS c FROM devices WHERE last_seen >= ?", (cutoff,), one=True)["c"]
     blocked = q("SELECT COUNT(*) AS c FROM file_events WHERE result='blocked' AND ts >= ?", (day,), one=True)["c"]

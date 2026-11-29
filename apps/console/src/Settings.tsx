@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Check,
   KeyRound,
+  Mail,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
+  Send,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -181,6 +183,239 @@ function ExtensionList({
         </div>
       )}
     </div>
+  );
+}
+
+
+const ALERT_DEFAULTS = {
+  enabled: false,
+  smtp_host: "",
+  smtp_port: 587,
+  smtp_security: "starttls",
+  smtp_username: "",
+  mail_from: "",
+  recipients: "",
+  offline_seconds: 30,
+  cooldown_minutes: 60,
+};
+
+function AlertsPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>(ALERT_DEFAULTS);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/alerts");
+      setData(result);
+      setForm({
+        ...ALERT_DEFAULTS,
+        ...result.settings,
+        recipients: (result.settings.recipients || []).join(", "),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/alerts", {
+        method: "POST",
+        body: JSON.stringify(form),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setForm({
+        ...form,
+        recipients: (result.settings.recipients || []).join(", "),
+      });
+      setNotice("Alert settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function sendTest() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/alerts/test", { method: "POST", body: "{}" });
+      setNotice(`Test message sent to ${result.recipients.join(", ")}.`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Offline alerts</h2>
+          <p>
+            When a worker stops sending heartbeats, the console emails the people who
+            can do something about it. The same silence threshold decides when a machine
+            shows offline. One message per machine, repeated only after the cooldown.
+          </p>
+        </div>
+        <Mail size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Send email alerts when a machine goes silent</span>
+        </label>
+        <label>
+          <span>SMTP server</span>
+          <input
+            value={form.smtp_host}
+            placeholder="mail.hospital.local"
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, smtp_host: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>Port and security</span>
+          <span className="inline-row">
+            <input
+              type="number"
+              min={1}
+              max={65535}
+              value={form.smtp_port}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, smtp_port: Number(e.target.value) })}
+            />
+            <select
+              value={form.smtp_security}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, smtp_security: e.target.value })}
+            >
+              <option value="starttls">STARTTLS</option>
+              <option value="ssl">SSL/TLS</option>
+              <option value="none">No encryption (internal relay only)</option>
+            </select>
+          </span>
+        </label>
+        <label>
+          <span>Username (leave empty for an open relay)</span>
+          <input
+            value={form.smtp_username}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, smtp_username: e.target.value })}
+          />
+        </label>
+        <p className="text-muted">
+          The SMTP password is never stored here: it is read from the{" "}
+          <code>FC_SMTP_PASSWORD</code> environment variable of the console service.{" "}
+          {data?.settings.password_set
+            ? "It is set on this server."
+            : "It is not set, so an internal relay without authentication is assumed."}
+        </p>
+        <label>
+          <span>From address</span>
+          <input
+            value={form.mail_from}
+            placeholder="fileguard@hospital.local"
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, mail_from: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>Recipients (comma separated)</span>
+          <input
+            value={form.recipients}
+            placeholder="it@hospital.local, security@hospital.local"
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, recipients: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>Alert after this many seconds of silence (30 by default)</span>
+          <input
+            type="number"
+            min={20}
+            max={86400}
+            value={form.offline_seconds}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({ ...form, offline_seconds: Number(e.target.value) })
+            }
+          />
+        </label>
+        <label>
+          <span>Repeat at most every (minutes)</span>
+          <input
+            type="number"
+            min={15}
+            max={10080}
+            value={form.cooldown_minutes}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({ ...form, cooldown_minutes: Number(e.target.value) })
+            }
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save alerts
+            </button>
+            <button
+              className="btn secondary"
+              type="button"
+              disabled={busy || !data?.settings.enabled}
+              onClick={sendTest}
+            >
+              <Send size={15} />
+              Send test email
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          Alerts are sent by the management worker, which checks every 30 seconds. The
+          first message goes out after the configured silence; a machine that comes back
+          gets one "back online" note.
+        </p>
+      </form>
+    </section>
   );
 }
 
@@ -396,6 +631,8 @@ export default function Settings({ session }: { session: any }) {
           </p>
         )}
       </section>
+
+      <AlertsPanel />
 
       <section className="panel">
         <div className="panel-heading">

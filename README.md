@@ -97,6 +97,21 @@ sign-in; the `create-admin` CLI remains the bootstrap and reset path.
 - Retention is opt-in (`maxVersionsPerFile`, default 0 keeps every version); remote restore commands are still not implemented. Watch lab capacity.
 - Console accounts have viewer, approver and admin roles. Responsible-user attribution, signed installers, USN Journal tracking, and production deployment are later phases.
 
+## Offline alerts
+
+The console can email a list of people when a machine stops sending heartbeats. Settings live on the
+Settings page: SMTP server, port, security (STARTTLS, SSL/TLS, or none for an internal relay), sender,
+recipients, the silence threshold (30 seconds by default) and the repeat cooldown (60 minutes). The SMTP
+password is never stored in the database: set `FC_SMTP_PASSWORD` in the console's environment, and the
+page tells you whether it is set.
+
+The management worker (`python -m app.worker`) checks every 30 seconds. One message per machine per
+cooldown, plus a single "back online" note when it reports again. Every send, failure and recovery is
+written to the audit trail as `alert.sent`, `alert.failed` or `alert.recovered`. The same threshold
+decides when the console shows a machine offline, so the page and the mail never disagree. The Windows
+monitor agent heartbeats every 10 seconds so a 30-second threshold does not flap; the recovery worker
+heartbeats every 5 seconds.
+
 ## What a user without rights cannot do, and what none of this stops
 
 Proven by tests (`tests/test_bypass.py`, and the instance-lock and link scenarios in
