@@ -9,7 +9,7 @@ from functools import wraps
 from flask import Blueprint, Response, current_app, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import ad_auth, alerts, audit, auth, db, services
+from . import ad_auth, alerts, audit, auth, db, health, services
 from .shares import valid_linux_path, valid_share
 
 console = Blueprint("console", __name__, url_prefix="/api/console")
@@ -266,6 +266,7 @@ def overview():
         requests=[dict(r) for r in services.list_requests("all", 5)],
         security_alerts=_open_burst_alerts(),
         folders=folder_rows(),
+        health=health.snapshot(),
         updated_at=audit.now(),
     )
 
@@ -619,6 +620,7 @@ def system():
             "online": bool(worker_seen and worker_seen >= audit.since(90)),
             "last_seen": worker_seen,
         },
+        health=health.snapshot(),
         configuration={
             "monitoring_only": not current_app.config["ENABLE_REMOTE_COMMANDS"]
             and not current_app.config["ENABLE_DIRECTORY_WRITES"],

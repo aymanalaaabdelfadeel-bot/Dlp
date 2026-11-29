@@ -1012,6 +1012,15 @@ function ActivityChart({ week }: { week: Row[] }) {
     </div>
   );
 }
+const HEALTH_TITLES: Record<string, [string, string]> = {
+  database: ["Database", "قاعدة البيانات"],
+  worker: ["Background worker", "خدمة الخلفية"],
+  agent_intake: ["Agent intake", "استقبال الأجهزة"],
+  agents: ["Agents reporting", "الأجهزة المبلّغة"],
+  commands: ["Command queue", "أوامر الانتظار"],
+  storage: ["Disk space", "مساحة القرص"],
+};
+
 function Overview({ session }: { session: any }) {
   const { t } = useLang(),
     { data, error, load, refreshing } = useData("/overview");
@@ -1177,6 +1186,45 @@ function Overview({ session }: { session: any }) {
           </div>
         ))}
       </div>
+      {data.health && (
+        <Panel
+          title={t("Server health", "حالة الخادم")}
+          description={t(
+            "What the console, the database, the worker and the agents are doing right now",
+            "حالة اللوحة وقاعدة البيانات وخدمة الخلفية والأجهزة الآن",
+          )}
+          action={
+            <Badge
+              tone={
+                data.health.state === "ok"
+                  ? "green"
+                  : data.health.state === "warn"
+                    ? "orange"
+                    : "rose"
+              }
+            >
+              {data.health.state === "ok"
+                ? t("All healthy", "كله سليم")
+                : data.health.state === "warn"
+                  ? t("Check needed", "يحتاج مراجعة")
+                  : t("Attention", "تحذير")}
+            </Badge>
+          }
+        >
+          <div className="health-grid">
+            {data.health.cards.map((card: Row) => (
+              <div className={`health-card ${card.state}`} key={card.key}>
+                <div className="health-head">
+                  <span className={`health-dot ${card.state}`} />
+                  {t(...(HEALTH_TITLES[card.key] || [card.key, card.key]))}
+                </div>
+                <div className="health-value">{card.value}</div>
+                <p>{card.detail}</p>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
       <div className="dashboard-row">
         <Panel
           title={t("File access activity", "نشاط الوصول للملفات")}

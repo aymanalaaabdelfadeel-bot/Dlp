@@ -3685,3 +3685,64 @@ td code {
   background: #fff;
   color: var(--text, #1f2a27);
 }
+
+.health-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+.health-card {
+  border: 1px solid #edf1ea;
+  border-radius: 9px;
+  padding: 13px 14px;
+  background: #fff;
+}
+.health-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: #7b8a76;
+  margin-bottom: 8px;
+}
+.health-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: #9aa79a;
+}
+.health-dot.ok {
+  background: #2f8f5b;
+}
+.health-dot.warn {
+  background: #d9902f;
+}
+.health-dot.bad {
+  background: #c8453d;
+}
+.health-value {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2a1f;
+  margin-bottom: 5px;
+}
+.health-card p {
+  font-size: 10px;
+  line-height: 1.45;
+  color: #8a978a;
+  margin: 0;
+}
+.health-card.bad {
+  border-color: #f3d6d3;
+  background: #fdf6f5;
+}
+.health-card.warn {
+  border-color: #f2e4cc;
+  background: #fdfbf5;
+}
+@media (max-width: 1200px) {
+  .health-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
