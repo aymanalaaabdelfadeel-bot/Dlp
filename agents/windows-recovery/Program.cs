@@ -35,7 +35,7 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
         watcher.Changed += (_, _) => Wake(); watcher.Created += (_, _) => Wake();
         watcher.Deleted += (_, _) => Wake(); watcher.Renamed += (_, _) => Wake();
         watcher.EnableRaisingEvents = true;
-        using var reporter = new Reporter(options, engine);
+        using var reporter = new Reporter(options, engine, logger);
         using var reportStop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         // Management latency cannot hold up the local scan/restore loop.
         var reports = Task.Run(async () =>
@@ -67,11 +67,12 @@ sealed class Reporter : IDisposable
     private const int DrainBatchesPerHeartbeat = 10;
     private readonly RecoveryOptions options;
     private readonly RecoveryEngine engine;
+    private readonly ILogger logger;
     private readonly HttpClient? http;
     private readonly string credentialPath;
-    public Reporter(RecoveryOptions options, RecoveryEngine engine)
+    public Reporter(RecoveryOptions options, RecoveryEngine engine, ILogger logger)
     {
-        this.options = options; this.engine = engine; credentialPath = Path.Combine(options.StateRoot, "device-credential.json");
+        this.options = options; this.engine = engine; this.logger = logger; credentialPath = Path.Combine(options.StateRoot, "device-credential.json");
         if (string.IsNullOrWhiteSpace(options.ServerUrl)) return;
         var uri = new Uri(options.ServerUrl.TrimEnd('/') + "/");
         if (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback && options.AllowInsecureLoopback))
@@ -103,7 +104,8 @@ sealed class Reporter : IDisposable
             os_version = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
             architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
             agent_version = "0.1.0-recovery-lab", department = "Disposable recovery lab",
-            monitoring_status = status, monitoring_message = message
+            monitoring_status = status, monitoring_message = message,
+            config_version = engine.ConfigVersion
         }, cancel))
         {
             heartbeat.EnsureSuccessStatusCode();
@@ -122,6 +124,20 @@ sealed class Reporter : IDisposable
                 }
                 if (grants.Count > 0) engine.QueueApprovedPurges(grants);
             }
+            // The console owns the file-type allowlist; it arrives on the same reply and applies
+            // to the next scan. A rejected list leaves the current policy in force.
+            if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("settings", out var settings)
+                && settings.ValueKind == JsonValueKind.Object
+                && settings.TryGetProperty("version", out var versionToken) && versionToken.TryGetInt64(out long version)
+                && version > engine.ConfigVersion)
+            {
+                var included = Extensions(settings, "include_extensions");
+                var excluded = Extensions(settings, "exclude_extensions");
+                if (engine.TryApplySettings(included, excluded, version, out var problem))
+                    logger.LogInformation("Worker settings version {Version} applied from the console ({Included} included, {Excluded} excluded).", version, included.Count, excluded.Count);
+                else
+                    logger.LogWarning("Console worker settings ignored: {Reason}", problem);
+            }
         }
         // One batch per heartbeat capped reporting at 100 events per 5 s. Drain a bounded number of batches so a
         // first scan of a large share reports in minutes, not hours, without ever starving the scan loop.
@@ -130,6 +146,14 @@ sealed class Reporter : IDisposable
             int delivered = await OutboxFlusher.FlushAsync(http, options.StateRoot, cancel);
             if (delivered < OutboxFlusher.MaxBatchSize) break;
         }
+    }
+    private static List<string> Extensions(JsonElement settings, string name)
+    {
+        var values = new List<string>();
+        if (settings.TryGetProperty(name, out var listed) && listed.ValueKind == JsonValueKind.Array)
+            foreach (var item in listed.EnumerateArray())
+                if (item.GetString() is string extension) values.Add(extension);
+        return values;
     }
     public void Dispose() => http?.Dispose();
 }

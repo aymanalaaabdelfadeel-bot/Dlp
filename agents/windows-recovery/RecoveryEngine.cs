@@ -18,6 +18,8 @@ public sealed record RecoveryOptions
     public int MaxVersionsPerFile { get; init; }
     /// <summary>Optional allowlist of file extensions to capture, for example [".docx", ".xlsx"]. Empty captures every type.</summary>
     public string[]? IncludeExtensions { get; init; }
+    /// <summary>File extensions never captured, whatever the allowlist says. Video by default on a managed install.</summary>
+    public string[]? ExcludeExtensions { get; init; }
     public string? ServerUrl { get; init; }
     public string? EnrollmentToken { get; init; }
     public string Hostname { get; init; } = Environment.MachineName;
@@ -58,7 +60,8 @@ public sealed class RecoveryEngine : IDisposable
     private readonly Dictionary<string, FileHistory> histories;
     public IReadOnlyDictionary<string, FileHistory> Histories => histories;
     private readonly Dictionary<string, string> skipped = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-    private readonly HashSet<string> extensions;
+    private HashSet<string> extensions;
+    private HashSet<string> excluded;
     private readonly Dictionary<string, string> policySkips = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly Dictionary<string, int> policyNew = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> policySummaryAt = new(StringComparer.Ordinal);
@@ -86,6 +89,7 @@ public sealed class RecoveryEngine : IDisposable
         if (options.ScanSeconds < 1 || options.SettleMilliseconds < 0 || options.MaxFileBytes < 1 || options.MaxRestoresPerMinute < 1 || options.MaxVersionsPerFile is < 0 or 1)
             throw new ArgumentException("Invalid recovery limits.");
         extensions = NormalizeExtensions(options.IncludeExtensions);
+        excluded = NormalizeExtensions(options.ExcludeExtensions);
         root = Normalize(options.ProtectedRoot); repository = Normalize(options.RepositoryRoot); state = Normalize(options.StateRoot);
         if (root == Path.GetPathRoot(root) || Within(root, repository) || Within(repository, root) || Within(root, state) || Within(state, root)
             || Within(state, repository) || Within(repository, state))
@@ -141,7 +145,37 @@ public sealed class RecoveryEngine : IDisposable
         return set;
     }
 
-    private bool ExtensionAllowed(string relative) => extensions.Count == 0 || extensions.Contains(Path.GetExtension(relative));
+    private bool ExtensionAllowed(string relative, out string policyKind)
+    {
+        // Both sets are swapped whole by ApplySettings and never mutated in place.
+        var allowed = extensions;
+        var blocked = excluded;
+        string extension = Path.GetExtension(relative);
+        policyKind = "extension";
+        if (blocked.Count > 0 && blocked.Contains(extension)) { policyKind = "excluded"; return false; }
+        return allowed.Count == 0 || allowed.Contains(extension);
+    }
+
+    /// <summary>Configuration version last accepted from the console. 0 means the local profile only.</summary>
+    public long ConfigVersion { get; private set; }
+
+    /// <summary>Adopt the console's file-type allowlist without a restart. A bad list is refused and the
+    /// current policy stays in force; already-captured history is never discarded by a policy change.</summary>
+    public bool TryApplySettings(IReadOnlyCollection<string>? include, IReadOnlyCollection<string>? exclude, long version, out string? error)
+    {
+        HashSet<string> nextInclude, nextExclude;
+        try
+        {
+            nextInclude = NormalizeExtensions(include?.ToArray());
+            nextExclude = NormalizeExtensions(exclude?.ToArray());
+        }
+        catch (ArgumentException ex) { error = ex.Message; return false; }
+        extensions = nextInclude;
+        excluded = nextExclude;
+        ConfigVersion = version;
+        error = null;
+        return true;
+    }
 
     private static string Normalize(string path)
     {
@@ -286,7 +320,7 @@ public sealed class RecoveryEngine : IDisposable
                     if (Excluded(relative)) continue;
                     if (suppressed.Contains(relative)) continue; // an approved delete: no new copies, no restore
                     found.Add(relative);
-                    if (!ExtensionAllowed(relative)) { RecordPolicySkip(relative, "extension"); continue; }
+                    if (!ExtensionAllowed(relative, out string policyKind)) { RecordPolicySkip(relative, policyKind); continue; }
                     try { Capture(relative); skipped.Remove(relative); }
                     catch (PolicySkipException policy) { RecordPolicySkip(relative, policy.Kind); }
                     catch (FileNotFoundException) { found.Remove(relative); } // vanished mid-scan: the next scan decides if it was deleted
@@ -391,11 +425,14 @@ public sealed class RecoveryEngine : IDisposable
             string limit = options.MaxFileBytes >= 1024 * 1024
                 ? $"{options.MaxFileBytes / (1024 * 1024)} MB"
                 : $"{options.MaxFileBytes} bytes";
-            string what = kind == "size"
-                ? $"{total} files are larger than the {limit} size limit"
-                : $"{total} files are outside the configured extension allowlist";
+            string what = kind switch
+            {
+                "size" => $"{total} files are larger than the {limit} size limit",
+                "excluded" => $"{total} files are of an excluded file type",
+                _ => $"{total} files are outside the configured extension allowlist",
+            };
             Emit("scan_failed", "", null, $"Policy, not a fault: {what}, so they are not protected ({fresh} new since the last summary). "
-                + "Raise maxFileBytes, change includeExtensions, or point protectedRoot at the folders that need protection.");
+                + "Raise maxFileBytes, change includeExtensions or excludeExtensions, or point protectedRoot at the folders that need protection.");
         }
     }
 

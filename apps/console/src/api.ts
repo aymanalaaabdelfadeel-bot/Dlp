@@ -31,6 +31,8 @@ export async function api(
   if (!response.ok) {
     if (response.status === 401 && path !== "/login")
       window.dispatchEvent(new Event("session-expired"));
+    if (response.status === 403 && data.code === "password_change_required")
+      window.dispatchEvent(new Event("password-change-required"));
     throw new Error(data.error || "The request could not be completed.");
   }
   if (data.csrf) setCsrf(data.csrf);

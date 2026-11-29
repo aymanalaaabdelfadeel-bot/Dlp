@@ -26,6 +26,13 @@ Temporary/database working files, links/reparse points, and files above 100 MiB 
 
 ## Optional settings: scoping and retention
 
+The console owns the file-type policy once it has saved one: it arrives as `settings` on the heartbeat reply and
+is applied to the next scan without a restart, and the agent reports back the version it runs. A list the agent
+refuses leaves the previous policy in force.
+
+`excludeExtensions` skips listed types even when everything else is captured. The console ships video there by
+default (`.mp4 .mkv .mov .avi .wmv .flv .webm .m4v .mpg .mpeg .3gp`).
+
 `includeExtensions` limits capture to the listed types, for example `[".docx", ".xlsx", ".pdf"]`; empty
 captures everything. `maxFileBytes` is a safety cap that applies on top. Files excluded by either are
 counted as policy skips and summarised, never reported one by one, and they do not mark the agent

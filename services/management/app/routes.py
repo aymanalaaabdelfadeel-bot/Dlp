@@ -15,7 +15,7 @@ from werkzeug.security import check_password_hash
 
 from . import audit, auth, services
 from .auth import login_required
-from .db import q
+from .db import q, transaction
 from .shares import valid_share
 
 bp = Blueprint("main", __name__)
@@ -35,8 +35,8 @@ def role_gate():
     """The server-rendered pages are read-only for a viewer; every POST needs the approver role."""
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return None
-    if request.endpoint in ("main.login", "main.logout"):
-        return None
+    if request.endpoint in ("main.login", "main.logout", "main.change_password"):
+        return None  # a viewer may still set their own password
     row = auth.account(session.get("admin"))
     if row is None:
         return None  # the view's login_required answers this case
@@ -59,6 +59,8 @@ def login():
                 session.permanent = True
                 session["admin"], session["csrf"] = user, secrets.token_hex(16)
                 audit.log(user, "login", "-", "success")
+                if row["must_change_password"]:
+                    return redirect(url_for("main.change_password"))
                 return redirect(url_for("main.overview"))
             audit.log(None, "login", user or "-", "failed")
             flash("Wrong username or password.", "error")
@@ -71,6 +73,38 @@ def logout():
     audit.log(session["admin"], "logout")
     session.clear()
     return redirect(url_for("main.login"))
+
+
+# ---------- account ----------
+@bp.route("/account/password", methods=["GET", "POST"], endpoint="change_password")
+@login_required
+def change_password():
+    """Anyone signed in sets their own password; a generated one must be replaced first."""
+    username = session["admin"]
+    row = auth.account(username)
+    if request.method == "POST":
+        current = request.form.get("current_password", "")
+        new = request.form.get("new_password", "")
+        confirm = request.form.get("confirm_password", "")
+        if not auth.check_current(username, current):
+            audit.log(username, "user.password", username, "denied")
+            flash("The current password is not correct.", "error")
+        else:
+            problem = auth.password_problem(new, username)
+            if problem:
+                flash(problem, "error")
+            elif confirm != new:
+                flash("The two new passwords do not match.", "error")
+            elif auth.check_current(username, new):
+                flash("Choose a password different from the current one.", "error")
+            else:
+                with transaction():
+                    auth.set_password(username, new, must_change=0)
+                    audit.log(username, "user.password", username, "changed")
+                session["csrf"] = secrets.token_hex(16)
+                flash("Your password was changed.", "ok")
+                return redirect(url_for("main.overview"))
+    return render_template("password.html", forced=bool(row["must_change_password"]), minimum=auth.MIN_PASSWORD)
 
 
 # ---------- overview ----------

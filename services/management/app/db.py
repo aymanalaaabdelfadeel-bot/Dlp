@@ -211,6 +211,10 @@ def migrate_monitoring():
         "admins": {
             "role": "VARCHAR(16) NOT NULL DEFAULT 'admin'",
             "active": "INTEGER NOT NULL DEFAULT 1",
+            "must_change_password": "INTEGER NOT NULL DEFAULT 0",
+        },
+        "worker_settings": {
+            "exclude_extensions": "TEXT NOT NULL DEFAULT ''",
         },
         "recovery_events": {
             "grant_id": "VARCHAR(64)",

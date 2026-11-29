@@ -55,3 +55,24 @@ Tested: 28 recovery-engine scenarios and 77 Python tests, ruff clean, console pr
    bounds on disk, a 5,000-event outbox drain, an approved delete arriving through the heartbeat seam, policy
    skip counting and summary behaviour, a real read error still degrading, and the allowlist with its
    normalisation, refusals and interplay with the size limit.
+
+## Round 5 — Nov 30, 2026: console-owned settings, self-service passwords
+
+1. **Settings in the console, not in config files.** The Console has a Settings page. The file-type policy
+   lives on the server (`worker_settings`, versioned) and rides the heartbeat the agent already sends: a save
+   takes effect on the next heartbeat, usually within seconds, with no restart and no edit on the file server.
+   The agent reports the version it is running, so the page shows which machines have caught up.
+2. **The default is an exclusion list, not a long allowlist.** Everything is protected except video
+   (`.mp4 .mkv .mov .avi .wmv .flv .webm .m4v .mpg .mpeg .3gp`), which is most of the bytes on a mixed share and
+   rarely needs per-file restore. Removing an entry from the page protects that type again. An optional
+   `includeExtensions` list still exists for a strict deployment: when it is set, only those types are captured.
+   A type may not appear in both lists. `maxFileBytes` stays in each worker's local profile as a safety cap.
+3. **Self-service passwords.** A console-created account gets a generated password and `must_change_password`.
+   Nothing else opens until the person replaces it: the API answers `403 password_change_required` and the
+   server-rendered pages redirect to `/account/password`. Any signed-in person can change their own password
+   there with the current one. The policy is length (12 characters minimum, not the username, not padded with
+   spaces), the change is audited as `user.password` with the actor and no secret, and the session's CSRF token
+   is rotated. The `create-admin` CLI stays the bootstrap and reset path.
+4. **Tests**: 41 recovery-engine scenarios (three new: console settings applied at runtime, a refused list
+   leaving the current policy in force, and an excluded type never captured) and 101 Python tests (password
+   flows, the forced-change redirect, the settings endpoints, and the version round-trip through the heartbeat).

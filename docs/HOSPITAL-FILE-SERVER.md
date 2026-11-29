@@ -170,6 +170,9 @@ string, so renaming instead of deleting leaves the file protected under its new 
 - Default `maxVersionsPerFile: 0` keeps every version forever. Set a number (3 is a reasonable start)
   before deploying to a share with real editing traffic. `1` is refused: it would drop the last good
   copy on the next change.
+- The console Settings page is the normal place to change the file-type policy: everything is protected except
+  video by default, and a save reaches every connected worker on its next heartbeat without a restart. The
+  worker's own profile still decides paths, `maxFileBytes` and restore limits.
 - `includeExtensions` cuts the repository to the types you list. On a mixed share that is the difference
   between a few terabytes and a few hundred gigabytes.
 - Copies are deduplicated only by exact content hash. Two byte-identical files share one copy; two

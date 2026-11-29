@@ -165,6 +165,11 @@ def heartbeat(dev):
         telemetry = validate_telemetry(b)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
+    reported_version = b.get("config_version")
+    if reported_version is not None and (
+        type(reported_version) is not int or not 0 <= reported_version <= 1_000_000
+    ):
+        return jsonify(error="config_version must be a non-negative whole number"), 400
     reported_ips = b.get("ips", [])
     if reported_ips is None:
         reported_ips = []
@@ -206,7 +211,13 @@ def heartbeat(dev):
         from .recovery import active_purges
 
         approved = active_purges(dev["id"])
-    return jsonify(ok=True, command=pending_cmd, approved_purges=approved)
+    # Worker policy saved in the console rides the heartbeat the agent already sends; the agent
+    # reports back the version it is running so the console can show what has landed.
+    from .worker_settings import for_agent, record_applied
+
+    if reported_version is not None:
+        record_applied(dev["id"], reported_version)
+    return jsonify(ok=True, command=pending_cmd, approved_purges=approved, settings=for_agent())
 
 
 @api.post("/command-result")

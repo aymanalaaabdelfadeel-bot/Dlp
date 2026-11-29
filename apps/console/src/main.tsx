@@ -72,6 +72,7 @@ import { api, clock, relative, type Row } from "./api";
 import Recovery from "./Recovery";
 import Uploads from "./Uploads";
 import Users from "./Users";
+import Settings, { PasswordGate } from "./Settings";
 
 const Language = createContext({
   lang: "en",
@@ -542,6 +543,12 @@ const navItems = [
   },
   { path: "/audit", icon: FileCheck2, en: "Audit trail", ar: "سجل التدقيق" },
   {
+    path: "/settings",
+    icon: SlidersHorizontal,
+    en: "Settings",
+    ar: "الإعدادات",
+  },
+  {
     path: "/users",
     icon: ShieldCheck,
     en: "Console accounts",
@@ -786,6 +793,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
                 )
               }
             />
+            <Route path="/settings" element={<Settings session={session} />} />
             <Route path="/system" element={<System />} />
             <Route
               path="*"
@@ -3021,8 +3029,14 @@ function App() {
       setSession((s: any) => ({ ...s, user: null }));
       void bootstrap();
     };
+    const needsPassword = () =>
+      setSession((s: any) => ({ ...s, must_change_password: true }));
     window.addEventListener("session-expired", handler);
-    return () => window.removeEventListener("session-expired", handler);
+    window.addEventListener("password-change-required", needsPassword);
+    return () => {
+      window.removeEventListener("session-expired", handler);
+      window.removeEventListener("password-change-required", needsPassword);
+    };
   }, [bootstrap]);
   useEffect(() => {
     localStorage.setItem("nile-language", lang);
@@ -3052,6 +3066,8 @@ function App() {
           <div className="startup-error">
             <ErrorBox message={startupError} retry={bootstrap} />
           </div>
+        ) : session?.user && session.must_change_password ? (
+          <PasswordGate session={session} onDone={bootstrap} />
         ) : session?.user ? (
           <BrowserRouter>
             <Shell session={session} onLogout={logout} />

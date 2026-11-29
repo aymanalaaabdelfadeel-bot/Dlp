@@ -80,6 +80,13 @@ dotnet run --project tests/recovery-engine/FileGuard.Recovery.Tests.csproj -c Re
 
 See [validation evidence](docs/VALIDATION.md), [accepted architecture](docs/ARCHITECTURE.md), and [remaining work](docs/ROADMAP.md).
 
+## Console settings and accounts
+
+The Console has a Settings page for the worker file-type policy (everything is protected except video by
+default; saving reaches connected workers on their next heartbeat, no restart) and for changing your own
+password. Accounts created in the console start with a generated password that must be replaced at first
+sign-in; the `create-admin` CLI remains the bootstrap and reset path.
+
 ## Scope and limits
 
 - The lab preserves content and basic modification timestamps. NTFS ACLs, alternate streams, ownership, and clinical application consistency require separate work.

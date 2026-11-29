@@ -447,7 +447,7 @@ Test("an approved delete travels the heartbeat and is reported back", lab =>
         catch { }
     });
     var options = lab.Options with { ServerUrl = prefix, EnrollmentToken = "token", AllowInsecureLoopback = true, Hostname = "TEST-PC" };
-    using (var reporter = new Reporter(options, engine))
+    using (var reporter = new Reporter(options, engine, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance))
     {
         reporter.Send("healthy", "test", default).GetAwaiter().GetResult(); // enroll + heartbeat, grant queued
         engine.Scan();                                                      // grant applied on the scan thread
@@ -528,6 +528,57 @@ Test("a listed extension over the size limit is still skipped by size", lab =>
     engine.Scan();
     Assert(engine.Histories.Count == 0, "The size limit still applies inside the allowlist.");
     Assert(lab.Events().Single(e => e.Kind == "scan_failed").Message.Contains("larger than the 10 bytes size limit"), "The size policy must still report.");
+});
+Test("console settings change the allowlist without a restart", lab =>
+{
+    var root = lab.Options.ProtectedRoot;
+    File.WriteAllText(Path.Combine(root, "report.docx"), "docx");
+    File.WriteAllText(Path.Combine(root, "notes.txt"), "txt");
+    using var engine = new RecoveryEngine(lab.Options);
+    engine.Scan();
+    Assert(engine.Histories.ContainsKey("notes.txt"), "Without a console policy every type is captured.");
+    Assert(engine.ConfigVersion == 0, "No console policy has been applied yet.");
+    Assert(engine.TryApplySettings([".docx"], [], 4, out var error), "A valid console list must apply: " + error);
+    Assert(engine.ConfigVersion == 4, "The applied version is what the console checks.");
+    File.WriteAllText(Path.Combine(root, "later.txt"), "later");
+    File.WriteAllText(Path.Combine(root, "sheet.xlsx"), "xlsx");
+    engine.Scan();
+    Assert(!engine.Histories.ContainsKey("later.txt"), "A type outside the new list must stop being captured.");
+    Assert(!engine.Histories.ContainsKey("sheet.xlsx"), "Only listed types are captured after the change.");
+    Assert(engine.Histories.ContainsKey("notes.txt"), "History captured before the change is kept.");
+    Assert(engine.Status == "healthy", "A console policy change is configuration, not a fault.");
+});
+Test("an invalid console list is refused and the current policy stays", lab =>
+{
+    using var engine = new RecoveryEngine(lab.Options with { IncludeExtensions = [".docx"] });
+    Assert(!engine.TryApplySettings(["*"], [], 7, out var error), "A wildcard must be refused.");
+    Assert(!string.IsNullOrWhiteSpace(error), "The refusal must say why.");
+    Assert(engine.ConfigVersion == 0, "A refused list must not claim a version.");
+    File.WriteAllText(Path.Combine(lab.Options.ProtectedRoot, "clip.mp4"), "mp4");
+    File.WriteAllText(Path.Combine(lab.Options.ProtectedRoot, "report.docx"), "docx");
+    engine.Scan();
+    Assert(!engine.Histories.ContainsKey("clip.mp4"), "The previous allowlist stays in force.");
+    Assert(engine.Histories.ContainsKey("report.docx"), "A listed type is still captured.");
+});
+Test("an excluded file type is never captured, even with an empty allowlist", lab =>
+{
+    var root = lab.Options.ProtectedRoot;
+    File.WriteAllText(Path.Combine(root, "report.docx"), "docx");
+    File.WriteAllText(Path.Combine(root, "clip.mp4"), "mp4");
+    using var engine = new RecoveryEngine(lab.Options with { ExcludeExtensions = [".MP4"] });
+    engine.Scan();
+    Assert(engine.Histories.ContainsKey("report.docx"), "Everything not excluded is still captured.");
+    Assert(!engine.Histories.ContainsKey("clip.mp4"), "An excluded type must never be captured.");
+    Assert(engine.Status == "healthy", "An exclusion is policy, not a fault.");
+    var summary = lab.Events().Single(e => e.Kind == "scan_failed");
+    Assert(summary.Message.Contains("excluded file type"), "The summary must name the exclusion: " + summary.Message);
+    Assert(engine.TryApplySettings([], [".mkv"], 9, out var error), "Console settings can change the exclusion: " + error);
+    Assert(engine.ConfigVersion == 9, "The exclusion change carries its version.");
+    File.WriteAllText(Path.Combine(root, "clip.mkv"), "mkv");
+    File.WriteAllText(Path.Combine(root, "clip.mp4"), "mp4");
+    engine.Scan();
+    Assert(!engine.Histories.ContainsKey("clip.mkv"), "The new exclusion applies on the next scan.");
+    Assert(engine.Histories.ContainsKey("clip.mp4"), "A type no longer excluded is captured again.");
 });
 Console.WriteLine($"{passed} recovery engine scenarios passed.");
 

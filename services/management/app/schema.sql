@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS admins (
   id {PK}, username VARCHAR(64) UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL,
-  role VARCHAR(16) NOT NULL DEFAULT 'admin', active INTEGER NOT NULL DEFAULT 1);
+  role VARCHAR(16) NOT NULL DEFAULT 'admin', active INTEGER NOT NULL DEFAULT 1,
+  must_change_password INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS devices (
   id {PK}, hostname VARCHAR(63) UNIQUE NOT NULL, win_user TEXT, department TEXT, ip TEXT, mac TEXT,
   agent_version TEXT, ring VARCHAR(16) NOT NULL DEFAULT 'pilot', api_key_hash VARCHAR(64) NOT NULL,
@@ -37,6 +38,12 @@ CREATE TABLE IF NOT EXISTS recovery_agents (
   device_id INTEGER PRIMARY KEY, host_name VARCHAR(63) NOT NULL, mode VARCHAR(16) NOT NULL,
   protected_root VARCHAR(400) NOT NULL, monitoring_status VARCHAR(20) NOT NULL,
   message TEXT NOT NULL, reported_at VARCHAR(40) NOT NULL);
+CREATE TABLE IF NOT EXISTS worker_config_state (
+  device_id INTEGER PRIMARY KEY, version INTEGER NOT NULL, reported_at VARCHAR(40) NOT NULL);
+CREATE TABLE IF NOT EXISTS worker_settings (
+  id {PK}, configured INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1,
+  include_extensions TEXT NOT NULL DEFAULT '', exclude_extensions TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS recovery_purges (
   id {PK}, grant_key VARCHAR(64) UNIQUE NOT NULL, ts VARCHAR(40) NOT NULL, device_id INTEGER NOT NULL,
   relative_path VARCHAR(4000) NOT NULL, reason VARCHAR(200) NOT NULL, actor VARCHAR(64) NOT NULL,

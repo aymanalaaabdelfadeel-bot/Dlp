@@ -15,6 +15,10 @@ from .shares import valid_linux_path, valid_share
 console = Blueprint("console", __name__, url_prefix="/api/console")
 
 
+# Endpoints a signed-in person may still use while a password change is owed.
+PASSWORD_EXEMPT_ENDPOINTS = ("console.session_info", "console.password_change", "console.logout")
+
+
 def authenticated(view):
     """Any live account may read. A disabled account loses its session immediately."""
     @wraps(view)
@@ -25,6 +29,12 @@ def authenticated(view):
                 session.clear()
             return jsonify(error="Sign in to continue."), 401
         g.account = account
+        if account["must_change_password"] and request.endpoint not in PASSWORD_EXEMPT_ENDPOINTS:
+            # A generated password is a handover token, not a working credential.
+            return jsonify(
+                error="Set your own password before using the console.",
+                code="password_change_required",
+            ), 403
         return view(*args, **kwargs)
 
     return wrapped
@@ -65,9 +75,11 @@ def validation_error(exc):
 @console.get("/session")
 def session_info():
     session.setdefault("csrf", secrets.token_hex(24))
+    account_row = auth.account(session.get("admin"))
     return jsonify(
         user=session.get("admin"),
         role=_role_of(session.get("admin")),
+        must_change_password=bool(account_row and account_row["must_change_password"]),
         roles=list(auth.ROLES),
         csrf=session["csrf"],
         environment=current_app.config["CONSOLE_ENVIRONMENT"],
@@ -86,7 +98,9 @@ def login():
     if auth.locked(username):
         return jsonify(error="Too many attempts. Try again in 15 minutes."), 429
     account_row = db.q(
-        "SELECT password_hash, role, active FROM admins WHERE username=?", (username,), one=True
+        "SELECT password_hash, role, active, must_change_password FROM admins WHERE username=?",
+        (username,),
+        one=True,
     )
     if not account_row or not check_password_hash(account_row["password_hash"], password):
         audit.log(None, "login", username or "-", "failed")
@@ -99,7 +113,12 @@ def login():
     session["admin"], session["csrf"] = username, secrets.token_hex(24)
     session["role"] = account_row["role"]
     audit.log(username, "login", "-", "success")
-    return jsonify(user=username, role=account_row["role"], csrf=session["csrf"])
+    return jsonify(
+        user=username,
+        role=account_row["role"],
+        csrf=session["csrf"],
+        must_change_password=bool(account_row["must_change_password"]),
+    )
 
 
 @console.post("/logout")
@@ -108,6 +127,36 @@ def logout():
     audit.log(session["admin"], "logout")
     session.clear()
     return jsonify(ok=True)
+
+
+@console.post("/password")
+@authenticated
+def password_change():
+    """Anyone signed in sets their own password; the current one is required.
+
+    The new password is never written to the audit log, the response, or the request log:
+    only the fact that it changed, and by whom.
+    """
+    data = body()
+    username = session["admin"]
+    current = str(data.get("current_password", ""))
+    new = str(data.get("new_password", ""))
+    confirm = data.get("confirm_password")
+    if not auth.check_current(username, current):
+        audit.log(username, "user.password", username, "denied")
+        return jsonify(error="The current password is not correct."), 400
+    problem = auth.password_problem(new, username)
+    if problem:
+        return jsonify(error=problem), 400
+    if confirm is not None and confirm != new:
+        return jsonify(error="The two new passwords do not match."), 400
+    if auth.check_current(username, new):
+        return jsonify(error="Choose a password different from the current one."), 400
+    with db.transaction():
+        auth.set_password(username, new, must_change=0)
+        audit.log(username, "user.password", username, "changed")
+    session["csrf"] = secrets.token_hex(24)
+    return jsonify(ok=True, must_change_password=False, csrf=session["csrf"])
 
 
 def device_rows():
@@ -571,11 +620,14 @@ def user_create():
     password = secrets.token_urlsafe(18)
     with db.transaction():
         db.q(
-            "INSERT INTO admins (username, password_hash, created_at, role, active) VALUES (?,?,?,?,1)",
+            "INSERT INTO admins (username, password_hash, created_at, role, active, must_change_password) "
+            "VALUES (?,?,?,?,1,1)",
             (username, generate_password_hash(password), audit.now(), role),
         )
         audit.log(session["admin"], "user.create", username, role)
-    return jsonify(username=username, role=role, password=password), 201
+    return jsonify(
+        username=username, role=role, password=password, must_change_password=True
+    ), 201
 
 
 @console.post("/users/<username>/role")
@@ -623,3 +675,31 @@ def user_active(username):
             session["admin"], "user.enable" if active else "user.disable", username
         )
     return jsonify(ok=True, username=username, active=active)
+
+
+@console.get("/worker-settings")
+@authenticated
+def worker_settings_get():
+    """The worker policy the console owns, plus how far each agent has caught up."""
+    from . import worker_settings
+
+    settings = worker_settings.current()
+    return jsonify(
+        settings=settings,
+        agents=worker_settings.agent_state(settings["version"]),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+        maximum=worker_settings.MAX_EXTENSIONS,
+    )
+
+
+@console.post("/worker-settings")
+@requires("approver")
+def worker_settings_save():
+    """Save the file-type allowlist. Agents pick it up on their next heartbeat, no restart."""
+    from . import worker_settings
+
+    data = body()
+    settings = worker_settings.save(
+        data.get("include_extensions", []), data.get("exclude_extensions", []), session["admin"]
+    )
+    return jsonify(settings=settings, agents=worker_settings.agent_state(settings["version"]))

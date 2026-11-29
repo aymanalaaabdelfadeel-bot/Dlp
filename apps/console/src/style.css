@@ -3370,3 +3370,103 @@ td code {
   font-size: 12.5px;
   line-height: 1.5;
 }
+
+/* Settings: the worker allowlist and the account's own password. */
+.password-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px 18px;
+  background: var(--bg);
+}
+.password-gate .panel {
+  width: min(560px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 6px 0 18px;
+}
+.password-gate .panel-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+}
+.password-gate .settings-form {
+  padding: 0 18px;
+}
+.settings-form {
+  display: grid;
+  gap: 12px;
+  max-width: 520px;
+}
+.settings-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.settings-form input {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+}
+.settings-form input:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+.ext-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px;
+}
+.ext-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--green-light);
+  color: var(--green);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+.ext-chip button {
+  display: inline-flex;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0.7;
+}
+.ext-chip button:hover {
+  opacity: 1;
+}
+.extension-block {
+  padding: 6px 18px 14px;
+}
+.extension-block h3 {
+  margin: 6px 0 4px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.extension-block .ext-list {
+  padding: 8px 0 4px;
+}
+.extension-add {
+  padding: 4px 0 0;
+}
+.extension-add input {
+  flex: 1 1 220px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}

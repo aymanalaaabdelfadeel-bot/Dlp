@@ -9,6 +9,7 @@
   "maxRestoresPerMinute": 3,
   "maxVersionsPerFile": 0,
   "includeExtensions": [],
+  "excludeExtensions": [],
   "serverUrl": "https://fileguard.example.local",
   "enrollmentToken": "SET_LOCALLY_DO_NOT_COMMIT",
   "hostname": "FILEGUARD-LAB01"
