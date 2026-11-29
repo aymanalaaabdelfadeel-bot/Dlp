@@ -135,7 +135,7 @@ def test_a_viewer_cannot_see_the_usage_page(app, client):
 
 
 def test_delete_attempts_rank_the_busiest_accounts(app):
-    device = add_device()
+    add_device()
     for index in range(5):
         db.q(
             'INSERT INTO file_events (ts,win_user,device,action,file,result) VALUES (?,?,?,?,?,?)',
