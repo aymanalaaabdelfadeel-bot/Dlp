@@ -9,6 +9,7 @@ import {
   Save,
   Send,
   ShieldCheck,
+  UserCheck,
   X,
 } from "lucide-react";
 import { api, relative, type Row } from "./api";
@@ -419,6 +420,241 @@ function AlertsPanel() {
   );
 }
 
+
+const AD_DEFAULTS = {
+  enabled: false,
+  server: "",
+  port: 636,
+  transport: "ldaps",
+  base_dn: "",
+  bind_dn: "",
+  ca_cert_file: "",
+  group_map: {} as Record<string, string>,
+};
+
+function DirectoryPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>(AD_DEFAULTS);
+  const [groupDn, setGroupDn] = useState(""),
+    [groupRole, setGroupRole] = useState("viewer");
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/ad");
+      setData(result);
+      setForm({ ...AD_DEFAULTS, ...result.settings });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  function addGroup() {
+    const dn = groupDn.trim();
+    if (!dn) return;
+    setForm({ ...form, group_map: { ...form.group_map, [dn]: groupRole } });
+    setGroupDn("");
+  }
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/ad", { method: "POST", body: JSON.stringify(form) });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setForm({ ...AD_DEFAULTS, ...result.settings });
+      setNotice("Directory settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const groups: [string, string][] = Object.entries(
+    (form.group_map || {}) as Record<string, string>,
+  );
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Directory sign-in</h2>
+          <p>
+            People sign in with their Active Directory account over LDAPS. Their groups
+            decide the console role. Local accounts keep working, so a broken directory
+            never locks you out.
+          </p>
+        </div>
+        <UserCheck size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Accept directory sign-in</span>
+        </label>
+        <label>
+          <span>Server</span>
+          <input
+            value={form.server}
+            placeholder="dc01.hospital.local"
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, server: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>Port and encryption</span>
+          <span className="inline-row">
+            <input
+              type="number"
+              min={1}
+              max={65535}
+              value={form.port}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, port: Number(e.target.value) })}
+            />
+            <select
+              value={form.transport}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, transport: e.target.value })}
+            >
+              <option value="ldaps">LDAPS (636)</option>
+              <option value="starttls">StartTLS (389)</option>
+            </select>
+          </span>
+        </label>
+        <label>
+          <span>Base DN</span>
+          <input
+            value={form.base_dn}
+            placeholder="DC=hospital,DC=local"
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, base_dn: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>Service account bind DN (read-only)</span>
+          <input
+            value={form.bind_dn}
+            placeholder="CN=svc-fileguard,OU=Service,DC=hospital,DC=local"
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, bind_dn: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>CA certificate file (optional, for a private CA)</span>
+          <input
+            value={form.ca_cert_file}
+            placeholder="/etc/ssl/certs/hospital-ca.pem"
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, ca_cert_file: e.target.value })}
+          />
+        </label>
+        <p className="text-muted">
+          The service account password is read from <code>FC_LDAP_PASSWORD</code> in the
+          console's environment, never from this page.{" "}
+          {data?.settings.bind_password_set
+            ? "It is set on this server."
+            : "It is not set yet, so directory sign-in cannot bind."}
+        </p>
+        <div>
+          <span className="field-label">Groups and the role they grant</span>
+          <div className="ext-list" style={{ padding: "8px 0 0" }}>
+            {groups.length === 0 && (
+              <span className="text-muted">No group is mapped yet.</span>
+            )}
+            {groups.map(([dn, role]) => (
+              <span className="ext-chip" key={dn} title={dn}>
+                {role}: {dn.split(",")[0].replace(/^CN=/i, "")}
+                {canEdit && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${dn}`}
+                    onClick={() => {
+                      const next = { ...form.group_map };
+                      delete next[dn];
+                      setForm({ ...form, group_map: next });
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+          {canEdit && (
+            <div className="purge-form extension-add">
+              <input
+                aria-label="Group distinguished name"
+                placeholder="CN=FileGuard-IT,OU=Groups,DC=hospital,DC=local"
+                value={groupDn}
+                onChange={(e) => setGroupDn(e.target.value)}
+              />
+              <select
+                aria-label="Role for this group"
+                value={groupRole}
+                onChange={(e) => setGroupRole(e.target.value)}
+              >
+                {(data?.roles || ["viewer", "approver", "admin"]).map((role: string) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </select>
+              <button className="btn secondary" type="button" onClick={addGroup}>
+                <Plus size={15} />
+                Add group
+              </button>
+            </div>
+          )}
+        </div>
+        {canEdit && (
+          <div>
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save directory settings
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          Plain LDAP is refused: the bind password would cross the network in clear. An
+          account whose groups map to nothing is refused and the attempt is audited.
+        </p>
+      </form>
+    </section>
+  );
+}
+
 export default function Settings({ session }: { session: any }) {
   const [data, setData] = useState<any>(null);
   const [draft, setDraft] = useState<{ include: string[]; exclude: string[] }>({
@@ -631,6 +867,8 @@ export default function Settings({ session }: { session: any }) {
           </p>
         )}
       </section>
+
+      <DirectoryPanel />
 
       <AlertsPanel />
 
