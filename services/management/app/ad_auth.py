@@ -225,6 +225,55 @@ def _lookup(settings, username, password):
     return {"dn": dn, "display": display, "groups": groups}
 
 
+ACCOUNTDISABLE = 2  # the userAccountControl bit that disables an account
+
+
+def set_account_enabled(username, enabled):
+    """Disable or re-enable one directory account over the configured transport.
+
+    Used by the automatic ransomware response and by the console's re-enable button. The service
+    account needs the right to write userAccountControl on accounts in the target OU; it does not
+    need Domain Admin. Returns the distinguished name it changed, or raises.
+    """
+    settings = current()
+    if not settings["enabled"] or not settings["server"]:
+        raise ValueError("Directory sign-in is not configured, so the account cannot be changed.")
+    return _set_enabled(settings, username, enabled)
+
+
+def _set_enabled(settings, username, enabled):
+    from ldap3 import ALL, MODIFY_REPLACE, Connection, Server
+    from ldap3.utils.conv import escape_filter_chars
+
+    use_ssl, tls, auto_bind = _connection_mode(settings)
+    server = Server(
+        settings["server"], port=settings["port"], use_ssl=use_ssl,
+        tls=tls, get_info=ALL, connect_timeout=8,
+    )
+    service = Connection(
+        server, user=settings["bind_dn"], password=os.environ.get("FC_LDAP_PASSWORD", ""),
+        auto_bind=auto_bind, read_only=False, receive_timeout=8,
+    )
+    try:
+        escaped = escape_filter_chars(username)
+        if not service.search(
+            settings["base_dn"], f"(sAMAccountName={escaped})",
+            attributes=["distinguishedName", "userAccountControl"], size_limit=2,
+        ) or not service.entries:
+            raise ValueError(f"No directory account named {username}.")
+        entry = service.entries[0]
+        dn = str(entry.entry_dn)
+        current_value = int(entry.userAccountControl.value or 0)
+        wanted = (current_value & ~ACCOUNTDISABLE) if enabled else (current_value | ACCOUNTDISABLE)
+        if wanted == current_value:
+            return dn  # already in the wanted state: no write, no noise in the directory
+        if not service.modify(dn, {"userAccountControl": [(MODIFY_REPLACE, [wanted])]}):
+            raise ValueError(f"The directory refused the change: {service.result.get('message', 'no reason given')}")
+    finally:
+        service.unbind()
+    return dn
+
+
 def sign_in(username, password):
     """Authenticate through AD and mirror the account locally. Returns (role, created) or raises ValueError.
 

@@ -167,10 +167,10 @@ def ring_progress():
 
 
 # ---------- device remote commands ----------
-COMMANDS = ("sync_policy", "lock_usb", "restore_usb", "isolate_smb", "collect_logs")
+COMMANDS = ("sync_policy", "lock_usb", "restore_usb", "isolate_smb", "collect_logs", "cut_smb_user")
 
 
-def queue_device_command(device_id, command, actor="admin"):
+def queue_device_command(device_id, command, actor="admin", argument=""):
     if not current_app.config["ENABLE_REMOTE_COMMANDS"]:
         raise ValueError("Remote commands are disabled in monitoring mode.")
     if command not in COMMANDS:
@@ -178,9 +178,14 @@ def queue_device_command(device_id, command, actor="admin"):
     d = q("SELECT hostname FROM devices WHERE id=?", (device_id,), one=True)
     if not d:
         raise ValueError("Unknown device.")
-    q("INSERT INTO device_commands (device_id, command, status, created_at) VALUES (?,?,'pending',?)",
-      (device_id, command, now()))
-    audit.log(actor, "device.command", f"{d['hostname']}: {command}")
+    # The argument names the account to cut; it is not part of the command vocabulary.
+    cmd_id = q(
+        "INSERT INTO device_commands (device_id, command, argument, status, created_at) "
+        "VALUES (?,?,?,'pending',?) RETURNING id",
+        (device_id, command, argument[:160], now()), one=True,
+    )["id"]
+    audit.log(actor, "device.command", f"{d['hostname']}: {command} {argument}".strip())
+    return cmd_id
 
 
 def get_pending_command(device_id):
@@ -193,7 +198,7 @@ def get_pending_command(device_id):
                 "ORDER BY id ASC LIMIT 1" + suffix, (device_id,), one=True)
         if cmd:
             q("UPDATE device_commands SET status='sent' WHERE id=?", (cmd["id"],))
-            return {"id": cmd["id"], "command": cmd["command"]}
+            return {"id": cmd["id"], "command": cmd["command"], "argument": cmd["argument"]}
     return None
 
 

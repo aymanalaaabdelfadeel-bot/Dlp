@@ -91,6 +91,26 @@ function Process-Command($cmd) {
         $sessions | Close-SmbSession -Force
         $output = "Closed $($sessions.Count) active SMB sessions. Clients may reconnect; this is not persistent network isolation."
       }
+      'cut_smb_user' {
+        if ($Role -ne 'fileserver') { throw 'SMB disconnection is supported only on a file-server agent.' }
+        $account = [string]$cmd.argument
+        if (-not $account) { throw 'No account was given to cut.' }
+        $short = ($account -split '\\')[-1]
+        # Match the account as the server sees it: DOMAIN\user, user@domain, or a bare name.
+        $sessions = @(Get-SmbSession | Where-Object {
+          $_.ClientUserName -and (
+            $_.ClientUserName -ieq $account -or
+            ($_.ClientUserName -split '\\')[-1] -ieq $short -or
+            ($_.ClientUserName -split '@')[0] -ieq $short
+          )
+        })
+        if ($sessions.Count -eq 0) {
+          $output = "No open SMB sessions for $account on this server. Nothing to close."
+        } else {
+          $sessions | Close-SmbSession -Force
+          $output = "Closed $($sessions.Count) SMB session(s) for $account. The account can reconnect; the directory account is handled separately."
+        }
+      }
       'collect_logs' {
         $output = (Get-WinEvent -FilterHashtable @{LogName='Security'; Id=5145} -MaxEvents 3 |
           Select-Object TimeCreated,Id,RecordId,MachineName | ConvertTo-Json -Compress)

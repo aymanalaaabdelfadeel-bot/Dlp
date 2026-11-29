@@ -15,7 +15,7 @@ touches the watcher's hot path.
 
 from flask import current_app
 
-from . import alerts, audit, db
+from . import alerts, audit, db, response
 
 DEFAULT_WINDOW_SECONDS = 60
 DEFAULT_THRESHOLD_FILES = 300
@@ -136,6 +136,16 @@ def _top_folder(device, cutoff):
     return "\\".join(parts[:-1])
 
 
+def _last_file(device, cutoff):
+    """The file that was touched last: the trigger the response email names."""
+    row = db.q(
+        "SELECT file FROM file_events WHERE device=? AND ts>=? AND result IN ('allowed','observed') "
+        "ORDER BY id DESC LIMIT 1",
+        (device, cutoff), one=True,
+    )
+    return str(row["file"]) if row and row["file"] else ""
+
+
 def _body(settings, alert):
     console = current_app.config.get("PUBLIC_CONSOLE_URL", "")
     folder = alert.get("folder") or ""
@@ -194,7 +204,14 @@ def check_once(sender=None):
             "events": int(row["events"]),
             "user": _top_user(device, cutoff),
             "folder": _top_folder(device, cutoff),
+            "trigger_file": _last_file(device, cutoff),
         }
+        # An allowlisted account or machine, or the nightly backup window, never alerts and is
+        # never cut. The reason is written down so the silence is explainable later.
+        skip = response.allowlisted(response.current(), alert["user"], device)
+        if skip:
+            audit.log("alerting", "burst.suppressed", device, f"{alert['user']}: {skip}")
+            continue
         detail = (
             f"{alert['files']} files in {settings['window_seconds']} s by {alert['user']}"
             + (f" under {alert['folder']}" if alert["folder"] else "")
@@ -220,6 +237,18 @@ def check_once(sender=None):
             )
             audit.log("alerting", "burst.detected", device, detail + f" ({notified})")
         detected += 1
+        alert_row = db.q(
+            "SELECT id FROM security_alerts WHERE kind='burst' AND device=? ORDER BY id DESC LIMIT 1",
+            (device,), one=True,
+        )
+        response.respond(
+            alert_row["id"] if alert_row else None,
+            device,
+            alert["user"],
+            alert["trigger_file"],
+            alert["files"],
+            alert["events"],
+        )
     return {"detected": detected, "mailed": mailed}
 
 

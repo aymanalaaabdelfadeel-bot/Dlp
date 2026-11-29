@@ -69,7 +69,13 @@ class Mailbox:
 
 @pytest.fixture(autouse=True)
 def application_context(app):
+    # These tests are about detection. The automatic response is covered in test_response.py, and
+    # its nightly backup window would otherwise silence a burst depending on the hour the suite runs.
+    from app import response
+
     with app.app_context():
+        response.current()
+        db.q('UPDATE response_settings SET auto_respond=0, backup_window_enabled=0 WHERE id=1')
         yield
 
 

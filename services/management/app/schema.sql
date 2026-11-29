@@ -79,6 +79,19 @@ CREATE TABLE IF NOT EXISTS usage_scans (
 CREATE TABLE IF NOT EXISTS usage_owners (
   id {PK}, scan_id INTEGER NOT NULL, owner VARCHAR(160) NOT NULL, files BIGINT NOT NULL DEFAULT 0,
   bytes BIGINT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS response_settings (
+  id {PK}, auto_respond INTEGER NOT NULL DEFAULT 1, cut_smb INTEGER NOT NULL DEFAULT 1,
+  disable_ad INTEGER NOT NULL DEFAULT 1, allow_accounts TEXT NOT NULL DEFAULT '',
+  allow_machines TEXT NOT NULL DEFAULT '', backup_window_enabled INTEGER NOT NULL DEFAULT 1,
+  backup_start_hour INTEGER NOT NULL DEFAULT 20, backup_end_hour INTEGER NOT NULL DEFAULT 6,
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS security_responses (
+  id {PK}, ts VARCHAR(40) NOT NULL, alert_id INTEGER, device VARCHAR(63) NOT NULL,
+  account VARCHAR(160) NOT NULL, trigger_file VARCHAR(400) NOT NULL DEFAULT '',
+  file_count INTEGER NOT NULL DEFAULT 0, event_count INTEGER NOT NULL DEFAULT 0,
+  smb_state VARCHAR(24) NOT NULL DEFAULT 'not requested', smb_detail TEXT NOT NULL DEFAULT '',
+  ad_state VARCHAR(24) NOT NULL DEFAULT 'not requested', ad_detail TEXT NOT NULL DEFAULT '',
+  command_id INTEGER, reenabled_by VARCHAR(64), reenabled_at VARCHAR(40));
 CREATE TABLE IF NOT EXISTS recovery_purges (
   id {PK}, grant_key VARCHAR(64) UNIQUE NOT NULL, ts VARCHAR(40) NOT NULL, device_id INTEGER NOT NULL,
   relative_path VARCHAR(4000) NOT NULL, reason VARCHAR(200) NOT NULL, actor VARCHAR(64) NOT NULL,

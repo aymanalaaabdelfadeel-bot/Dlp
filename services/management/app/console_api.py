@@ -9,7 +9,7 @@ from functools import wraps
 from flask import Blueprint, Response, current_app, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import alerts, audit, auth, db, services
+from . import ad_auth, alerts, audit, auth, db, services
 from .shares import valid_linux_path, valid_share
 
 console = Blueprint("console", __name__, url_prefix="/api/console")
@@ -825,6 +825,37 @@ def alerts_test():
     from . import alerts
 
     return jsonify(**alerts.send_test(session["admin"]))
+
+
+@console.get("/response")
+@authenticated
+def response_get():
+    """Automatic ransomware response: the settings, the allowlist and what it has done."""
+    from . import response
+
+    return jsonify(
+        settings=response.current(),
+        responses=response.list_responses(),
+        can_edit=auth.permitted(g.account["role"], "admin"),
+        directory_ready=bool(ad_auth.current()["enabled"]),
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/response")
+@requires("admin")
+def response_save():
+    from . import response
+
+    return jsonify(settings=response.save(body(), session["admin"]))
+
+
+@console.post("/response/<int:response_id>/reenable")
+@requires("approver")
+def response_reenable(response_id):
+    from . import response
+
+    return jsonify(response=response.reenable(response_id, session["admin"]))
 
 
 @console.get("/report")
