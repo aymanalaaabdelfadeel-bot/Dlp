@@ -3653,3 +3653,25 @@ td code {
   font-weight: 550;
   color: var(--text, #1f2a27);
 }
+
+.export-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.export-form label {
+  display: grid;
+  gap: 5px;
+}
+.export-form span {
+  font-size: 9px;
+  color: var(--text-muted, #7c8a86);
+}
+.export-form input {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 10px;
+  background: #fff;
+  color: var(--text, #1f2a27);
+}

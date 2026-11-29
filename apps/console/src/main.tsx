@@ -24,6 +24,7 @@ import {
   ArrowUpRight,
   Bell,
   Check,
+  Download,
   ShieldAlert,
   CheckCheck,
   CheckCircle2,
@@ -780,7 +781,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
               path="/approvals"
               element={<Approvals session={session} />}
             />
-            <Route path="/audit" element={<Audit />} />
+            <Route path="/audit" element={<Audit session={session} />} />
             <Route
               path="/users"
               element={
@@ -2673,10 +2674,26 @@ function Approvals({ session }: { session: any }) {
   );
 }
 
-function Audit() {
+function Audit({ session }: { session: any }) {
   const { t } = useLang();
   const { data, error, load } = useData("/audit", 15000);
   const [query, setQuery] = useState("");
+  const [exportForm, setExportForm] = useState({
+    from: "",
+    to: "",
+    actor: "",
+    action: "",
+  });
+  const canExport = ["approver", "admin"].includes(session?.role);
+  function exportUrl(format: "csv" | "pdf") {
+    const params = new URLSearchParams();
+    if (exportForm.from) params.set("from", exportForm.from);
+    if (exportForm.to) params.set("to", exportForm.to);
+    if (exportForm.actor) params.set("actor", exportForm.actor);
+    if (exportForm.action) params.set("action", exportForm.action);
+    params.set("format", format);
+    return `/api/console/audit/export?${params.toString()}`;
+  }
   if (!data)
     return error ? <ErrorBox message={error} retry={load} /> : <Loading />;
   const rows = data.items.filter((r: Row) =>
@@ -2724,6 +2741,75 @@ function Audit() {
           {data.integrity ? "Intact" : "Review required"}
         </Badge>
       </div>
+      {canExport && (
+        <section className="panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Export the trail</h2>
+              <p>
+                Take a copy for an auditor or a folder. The range and filters you use,
+                and the fact that you exported, are written to the trail itself.
+              </p>
+            </div>
+            <Download size={22} />
+          </div>
+          <div className="export-form">
+            <label>
+              <span>From</span>
+              <input
+                type="date"
+                value={exportForm.from}
+                onChange={(e) =>
+                  setExportForm({ ...exportForm, from: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              <span>To</span>
+              <input
+                type="date"
+                value={exportForm.to}
+                onChange={(e) => setExportForm({ ...exportForm, to: e.target.value })}
+              />
+            </label>
+            <label>
+              <span>Actor contains</span>
+              <input
+                placeholder="it.supervisor"
+                value={exportForm.actor}
+                onChange={(e) =>
+                  setExportForm({ ...exportForm, actor: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              <span>Action contains</span>
+              <input
+                placeholder="alert or login"
+                value={exportForm.action}
+                onChange={(e) =>
+                  setExportForm({ ...exportForm, action: e.target.value })
+                }
+              />
+            </label>
+          </div>
+          <div className="inline-row" style={{ marginTop: 12 }}>
+            <a className="btn" href={exportUrl("csv")} download>
+              <Download size={15} />
+              Download CSV
+            </a>
+            <a className="btn secondary" href={exportUrl("pdf")} download>
+              <Download size={15} />
+              Download PDF
+            </a>
+          </div>
+          <p className="text-muted">
+            Empty dates mean the whole trail. Up to 5,000 rows per file, 50,000 at most.
+            An approver or administrator can export; a viewer can read the trail and
+            cannot take a copy.
+          </p>
+        </section>
+      )}
       <section className="panel">
         <div className="list-toolbar">
           <h2>Recent entries</h2>

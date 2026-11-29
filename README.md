@@ -176,6 +176,18 @@ by the management worker every 30 seconds; a slot missed because the worker was 
 pass, and a mail failure is recorded as `report.failed` and retried rather than counted as sent.
 `report.sent` and `report.settings.save` are in the audit trail.
 
+## Audit export
+
+The Audit page exports the trail as CSV for a spreadsheet or PDF for a folder, with a date range, an
+actor filter and an action filter. Approver and administrator can export; a viewer can read the trail
+and cannot take a copy, and the refusal is written as `console.denied`.
+
+The PDF is built with the standard library, since the console container carries no PDF toolkit: A4
+landscape, the range on the first page, a page number on each. The CSV guards against a metadata field
+being read as a formula. Every export is itself an entry in the trail (`audit.export`) carrying the row
+count and the filters used, so a copy of the record cannot leave quietly. Row caps are 5,000 by
+default and 50,000 at most.
+
 ## What a user without rights cannot do, and what none of this stops
 
 Proven by tests (`tests/test_bypass.py`, and the instance-lock and link scenarios in

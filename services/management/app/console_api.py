@@ -526,6 +526,26 @@ def audit_trail():
     )
 
 
+@console.get("/audit/export")
+@requires("approver")
+def audit_export():
+    """Export the audit trail. Reading it is a viewer's right; taking a copy of it is not."""
+    from . import audit_export as exporter
+
+    payload = {
+        "from": request.args.get("from", ""),
+        "to": request.args.get("to", ""),
+        "actor": request.args.get("actor", ""),
+        "action": request.args.get("action", ""),
+        "limit": request.args.get("limit", 5000),
+        "format": request.args.get("format", "csv"),
+    }
+    body, mimetype, filename, _count = exporter.export(payload, session["admin"])
+    return Response(
+        body, mimetype=mimetype, headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
+
+
 @console.get("/system")
 @authenticated
 def system():
