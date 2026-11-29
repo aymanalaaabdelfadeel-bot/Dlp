@@ -88,88 +88,174 @@ def csv_text(records):
 
 
 # ---------- PDF ----------
+# A document an auditor can read, not a database dump: a cover with the period, a summary of the
+# numbers that matter, then grouped tables with real headers. Standard library only.
 PAGE_W, PAGE_H = 842, 595  # A4 landscape, points
-MARGIN = 34
-ROW_H = 12.5
-FONT_SIZE = 7.5
-COLUMN_W = (34, 108, 96, 128, 300, 90)  # id, ts, actor, action, target, outcome
+MARGIN = 40
+ROW_H = 13
+FONT = 7.5
+INK = "0.10 0.14 0.13"
+MUTED = "0.42 0.47 0.45"
+RULE = "0.85 0.88 0.87"
+BAND = "0.96 0.97 0.96"
+ACCENT = "0.10 0.55 0.47"
+COLUMNS = ("id", "ts", "actor", "action", "target", "outcome")
+HEADINGS = ("ID", "TIME (UTC)", "WHO", "WHAT THEY DID", "ON WHAT", "RESULT")
+COLUMN_W = (38, 116, 120, 168, 280, 80)
 
 
 def _escape(text):
-    return text.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
+    return str(text).replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
 
 
-def _wrap(text, width, size=FONT_SIZE):
-    """Characters that fit: Helvetica averages about 0.5 em per glyph at this size."""
+def _fit(text, width, size=FONT):
+    """Trim to what fits the column, with an ellipsis. Helvetica averages about half an em."""
     limit = max(6, int(width / (size * 0.5)))
     text = str(text)
     return text if len(text) <= limit else text[: limit - 1] + "\u2026"
 
 
-def _page(records, first_page, page_number, total_pages, start, end):
-    lines = []
-    lines.append("0.13 0.13 0.13 rg")
-    if first_page:
-        lines.append(f"BT /F2 13 Tf {MARGIN} {PAGE_H - 46} Td (FileGuard audit trail) Tj ET")
-        span = f"{start or 'the beginning'} to {end or 'now'}"
-        lines.append(f"BT /F1 8 Tf {MARGIN} {PAGE_H - 62} Td ({_escape(span)}) Tj ET")
-        lines.append(
-            f"BT /F1 7 Tf {MARGIN} {PAGE_H - 74} Td "
-            f"({_escape('Hash-chained console record. An export is itself audited.')}) Tj ET"
+def _row(parts, y, bold=False, color=INK, size=FONT):
+    """One line of cells: [(x, text, width), ...]."""
+    out = []
+    for x, text, width in parts:
+        out.append(
+            f"BT /F{'2' if bold else '1'} {size} Tf {color} rg {x} {y} Td "
+            f"({_escape(_fit(text, width, size))}) Tj ET"
         )
-        top = PAGE_H - 96
-        x = MARGIN
-        for index, column in enumerate(COLUMNS):
-            lines.append(f"BT /F2 {FONT_SIZE} Tf {x} {top} Td ({column.upper()}) Tj ET")
-            x += COLUMN_W[index]
-        top -= 12
+    return out
+
+
+def _rule(y, width=PAGE_W - 2 * MARGIN, color=RULE, thickness=0.6):
+    return f"{color} RG {thickness} w {MARGIN} {y} m {MARGIN + width} {y} l S"
+
+
+def _band(y):
+    return f"{BAND} rg {MARGIN - 6} {y - 4} {PAGE_W - 2 * MARGIN + 12} {ROW_H} re f"
+
+
+def _cover(start, end, records):
+    """Cover page: who this is from, what period it covers, and the numbers at a glance."""
+    lines = [
+        f"{ACCENT} rg {MARGIN} {PAGE_H - 120} 4 74 re f",
+        f"BT /F2 24 Tf {INK} rg {MARGIN + 18} {PAGE_H - 96} Td (Nile of Hope Hospital) Tj ET",
+        f"BT /F1 12 Tf {MUTED} rg {MARGIN + 18} {PAGE_H - 118} Td (FileGuard audit trail report) Tj ET",
+        f"BT /F1 10 Tf {INK} rg {MARGIN + 18} {PAGE_H - 146} Td "
+        f"({_escape('Period: ' + (start or 'the beginning of the record') + ' to ' + (end or 'today'))}) Tj ET",
+        f"BT /F1 8 Tf {MUTED} rg {MARGIN + 18} {PAGE_H - 162} Td "
+        f"({_escape('Generated ' + datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))}) Tj ET",
+        f"BT /F1 8 Tf {MUTED} rg {MARGIN + 18} {PAGE_H - 176} Td "
+        f"({_escape('Every entry is hash-chained. Taking this export is itself recorded in the trail.')}) Tj ET",
+    ]
+    actors = {str(r["actor"] or "anonymous") for r in records}
+    actions = {str(r["action"]) for r in records}
+    refused = sum(
+        1
+        for r in records
+        if any(word in str(r["outcome"]).lower() for word in ("denied", "failed", "refused", "needs "))
+    )
+    people = sorted(
+        ((str(r["actor"] or "anonymous"), 1) for r in records), key=lambda item: item[0]
+    )
+    counts = {}
+    for actor, _ in people:
+        counts[actor] = counts.get(actor, 0) + 1
+    busiest = sorted(counts.items(), key=lambda item: item[1], reverse=True)[:3]
+    top = ", ".join(f"{name} ({count})" for name, count in busiest) or "none"
+
+    tiles = [
+        ("ENTRIES IN THIS REPORT", f"{len(records):,}"),
+        ("PEOPLE OR SERVICES", f"{len(actors):,}"),
+        ("DIFFERENT ACTIONS", f"{len(actions):,}"),
+        ("REFUSED OR FAILED", f"{refused:,}"),
+    ]
+    y = PAGE_H - 232
+    width = (PAGE_W - 2 * MARGIN - 3 * 12) / 4
+    for index, (label, value) in enumerate(tiles):
+        x = MARGIN + index * (width + 12)
+        lines.append(f"0.97 0.98 0.97 rg {x} {y - 46} {width} 58 re f")
+        lines.append(f"BT /F1 7 Tf {MUTED} rg {x + 12} {y + 2} Td ({_escape(label)}) Tj ET")
+        lines.append(f"BT /F2 19 Tf {INK} rg {x + 12} {y - 22} Td ({_escape(value)}) Tj ET")
+
+    y -= 92
+    lines.append(f"BT /F2 10 Tf {INK} rg {MARGIN} {y} Td (Summary) Tj ET")
+    y -= 18
+    summary = [
+        f"This report covers {len(records):,} audit entries from {len(actors):,} accounts "
+        f"across {len(actions):,} different actions.",
+        f"The busiest accounts: {top}.",
+        f"{refused:,} entries record a refusal or a failure; check those first.",
+        "Entries are listed oldest first, in the order they were written and chained.",
+    ]
+    for line in summary:
+        lines.append(f"BT /F1 9 Tf {INK} rg {MARGIN} {y} Td ({_escape(_fit(line, 700, 9))}) Tj ET")
+        y -= 15
+    return "\n".join(lines)
+
+
+def _table_page(records, page_number, total_pages, first_table_page, start, end):
+    lines = []
+    if first_table_page:
+        lines.append(f"BT /F2 12 Tf {INK} rg {MARGIN} {PAGE_H - 46} Td (Audit entries) Tj ET")
+        lines.append(
+            f"BT /F1 8 Tf {MUTED} rg {MARGIN} {PAGE_H - 60} Td "
+            f"({_escape((start or 'the beginning') + ' to ' + (end or 'today'))}) Tj ET"
+        )
+        top = PAGE_H - 88
     else:
-        top = PAGE_H - 50
-    y = top
-    for record in records:
+        lines.append(f"BT /F2 10 Tf {INK} rg {MARGIN} {PAGE_H - 42} Td (Audit entries, continued) Tj ET")
+        top = PAGE_H - 66
+    x = MARGIN
+    for index, heading in enumerate(HEADINGS):
+        lines.append(f"BT /F2 {FONT} Tf {MUTED} rg {x} {top} Td ({_escape(heading)}) Tj ET")
+        x += COLUMN_W[index]
+    lines.append(_rule(top - 6))
+    y = top - 22
+    for index, record in enumerate(records):
+        if index % 2 == 0:
+            lines.append(_band(y))
+        parts = []
         x = MARGIN
-        for index, column in enumerate(COLUMNS):
-            cell = _wrap(_text(record[column]).lstrip("'"), COLUMN_W[index] - 6)
-            lines.append(f"BT /F1 {FONT_SIZE} Tf {x} {y} Td ({_escape(cell)}) Tj ET")
-            x += COLUMN_W[index]
+        for column_index, column in enumerate(COLUMNS):
+            value = str(record[column] if record[column] is not None else "")
+            parts.append((x, value, COLUMN_W[column_index] - 8))
+            x += COLUMN_W[column_index]
+        lines.extend(_row(parts, y))
         y -= ROW_H
+    lines.append(f"BT /F1 7 Tf {MUTED} rg {MARGIN} 24 Td ({_escape(f'Page {page_number} of {total_pages}')}) Tj ET")
     lines.append(
-        f"BT /F1 7 Tf {MARGIN} 24 Td "
-        f"({_escape(f'Page {page_number} of {total_pages}')}) Tj ET"
+        f"BT /F1 7 Tf {MUTED} rg {PAGE_W - 210} 24 Td "
+        f"({_escape('Nile of Hope Hospital  |  FileGuard audit trail')}) Tj ET"
     )
     return "\n".join(lines)
 
 
-def _per_page(first_page):
-    return int((PAGE_H - (96 if first_page else 50) - 30) / ROW_H)
+def _per_table_page(first):
+    return int((PAGE_H - (88 if first else 66) - 40) / ROW_H)
 
 
 def pdf_bytes(records, start=None, end=None):
-    """A plain text-table PDF: header on the first page, a footer page number on each."""
-    pages, remaining = [], list(records)
-    first = True
+    """Cover page, then the entries in readable groups. Page numbers on every page."""
+    chunks, remaining, first = [], list(records), True
     while True:
-        capacity = _per_page(first)
-        pages.append(remaining[:capacity])
+        capacity = _per_table_page(first)
+        chunks.append(remaining[:capacity])
         remaining = remaining[capacity:]
         first = False
         if not remaining:
             break
-    total = len(pages)
-    objects, streams = [], []
-    # 1 catalog, 2 pages, 3 font regular, 4 font bold, then one page + one content per page
-    page_ids = []
-    next_id = 5
-    for index, chunk in enumerate(pages, start=1):
-        content = _page(chunk, index == 1, index, total, start, end)
-        streams.append((next_id, content))
-        page_ids.append(next_id + 1)
-        next_id += 2
-    objects.append("<< /Type /Catalog /Pages 2 0 R >>")
-    kids = " ".join(f"{pid} 0 R" for pid in page_ids)
-    objects.append(f"<< /Type /Pages /Kids [{kids}] /Count {total} >>")
-    objects.append("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
-    objects.append("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>")
+    total = 1 + len(chunks)
+    streams = [(1, _cover(start, end, records))]
+    for index, chunk in enumerate(chunks, start=1):
+        streams.append((index + 1, _table_page(chunk, index + 1, total, index == 1, start, end)))
+    # Streams take 5, 7, 9...; each page object follows its own stream.
+    page_ids = [5 + 2 * index + 1 for index in range(len(streams))]
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{' '.join(f'{pid} 0 R' for pid in page_ids)}] /Count {len(page_ids)} >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+    ]
     out = io.BytesIO()
     out.write(b"%PDF-1.4\n")
     offsets = {}
@@ -181,21 +267,24 @@ def pdf_bytes(records, start=None, end=None):
 
     for index, text in enumerate(objects, start=1):
         write_object(index, text)
-    for number, content in streams:
-        write_object(number, f"<< /Length {len(content.encode('latin-1', 'replace'))} >>\nstream\n{content}\nendstream")
-        write_object(number + 1, (
+    for stream_index, (_, content) in enumerate(streams):
+        number = 5 + 2 * stream_index
+        write_object(
+            number,
+            f"<< /Length {len(content.encode('latin-1', 'replace'))} >>\nstream\n{content}\nendstream",
+        )
+        write_object(
+            number + 1,
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_W} {PAGE_H}] "
-            f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {number} 0 R >>"
-        ))
+            f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {number} 0 R >>",
+        )
     out.write(body.getvalue())
     xref = out.tell()
     count = max(offsets) + 1
     out.write(f"xref\n0 {count}\n0000000000 65535 f \n".encode())
     for number in range(1, count):
         out.write(f"{offsets[number]:010d} 00000 n \n".encode())
-    out.write(
-        f"trailer\n<< /Size {count} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
-    )
+    out.write(f"trailer\n<< /Size {count} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
     return out.getvalue()
 
 

@@ -90,8 +90,9 @@ def test_the_pdf_is_a_real_pdf_with_a_page_for_every_chunk(app):
     assert mimetype == 'application/pdf' and filename.endswith('.pdf')
     assert body.startswith(b'%PDF-1.4') and body.rstrip().endswith(b'%%EOF')
     assert b'/Type /Catalog' in body and b'/Type /Page' in body
-    assert b'FileGuard audit trail' in body
-    assert b'Page 1 of 4' in body  # 120 rows need four pages at this size
+    assert b'Nile of Hope Hospital' in body and b'FileGuard audit trail' in body
+    assert b'REFUSED OR FAILED' in body
+    assert b'Page 2 of 5' in body  # cover, then four pages of entries at this size
     assert count == 120
 
 
