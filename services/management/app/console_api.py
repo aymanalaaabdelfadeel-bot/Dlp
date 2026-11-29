@@ -46,6 +46,7 @@ def session_info():
         remote_commands=current_app.config["ENABLE_REMOTE_COMMANDS"],
         directory_writes=current_app.config["ENABLE_DIRECTORY_WRITES"],
         upload_approval_enabled=current_app.config["UPLOAD_APPROVAL_ENABLED"],
+        approved_delete=current_app.config["ENABLE_APPROVED_DELETE"],
     )
 
 
@@ -143,6 +144,30 @@ def recovery_overview():
     from .recovery import overview
 
     return overview()
+
+
+@console.get("/recovery/purges")
+@authenticated
+def recovery_purge_list():
+    from .recovery import purge_listing
+
+    return purge_listing()
+
+
+@console.post("/recovery/purges")
+@authenticated
+def recovery_purge_approve():
+    from .recovery import approve_purge
+
+    return approve_purge(body(), session["admin"])
+
+
+@console.post("/recovery/purges/<grant_key>/revoke")
+@authenticated
+def recovery_purge_revoke(grant_key):
+    from .recovery import revoke_purge
+
+    return revoke_purge(grant_key, session["admin"])
 
 
 @console.get("/uploads")

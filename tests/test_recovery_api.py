@@ -1,7 +1,7 @@
 from copy import deepcopy
 
 import pytest
-from app import db
+from app import audit, db
 
 
 def agent(client, host="RECOVERY-LAB01"):
@@ -110,3 +110,91 @@ def test_invalid_pilot_status_is_rejected(app, client, field, value):
     with app.app_context():
         assert db.q("SELECT COUNT(*) AS c FROM recovery_agents", one=True)["c"] == 0
 
+
+
+def console(client):
+    token = client.get("/api/console/session").json["csrf"]
+    assert client.post("/api/console/login", json={"username": "admin", "password": "TestPassword123!"}, headers={"X-CSRF-Token": token}).status_code == 200
+    return client.get("/api/console/session").json["csrf"]
+
+
+def purge_request(**change):
+    payload = {"device": "RECOVERY-LAB01", "path": "department/wrong.docx", "reason": "wrong upload", "minutes": 30}
+    payload.update(change)
+    return payload
+
+
+def test_approved_delete_needs_the_flag_a_session_and_csrf(app, client):
+    agent(client)
+    csrf = console(client)
+    assert client.post("/api/console/recovery/purges", json=purge_request(), headers={"X-CSRF-Token": csrf}).status_code == 403
+    app.config["ENABLE_APPROVED_DELETE"] = True
+    assert client.post("/api/console/recovery/purges", json=purge_request()).status_code == 400  # no CSRF token
+    client.post("/api/console/logout", headers={"X-CSRF-Token": csrf})
+    anonymous = client.get("/api/console/session").json["csrf"]  # logging out rotates the token
+    assert client.post("/api/console/recovery/purges", json=purge_request(), headers={"X-CSRF-Token": anonymous}).status_code == 401
+    assert client.get("/api/console/recovery/purges").status_code == 401
+    with app.app_context():
+        assert db.q("SELECT COUNT(*) AS c FROM recovery_purges", one=True)["c"] == 0
+
+
+def test_approved_delete_reaches_only_its_device_and_records_who_did_it(app, client):
+    app.config["ENABLE_APPROVED_DELETE"] = True
+    one, two = agent(client), agent(client, "RECOVERY-LAB02")
+    csrf = console(client)
+    created = client.post("/api/console/recovery/purges", json=purge_request(), headers={"X-CSRF-Token": csrf})
+    assert created.status_code == 201
+    key = created.json["grant_key"]
+    beat = client.post("/api/agent/heartbeat", headers=one, json={"monitoring_status": "healthy"})
+    assert [p["id"] for p in beat.json["approved_purges"]] == [key]
+    assert beat.json["approved_purges"][0]["path"] == "department/wrong.docx"
+    assert client.post("/api/agent/heartbeat", headers=two, json={"monitoring_status": "healthy"}).json["approved_purges"] == []
+    with app.app_context():
+        row = db.q("SELECT actor,action FROM audit WHERE action='recovery.purge.approve'", one=True)
+        assert row["actor"] == "admin" and audit.verify()[0]
+        assert db.q("SELECT state FROM recovery_purges WHERE grant_key=?", (key,), one=True)["state"] == "approved"
+    applied = {"eventId": "purgeevent01", "ts": "2026-11-30T00:00:00Z", "kind": "delete_approved",
+               "relativePath": "department/wrong.docx", "message": "Approved delete applied.", "grantId": key}
+    for _ in range(2):  # the same report twice must be harmless
+        assert client.post("/api/agent/recovery-events", headers=one, json={"events": [applied]}).status_code == 200
+    with app.app_context():
+        assert db.q("SELECT state FROM recovery_purges WHERE grant_key=?", (key,), one=True)["state"] == "applied"
+        assert db.q("SELECT COUNT(*) AS c FROM recovery_events WHERE kind='delete_approved'", one=True)["c"] == 1
+    assert client.post("/api/agent/heartbeat", headers=one, json={}).json["approved_purges"] == []
+
+
+def test_approved_delete_can_be_revoked_before_it_is_applied(app, client):
+    app.config["ENABLE_APPROVED_DELETE"] = True
+    one = agent(client)
+    csrf = console(client)
+    key = client.post("/api/console/recovery/purges", json=purge_request(), headers={"X-CSRF-Token": csrf}).json["grant_key"]
+    assert client.post(f"/api/console/recovery/purges/{key}/revoke", headers={"X-CSRF-Token": csrf}).status_code == 200
+    assert client.post(f"/api/console/recovery/purges/{key}/revoke", headers={"X-CSRF-Token": csrf}).status_code == 404
+    assert client.post("/api/agent/heartbeat", headers=one, json={}).json["approved_purges"] == []
+    with app.app_context():
+        assert db.q("SELECT state FROM recovery_purges WHERE grant_key=?", (key,), one=True)["state"] == "revoked"
+        assert audit.verify()[0]
+
+
+@pytest.mark.parametrize("change,status", [
+    ({"path": "../outside.docx"}, 400), ({"path": "C:/outside.docx"}, 400), ({"path": ""}, 400),
+    ({"path": "a/" * 2001 + "x.docx"}, 400), ({"reason": "x"}, 400), ({"minutes": 0}, 400),
+    ({"minutes": 5000}, 400), ({"device": "NOT-ENROLLED"}, 404),
+])
+def test_approved_delete_validates_its_request(app, client, change, status):
+    app.config["ENABLE_APPROVED_DELETE"] = True
+    agent(client)
+    csrf = console(client)
+    assert client.post("/api/console/recovery/purges", json=purge_request(**change), headers={"X-CSRF-Token": csrf}).status_code == status
+    with app.app_context():
+        assert db.q("SELECT COUNT(*) AS c FROM recovery_purges", one=True)["c"] == 0
+
+
+def test_approved_delete_event_requires_its_grant(app, client):
+    headers = agent(client)
+    for grant in (None, "short", "x" * 65):
+        event = {"eventId": "purgeevent02", "ts": "2026-11-30T00:00:00Z", "kind": "delete_approved",
+                 "relativePath": "a.txt", "message": "no grant"}
+        if grant is not None:
+            event["grantId"] = grant
+        assert client.post("/api/agent/recovery-events", headers=headers, json={"events": [event]}).status_code == 400

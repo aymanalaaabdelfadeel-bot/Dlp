@@ -201,7 +201,12 @@ def heartbeat(dev):
         fields = ",".join(f"{field}=COALESCE(?,{field})" for field in telemetry)
         q(f"UPDATE devices SET {fields} WHERE id=?", (*telemetry.values(), dev["id"]))
     pending_cmd = services.get_pending_command(dev["id"])
-    return jsonify(ok=True, command=pending_cmd)
+    approved = []
+    if current_app.config["ENABLE_APPROVED_DELETE"]:
+        from .recovery import active_purges
+
+        approved = active_purges(dev["id"])
+    return jsonify(ok=True, command=pending_cmd, approved_purges=approved)
 
 
 @api.post("/command-result")

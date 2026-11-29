@@ -230,6 +230,68 @@ Test("retention never removes a copy another file still references", lab =>
     File.Delete(other); engine.Scan();
     Assert(File.ReadAllText(other) == "shared", "A shared copy must survive pruning of another file's history.");
 });
+Test("an approved delete removes stored copies and is never restored", lab =>
+{
+    File.WriteAllText(lab.File, "confidential");
+    using var engine = new RecoveryEngine(lab.Options); engine.Scan();
+    var objects = Path.Combine(lab.Options.RepositoryRoot, "objects");
+    Assert(Directory.GetFiles(objects, "*.blob").Length == 1, "The file must be preserved first.");
+    engine.QueueApprovedPurges(new[] { new PurgeGrant("grant_12345678", "sample.txt", DateTime.UtcNow.AddMinutes(30)) });
+    engine.Scan();
+    Assert(!engine.Histories.ContainsKey("sample.txt"), "An approved delete must drop the history.");
+    Assert(Directory.GetFiles(objects, "*.blob").Length == 0, "An approved delete must remove the stored copies.");
+    var approved = lab.Events().Single(e => e.Kind == "delete_approved");
+    Assert(approved.GrantId == "grant_12345678" && approved.RelativePath == "sample.txt", "The grant and path must be reported.");
+    File.Delete(lab.File); engine.Scan();
+    Assert(!File.Exists(lab.File), "An approved delete must not be restored.");
+    engine.QueueApprovedPurges(new[] { new PurgeGrant("grant_12345678", "sample.txt", DateTime.UtcNow.AddMinutes(30)) });
+    engine.Scan();
+    Assert(lab.Events().Count(e => e.Kind == "delete_approved") == 1, "The same grant must be applied once.");
+});
+Test("an approved delete survives a restart", lab =>
+{
+    File.WriteAllText(lab.File, "confidential");
+    using (var first = new RecoveryEngine(lab.Options))
+    {
+        first.Scan();
+        first.QueueApprovedPurges(new[] { new PurgeGrant("grant_restart01", "sample.txt", DateTime.UtcNow.AddMinutes(30)) });
+        first.Scan();
+    }
+    using var restarted = new RecoveryEngine(lab.Options);
+    File.Delete(lab.File); restarted.Scan();
+    Assert(!File.Exists(lab.File), "A restart must not bring back an approved delete.");
+    Assert(!restarted.Histories.ContainsKey("sample.txt"), "The approval must be reloaded from local state.");
+});
+Test("an expired approval no longer suppresses protection", lab =>
+{
+    File.WriteAllText(lab.File, "keep me");
+    using var engine = new RecoveryEngine(lab.Options); engine.Scan();
+    engine.QueueApprovedPurges(new[] { new PurgeGrant("grant_expired01", "sample.txt", DateTime.UtcNow.AddMinutes(-1)) });
+    engine.Scan();
+    Assert(engine.Histories.ContainsKey("sample.txt"), "A window that already closed must not purge anything.");
+    Assert(!lab.Events().Any(e => e.Kind == "delete_approved"), "An expired approval must not be reported as applied.");
+});
+Test("an approval for a path with no history blocks capture while it is active", lab =>
+{
+    var later = Path.Combine(lab.Options.ProtectedRoot, "later.txt");
+    using var engine = new RecoveryEngine(lab.Options); engine.Scan();
+    engine.QueueApprovedPurges(new[] { new PurgeGrant("grant_future001", "later.txt", DateTime.UtcNow.AddMinutes(30)) });
+    engine.Scan();
+    File.WriteAllText(later, "arrives after the approval"); engine.Scan();
+    Assert(!engine.Histories.ContainsKey("later.txt"), "No copies may be kept while the approval is active.");
+    Assert(lab.Events().Any(e => e.Kind == "delete_approved" && e.RelativePath == "later.txt"), "The approval must be recorded.");
+});
+Test("an approval with an invalid path is refused without touching protection", lab =>
+{
+    File.WriteAllText(lab.File, "still protected");
+    using var engine = new RecoveryEngine(lab.Options); engine.Scan();
+    engine.QueueApprovedPurges(new[] { new PurgeGrant("grant_badpath01", "../escape.txt", DateTime.UtcNow.AddMinutes(30)) });
+    engine.Scan();
+    Assert(engine.Histories.ContainsKey("sample.txt"), "A refused approval must not purge anything.");
+    Assert(!lab.Events().Any(e => e.Kind == "delete_approved"), "A refused approval must not be reported as applied.");
+    File.Delete(lab.File); engine.Scan();
+    Assert(File.ReadAllText(lab.File) == "still protected", "Protection must keep working.");
+});
 Test("outbox: a permanently rejected event is parked and later events still flow; transient errors keep the event", lab =>
 {
     Directory.CreateDirectory(Path.Combine(lab.Options.StateRoot, "outbox"));

@@ -2,15 +2,16 @@
 
 import hashlib
 import re
-from datetime import UTC, datetime
+import secrets
+from datetime import UTC, datetime, timedelta
 
-from flask import g, jsonify, request
+from flask import current_app, g, jsonify, request
 
 from . import audit, db
 
 KINDS = {
     "version_captured", "restored", "restore_failed", "restore_conflict",
-    "loop_suppressed", "delete_observed", "scan_failed",
+    "loop_suppressed", "delete_observed", "scan_failed", "delete_approved",
 }
 
 
@@ -35,6 +36,11 @@ def validate_event(value):
         raise ValueError("Invalid SHA-256 digest.")
     if version is not None and (not isinstance(version, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", version)):
         raise ValueError("Invalid version ID.")
+    grant = value.get("grantId")
+    if grant is not None and (not isinstance(grant, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", grant)):
+        raise ValueError("Invalid purge grant ID.")
+    if kind == "delete_approved" and not grant:
+        raise ValueError("An approved-delete event needs its grant ID.")
     size = value.get("bytes")
     if size is not None and (type(size) is not int or not 0 <= size <= 1024**4):
         raise ValueError("Invalid version size.")
@@ -50,7 +56,7 @@ def validate_event(value):
     message = value.get("message", "")
     if not isinstance(message, str) or len(message) > 1000:
         raise ValueError("Recovery messages must be at most 1000 characters.")
-    return event_id, timestamp, kind, path, version, digest, size, message
+    return event_id, timestamp, kind, path, version, digest, size, message, grant
 
 
 def ingest(device, payload):
@@ -61,17 +67,19 @@ def ingest(device, payload):
         validated = [validate_event(item) for item in items]
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
-    for event_id, timestamp, kind, path, version, digest, size, message in validated:
+    for event_id, timestamp, kind, path, version, digest, size, message, grant in validated:
         key = hashlib.sha256(f"recovery:{device['id']}:{event_id}".encode()).hexdigest()
         try:
             with db.transaction():
                 if db.q("SELECT id FROM recovery_events WHERE event_key=?", (key,), one=True):
                     continue
                 db.q(
-                    "INSERT INTO recovery_events (event_key,ts,device_id,kind,relative_path,version_id,sha256,bytes,message) "
-                    "VALUES (?,?,?,?,?,?,?,?,?)",
-                    (key, timestamp, device["id"], kind, path, version, digest, size, message),
+                    "INSERT INTO recovery_events (event_key,ts,device_id,kind,relative_path,version_id,sha256,bytes,grant_id,message) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (key, timestamp, device["id"], kind, path, version, digest, size, grant, message),
                 )
+                if kind == "delete_approved" and grant:
+                    _mark_applied(grant, device["id"])
                 if kind != "version_captured":
                     audit.log(device["hostname"], "recovery." + kind, path or "scan", kind)
         except db.IntegrityError:
@@ -142,3 +150,85 @@ def ingest_status(device, payload):
             audit.log(device["hostname"], "recovery.mode_reported", mode)
     return jsonify(ok=True)
 
+
+
+def _valid_purge_path(path):
+    """A relative path inside the protected folder; the same shape the agent accepts."""
+    if not isinstance(path, str) or not 0 < len(path) <= 4000 or "\x00" in path or ":" in path:
+        return False
+    return all(part not in ("", ".", "..") for part in path.replace("\\", "/").split("/"))
+
+
+def _expiry(minutes):
+    return (datetime.now(UTC) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def active_purges(device_id):
+    """Grants this device may still apply. Delivery is not consumption: the agent reports back when it purges."""
+    rows = db.q(
+        "SELECT grant_key,relative_path,expires_at FROM recovery_purges "
+        "WHERE device_id=? AND state='approved' AND expires_at>? ORDER BY id",
+        (device_id, audit.now()),
+    )
+    return [{"id": r["grant_key"], "path": r["relative_path"], "expires_at": r["expires_at"]} for r in rows]
+
+
+def purge_listing():
+    rows = db.q(
+        "SELECT p.grant_key,p.ts,d.hostname AS device,p.relative_path,p.reason,p.actor,p.expires_at,p.state,p.applied_at "
+        "FROM recovery_purges p JOIN devices d ON d.id=p.device_id ORDER BY p.id DESC LIMIT 100"
+    )
+    return jsonify(
+        items=[dict(row) for row in rows],
+        enabled=current_app.config["ENABLE_APPROVED_DELETE"],
+        now=audit.now(),
+    )
+
+
+def approve_purge(payload, actor):
+    """Authorise one file for deletion without recovery. The console never deletes anything itself."""
+    if not current_app.config["ENABLE_APPROVED_DELETE"]:
+        return jsonify(error="Approved delete is switched off on this console."), 403
+    device, path = payload.get("device"), payload.get("path")
+    reason = str(payload.get("reason", "")).strip()
+    try:
+        minutes = int(payload.get("minutes", 60))
+    except (TypeError, ValueError):
+        return jsonify(error="Use whole minutes between 1 and 1440."), 400
+    if not isinstance(device, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,63}", device):
+        return jsonify(error="Choose a registered device."), 400
+    if not _valid_purge_path(path):
+        return jsonify(error="Use a relative file path inside the protected folder."), 400
+    if not 3 <= len(reason) <= 200:
+        return jsonify(error="Give a short reason (3-200 characters)."), 400
+    if not 1 <= minutes <= 1440:
+        return jsonify(error="Use whole minutes between 1 and 1440."), 400
+    target = db.q("SELECT id FROM devices WHERE hostname=?", (device,), one=True)
+    if not target:
+        return jsonify(error="That device is not registered."), 404
+    key, expires = secrets.token_hex(16), _expiry(minutes)
+    with db.transaction():
+        db.q(
+            "INSERT INTO recovery_purges (grant_key,ts,device_id,relative_path,reason,actor,expires_at,state) "
+            "VALUES (?,?,?,?,?,?,?,'approved')",
+            (key, audit.now(), target["id"], path, reason, actor, expires),
+        )
+        audit.log(actor, "recovery.purge.approve", f"{device}:{path}", f"{minutes}m")
+    return jsonify(grant_key=key, expires_at=expires), 201
+
+
+def revoke_purge(grant_key, actor):
+    if not isinstance(grant_key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", grant_key):
+        return jsonify(error="Unknown grant."), 404
+    with db.transaction():
+        if not db.q("UPDATE recovery_purges SET state='revoked' WHERE grant_key=? AND state='approved'", (grant_key,)):
+            return jsonify(error="No active grant with that key."), 404
+        audit.log(actor, "recovery.purge.revoke", grant_key)
+    return jsonify(ok=True)
+
+
+def _mark_applied(grant_key, device_id):
+    db.q(
+        "UPDATE recovery_purges SET state='applied',applied_at=? WHERE grant_key=? AND device_id=? AND state='approved'",
+        (audit.now(), grant_key, device_id),
+    )

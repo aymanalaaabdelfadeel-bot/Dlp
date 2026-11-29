@@ -3351,3 +3351,22 @@ td code {
 .recovery-footnotes strong { color:var(--text-primary,#3c5448); }
 @media(max-width:900px) { .recovery-intro { flex-wrap:wrap; } .recovery-intro .badge { margin:0; } .recovery-metrics { gap:12px; } .recovery-metric { padding:16px; } .recovery-search { min-width:180px; } }
 @media(max-width:600px) { .recovery-metrics { grid-template-columns:1fr; } .recovery-footnotes { grid-template-columns:1fr; } .recovery-intro { padding:18px; } .recovery-search { width:100%; } }
+
+.purge-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 14px;
+}
+.purge-form input {
+  flex: 1 1 190px;
+}
+.purge-notice {
+  margin: 0 18px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #13815d0d;
+  font-size: 12.5px;
+  line-height: 1.5;
+}

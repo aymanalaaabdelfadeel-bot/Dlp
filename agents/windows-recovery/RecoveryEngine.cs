@@ -31,7 +31,10 @@ public sealed class FileHistory
     public string? ProtectionSuspended { get; set; }
 }
 public sealed record RecoveryEvent(string EventId, string Ts, string Kind, string RelativePath,
-    string? VersionId, string? Sha256, long? Bytes, string Message);
+    string? VersionId, string? Sha256, long? Bytes, string Message, string? GrantId = null);
+
+/// <summary>A console-approved delete for one path. The console never deletes files; the agent stops protecting this one.</summary>
+public sealed record PurgeGrant(string Id, string Path, DateTime ExpiresUtc);
 
 /// <summary>Lab content recovery. Never claims pre-delete blocking or complete NTFS metadata recovery.</summary>
 public sealed class RecoveryEngine : IDisposable
@@ -47,6 +50,11 @@ public sealed class RecoveryEngine : IDisposable
     private readonly Dictionary<string, string> skipped = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private bool dirty;
     private readonly List<FileVersion> pruned = [];
+    private readonly string purgesPath;
+    private readonly Dictionary<string, PurgeGrant> purges = new(StringComparer.Ordinal);
+    private readonly object purgeLock = new();
+    private readonly List<PurgeGrant> incomingPurges = [];
+    private bool purgesDirty;
     public string Status { get; private set; } = "starting";
     public string StatusMessage { get; private set; } = "Waiting for the first complete scan.";
     private static StringComparison Comparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -72,8 +80,18 @@ public sealed class RecoveryEngine : IDisposable
         }
         instanceLock = new(Native(Path.Combine(state, "instance.lock")), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         manifest = Path.Combine(state, "manifest.json");
+        purgesPath = Path.Combine(state, "purges.json");
         try
         {
+            if (File.Exists(Native(purgesPath)))
+            {
+                foreach (var grant in JsonSerializer.Deserialize<List<PurgeGrant>>(File.ReadAllText(Native(purgesPath)), Json) ?? [])
+                {
+                    if (grant.ExpiresUtc <= DateTime.UtcNow) continue;
+                    try { SafePath(grant.Path); purges[grant.Id] = grant; }
+                    catch (Exception ex) when (ex is InvalidDataException or ArgumentException) { }
+                }
+            }
             var loaded = File.Exists(Native(manifest))
                 ? JsonSerializer.Deserialize<Dictionary<string, FileHistory>>(File.ReadAllText(Native(manifest)), Json) ?? throw new InvalidDataException("Empty recovery manifest")
                 : new Dictionary<string, FileHistory>();
@@ -149,16 +167,62 @@ public sealed class RecoveryEngine : IDisposable
         AtomicJson(manifest, histories);
         dirty = false;
     }
-    private void Emit(string kind, string relative, FileVersion? version, string message)
+    private void Emit(string kind, string relative, FileVersion? version, string message, string? grantId = null)
     {
         var item = new RecoveryEvent(Guid.NewGuid().ToString("N"), DateTime.UtcNow.ToString("O"), kind, relative,
-            version?.Id, version?.Sha256, version?.Bytes, message);
+            version?.Id, version?.Sha256, version?.Bytes, message, grantId);
         var outbox = Path.Combine(state, "outbox"); RejectLinks(outbox);
         AtomicJson(Path.Combine(outbox, item.EventId + ".json"), item);
         var audit = Path.Combine(state, "audit.jsonl"); RejectLinks(audit);
         using var log = new FileStream(Native(audit), FileMode.Append, FileAccess.Write, FileShare.Read);
         log.Write(System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(item) + "\n")); log.Flush(true);
         Console.WriteLine($"{item.Ts} {kind}: {relative} — {message}");
+    }
+
+    /// <summary>Console-approved deletes arrive on the agent heartbeat; they are applied on the scan thread only.</summary>
+    public void QueueApprovedPurges(IEnumerable<PurgeGrant> grants)
+    {
+        lock (purgeLock) incomingPurges.AddRange(grants);
+    }
+
+    private void ApplyQueuedPurges()
+    {
+        List<PurgeGrant> batch;
+        lock (purgeLock)
+        {
+            if (incomingPurges.Count == 0) return;
+            batch = [.. incomingPurges]; incomingPurges.Clear();
+        }
+        foreach (var grant in batch)
+        {
+            if (string.IsNullOrWhiteSpace(grant.Id) || purges.ContainsKey(grant.Id)) continue; // applied once
+            if (grant.ExpiresUtc <= DateTime.UtcNow) continue; // the approval window has passed: protection stays as it was
+            string relative;
+            try { relative = grant.Path.Replace('\\', '/').Trim(); SafePath(relative); }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+            { Emit("scan_failed", "", null, "Approved delete ignored: the grant path is not valid for this agent."); continue; }
+            if (histories.Remove(relative, out var history)) pruned.AddRange(history.Versions);
+            dirty = true; // the manifest must be rewritten without this entry before its copies are deleted
+            purges[grant.Id] = grant with { Path = relative };
+            purgesDirty = true;
+            Emit("delete_approved", relative, null, "Approved delete: stored copies removed and this file will not be restored. Grant " + grant.Id + ".", grant.Id);
+        }
+    }
+
+    private HashSet<string> ActivePurgePaths()
+    {
+        foreach (var key in purges.Where(p => p.Value.ExpiresUtc <= DateTime.UtcNow).Select(p => p.Key).ToArray())
+        { purges.Remove(key); purgesDirty = true; }
+        var paths = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var grant in purges.Values) paths.Add(grant.Path);
+        return paths;
+    }
+
+    private void PersistPurges()
+    {
+        if (!purgesDirty) return;
+        AtomicJson(purgesPath, purges.Values.OrderBy(p => p.Id, StringComparer.Ordinal).ToList());
+        purgesDirty = false;
     }
 
     public void Scan()
@@ -170,6 +234,8 @@ public sealed class RecoveryEngine : IDisposable
                 RejectLinks(directory);
                 if (!Directory.Exists(Native(directory))) throw new IOException("A configured directory is unavailable; recovery is paused.");
             }
+            ApplyQueuedPurges();
+            var suppressed = ActivePurgePaths();
             // A complete traversal is required before any absent file can be called deleted.
             var knownBefore = new HashSet<string>(histories.Keys, histories.Comparer);
             var found = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -183,6 +249,7 @@ public sealed class RecoveryEngine : IDisposable
                     if ((attributes & FileAttributes.Directory) != 0) { pending.Push(Plain(path)); continue; }
                     var relative = Path.GetRelativePath(root, Plain(path)).Replace(Path.DirectorySeparatorChar, '/');
                     if (Excluded(relative)) continue;
+                    if (suppressed.Contains(relative)) continue; // an approved delete: no new copies, no restore
                     found.Add(relative);
                     try { Capture(relative); skipped.Remove(relative); }
                     catch (FileNotFoundException) { found.Remove(relative); } // vanished mid-scan: the next scan decides if it was deleted
@@ -248,9 +315,10 @@ public sealed class RecoveryEngine : IDisposable
             // Copies pruned from the manifest are only removed once the manifest that no longer lists them is on disk.
             DeleteUnreferenced(pruned);
             pruned.Clear();
+            PersistPurges();
             foreach (var gone in skipped.Keys.Where(k => !found.Contains(k)).ToArray()) skipped.Remove(gone);
             Status = skipped.Count > 0 || histories.Values.Any(h => h.ProtectionSuspended is not null || h.MissingReported) ? "degraded" : "healthy";
-            StatusMessage = $"{histories.Count} versioned files. Auto-restore: {options.AutoRestore}. Skipped files: {skipped.Count}. Local lab policy; review recovery issues.";
+            StatusMessage = $"{histories.Count} versioned files. Auto-restore: {options.AutoRestore}. Skipped files: {skipped.Count}. Approved deletes active: {purges.Count}. Local lab policy; review recovery issues.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException)
         {

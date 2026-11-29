@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FileGuard.Recovery;
@@ -34,7 +35,7 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
         watcher.Changed += (_, _) => Wake(); watcher.Created += (_, _) => Wake();
         watcher.Deleted += (_, _) => Wake(); watcher.Renamed += (_, _) => Wake();
         watcher.EnableRaisingEvents = true;
-        using var reporter = new Reporter(options);
+        using var reporter = new Reporter(options, engine);
         using var reportStop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         // Management latency cannot hold up the local scan/restore loop.
         var reports = Task.Run(async () =>
@@ -64,11 +65,12 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
 sealed class Reporter : IDisposable
 {
     private readonly RecoveryOptions options;
+    private readonly RecoveryEngine engine;
     private readonly HttpClient? http;
     private readonly string credentialPath;
-    public Reporter(RecoveryOptions options)
+    public Reporter(RecoveryOptions options, RecoveryEngine engine)
     {
-        this.options = options; credentialPath = Path.Combine(options.StateRoot, "device-credential.json");
+        this.options = options; this.engine = engine; credentialPath = Path.Combine(options.StateRoot, "device-credential.json");
         if (string.IsNullOrWhiteSpace(options.ServerUrl)) return;
         var uri = new Uri(options.ServerUrl.TrimEnd('/') + "/");
         if (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback && options.AllowInsecureLoopback))
@@ -101,7 +103,25 @@ sealed class Reporter : IDisposable
             architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
             agent_version = "0.1.0-recovery-lab", department = "Disposable recovery lab",
             monitoring_status = status, monitoring_message = message
-        }, cancel)) heartbeat.EnsureSuccessStatusCode();
+        }, cancel))
+        {
+            heartbeat.EnsureSuccessStatusCode();
+            // Console-approved deletes travel on the heartbeat the agent already sends; the server never connects in.
+            var reply = await heartbeat.Content.ReadFromJsonAsync<JsonElement>(cancel);
+            if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("approved_purges", out var list) && list.ValueKind == JsonValueKind.Array)
+            {
+                var grants = new List<PurgeGrant>();
+                foreach (var item in list.EnumerateArray())
+                {
+                    string? id = item.TryGetProperty("id", out var i) ? i.GetString() : null;
+                    string? path = item.TryGetProperty("path", out var p) ? p.GetString() : null;
+                    var expires = item.TryGetProperty("expires_at", out var e) && e.GetString() is string text
+                        && DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var when) ? when : DateTime.MinValue;
+                    if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(path) && expires > DateTime.UtcNow) grants.Add(new PurgeGrant(id!, path!, expires));
+                }
+                if (grants.Count > 0) engine.QueueApprovedPurges(grants);
+            }
+        }
         await OutboxFlusher.FlushAsync(http, options.StateRoot, cancel);
     }
     public void Dispose() => http?.Dispose();

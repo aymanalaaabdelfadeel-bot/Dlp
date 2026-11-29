@@ -30,5 +30,9 @@ Unreadable manifests fail visibly. Missing roots and incomplete scans pause reco
 | `POST /api/agent/events` | Scoped monitoring metadata | Device key |
 | `POST /api/agent/recovery-events` | Validated version/recovery metadata | Device key |
 | `GET /api/console/recovery` | Searchable recovery history | Console session |
+| `POST /api/console/recovery/purges` | Approve one file for deletion without recovery | Console session + CSRF |
+| `POST /api/console/recovery/purges/<key>/revoke` | Withdraw an approval before the agent applies it | Console session + CSRF |
+
+Approved deletes are grants, not commands: the console records who approved which file on which agent, the agent pulls the grant on the heartbeat it already sends (`approved_purges`, only when `ENABLE_APPROVED_DELETE=1`), drops the stored copies, reports `delete_approved` with the grant ID, and stops protecting that path until the grant expires. The server never connects to an endpoint and never deletes a file.
 
 The separate console, ingestion, and worker containers share a Python package and database. They are not independently owned domain services. This prototype does not accept remote restore or retention commands.

@@ -4,6 +4,8 @@ File monitoring, version history, and **restore-after-delete recovery** for a co
 
 The recovery worker preserves stable content in a separate repository, verifies SHA-256, and restores a deleted file when its local policy allows it. It never silently overwrites a same-name destination. This is post-delete recovery, not pre-delete blocking.
 
+An administrator can also approve a single file for deletion **without** recovery from the console (`ENABLE_APPROVED_DELETE=1`). The grant is audited with the approver's name, expires on its own, and is pulled by the named agent on its next heartbeat: the agent drops that file's stored copies and stops protecting it, so the file is then deleted normally and is never restored. The console never deletes a file itself.
+
 **Windows PC:** follow [local installation steps](docs/LOCAL-PC.md), then run `Start-Console-Only.bat`.
 
 ![Recovery workspace showing disposable lab validation](docs/screenshots/recovery.png)

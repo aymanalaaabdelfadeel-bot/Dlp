@@ -20,6 +20,8 @@ def create_app(config=None):
         ENABLE_DIRECTORY_WRITES=os.environ.get("ENABLE_DIRECTORY_WRITES", "0") == "1",
         ENABLE_REMOTE_COMMANDS=os.environ.get("ENABLE_REMOTE_COMMANDS", "0") == "1",
         STAFF_REQUESTS_ENABLED=os.environ.get("STAFF_REQUESTS_ENABLED", "0") == "1",
+        # Console-approved deletes: off unless an administrator turns it on.
+        ENABLE_APPROVED_DELETE=os.environ.get("ENABLE_APPROVED_DELETE", "0") == "1",
         MAX_CONTENT_LENGTH=1024 * 1024,
         SERVICE_ROLE=os.environ.get("SERVICE_ROLE", "all"),
         AGENT_HEALTH_URL=os.environ.get("AGENT_HEALTH_URL", ""),

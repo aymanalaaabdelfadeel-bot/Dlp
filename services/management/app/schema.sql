@@ -31,11 +31,15 @@ CREATE TABLE IF NOT EXISTS device_commands (
 CREATE TABLE IF NOT EXISTS recovery_events (
   id {PK}, event_key VARCHAR(64) UNIQUE NOT NULL, ts VARCHAR(40) NOT NULL, device_id INTEGER NOT NULL,
   kind VARCHAR(32) NOT NULL, relative_path VARCHAR(4000) NOT NULL, version_id VARCHAR(64),
-  sha256 VARCHAR(64), bytes BIGINT, message TEXT NOT NULL);
+  sha256 VARCHAR(64), bytes BIGINT, grant_id VARCHAR(64), message TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS recovery_agents (
   device_id INTEGER PRIMARY KEY, host_name VARCHAR(63) NOT NULL, mode VARCHAR(16) NOT NULL,
   protected_root VARCHAR(400) NOT NULL, monitoring_status VARCHAR(20) NOT NULL,
   message TEXT NOT NULL, reported_at VARCHAR(40) NOT NULL);
+CREATE TABLE IF NOT EXISTS recovery_purges (
+  id {PK}, grant_key VARCHAR(64) UNIQUE NOT NULL, ts VARCHAR(40) NOT NULL, device_id INTEGER NOT NULL,
+  relative_path VARCHAR(4000) NOT NULL, reason VARCHAR(200) NOT NULL, actor VARCHAR(64) NOT NULL,
+  expires_at VARCHAR(40) NOT NULL, state VARCHAR(16) NOT NULL DEFAULT 'approved', applied_at VARCHAR(40));
 CREATE TABLE IF NOT EXISTS upload_requests (
   id {PK}, storage_key VARCHAR(32) UNIQUE NOT NULL, file_name VARCHAR(255) NOT NULL,
   sha256 VARCHAR(64) NOT NULL, bytes BIGINT NOT NULL, reason TEXT NOT NULL,

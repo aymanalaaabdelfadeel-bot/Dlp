@@ -208,6 +208,9 @@ def migrate_monitoring():
             "target_os": "VARCHAR(16) NOT NULL DEFAULT 'windows'",
             "target_host": "VARCHAR(63) NOT NULL DEFAULT ''",
         },
+        "recovery_events": {
+            "grant_id": "VARCHAR(64)",
+        },
         "file_events": {
             "event_key": "VARCHAR(64)",
             "source_event_id": "INTEGER",

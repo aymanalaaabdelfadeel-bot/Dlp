@@ -21,3 +21,15 @@ Windows NTFS behaviour, share-lock behaviour, the Windows Service, the PowerShel
 2. **Scan cost is linear.** The manifest is written once per scan instead of once per captured file, and the rename/move check counts each content hash once per scan instead of rescanning every history for every missing file. A first scan of a large share no longer rewrites the whole manifest for each file. Copies dropped by retention are deleted only after the manifest that no longer lists them is saved, so the crash-safety rule is unchanged.
 
 Tested on Linux only: 23 recovery-engine scenarios (`dotnet run --project tests/recovery-engine/FileGuard.Recovery.Tests.csproj -c Release`, .NET 10.0.404) and 65 Python tests. The Windows extended-length prefix itself cannot be exercised here; the Windows lab run is still required before hospital use.
+
+## Round 3 — Nov 30, 2026: approved delete
+
+An administrator can authorise **one file** for deletion without recovery. It is a grant, not a remote command, so the project keeps its "no remote commands" posture:
+
+- Console: `POST /api/console/recovery/purges` (session + CSRF) with device, relative path, a required reason and a window of 1-1440 minutes (default 60). `POST .../<key>/revoke` withdraws it before it is applied. Both are written to the hash-chained audit log with the console user's name.
+- Delivery: the agent receives its own active grants as `approved_purges` on the heartbeat it already sends. Nothing ever connects in to the endpoint, and the feature is off unless `ENABLE_APPROVED_DELETE=1`.
+- Effect on the agent: on its next scan it drops that file's stored copies (the manifest entry and every blob nothing else references) and stops capturing or restoring that path while the grant is active. The file itself is **not** deleted by FileGuard: an IT person deletes it normally in Explorer, and it is not restored. When the grant expires, normal protection resumes.
+- Idempotence: the same grant is applied once, tracked in `state/purges.json` so a restart cannot resurrect the file, and reported as `delete_approved` with its grant ID, which marks the grant `applied` on the server.
+- Guardrails: the path must be relative and inside the protected folder; an expired or invalid grant changes nothing; a purge is limited to the named device.
+
+Tested: 28 recovery-engine scenarios and 77 Python tests, ruff clean, console production build clean.
