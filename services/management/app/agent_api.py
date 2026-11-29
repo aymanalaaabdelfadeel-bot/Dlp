@@ -397,6 +397,14 @@ def recovery_events(dev):
     return ingest(dev, _body())
 
 
+@api.post("/usage")
+@agent_required
+def usage_scan(dev):
+    from .usage import ingest
+
+    return ingest(dev, _body())
+
+
 @api.post("/recovery-status")
 @agent_required
 def recovery_status(dev):

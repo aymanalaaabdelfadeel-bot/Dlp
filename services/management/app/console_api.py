@@ -526,6 +526,19 @@ def audit_trail():
     )
 
 
+@console.get("/usage")
+@requires("approver")
+def usage_page():
+    """Per-user share usage. IT only: the numbers name people and what they keep."""
+    from . import usage
+
+    return jsonify(
+        summary=usage.summary(),
+        can_view=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
 @console.get("/audit/export")
 @requires("approver")
 def audit_export():
