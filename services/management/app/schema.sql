@@ -58,6 +58,14 @@ CREATE TABLE IF NOT EXISTS worker_settings (
   id {PK}, configured INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1,
   include_extensions TEXT NOT NULL DEFAULT '', exclude_extensions TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS burst_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 1, window_seconds INTEGER NOT NULL DEFAULT 60,
+  threshold_files INTEGER NOT NULL DEFAULT 300, cooldown_minutes INTEGER NOT NULL DEFAULT 30,
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS security_alerts (
+  id {PK}, ts VARCHAR(40) NOT NULL, kind VARCHAR(24) NOT NULL, device VARCHAR(63) NOT NULL,
+  detail TEXT NOT NULL, file_count INTEGER NOT NULL DEFAULT 0, event_count INTEGER NOT NULL DEFAULT 0,
+  notified TEXT NOT NULL DEFAULT '', acknowledged_by VARCHAR(64), acknowledged_at VARCHAR(40));
 CREATE TABLE IF NOT EXISTS recovery_purges (
   id {PK}, grant_key VARCHAR(64) UNIQUE NOT NULL, ts VARCHAR(40) NOT NULL, device_id INTEGER NOT NULL,
   relative_path VARCHAR(4000) NOT NULL, reason VARCHAR(200) NOT NULL, actor VARCHAR(64) NOT NULL,

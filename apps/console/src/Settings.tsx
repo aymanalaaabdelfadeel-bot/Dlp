@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Save,
   Send,
+  ShieldAlert,
   ShieldCheck,
   UserCheck,
   X,
@@ -199,6 +200,217 @@ const ALERT_DEFAULTS = {
   offline_seconds: 30,
   cooldown_minutes: 60,
 };
+
+const BURST_DEFAULTS = {
+  enabled: true,
+  window_seconds: 60,
+  threshold_files: 300,
+  cooldown_minutes: 30,
+};
+
+/** Ransomware-pattern detection: the window, the threshold, and the alerts it has raised. */
+function BurstPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>(BURST_DEFAULTS);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/burst");
+      setData(result);
+      setForm({ ...BURST_DEFAULTS, ...result.settings });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/burst", {
+        method: "POST",
+        body: JSON.stringify(form),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setForm({ ...BURST_DEFAULTS, ...result.settings });
+      setNotice("Burst detection saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function acknowledge(id: number) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/burst/alerts/${id}/acknowledge`, { method: "POST", body: "{}" });
+      await load();
+      setNotice("Alert acknowledged.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const alerts: Row[] = data?.alerts || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Ransomware burst detection</h2>
+          <p>
+            One machine touching hundreds of files in a minute is the shape of an
+            encryption run. When a machine crosses the threshold the console raises a
+            high-priority alert and emails the same recipients as the offline alerts.
+          </p>
+        </div>
+        <ShieldAlert size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Alert when one machine shows a burst of file activity</span>
+        </label>
+        <label>
+          <span>Files touched by one machine within the window (300 by default)</span>
+          <input
+            type="number"
+            min={20}
+            max={100000}
+            value={form.threshold_files}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({ ...form, threshold_files: Number(e.target.value) })
+            }
+          />
+        </label>
+        <label>
+          <span>Window in seconds (60 by default)</span>
+          <input
+            type="number"
+            min={10}
+            max={3600}
+            value={form.window_seconds}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({ ...form, window_seconds: Number(e.target.value) })
+            }
+          />
+        </label>
+        <label>
+          <span>Repeat at most every (minutes)</span>
+          <input
+            type="number"
+            min={5}
+            max={10080}
+            value={form.cooldown_minutes}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({ ...form, cooldown_minutes: Number(e.target.value) })
+            }
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save detection
+            </button>
+            <button className="btn secondary" type="button" onClick={load} disabled={busy}>
+              <RefreshCw size={15} />
+              Refresh alerts
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          Refused attempts do not count: nothing was destroyed. A burst can also be a
+          migration or a backup job, so check the machine before acting. The scan runs in
+          the management worker every 30 seconds and never slows the agent.
+        </p>
+      </form>
+      <h3 className="burst-alerts-title">Open alerts</h3>
+      {alerts.length ? (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>WHEN</th>
+                <th>MACHINE</th>
+                <th>WHAT HAPPENED</th>
+                <th>DELIVERED</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {alerts.map((alert) => (
+                <tr key={alert.id}>
+                  <td className="text-muted">{relative(alert.ts)}</td>
+                  <td>
+                    <b>{alert.device}</b>
+                  </td>
+                  <td>{alert.detail}</td>
+                  <td className="text-muted">{alert.notified}</td>
+                  <td>
+                    {canEdit && (
+                      <button
+                        className="btn secondary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void acknowledge(alert.id)}
+                      >
+                        <Check size={14} />
+                        Acknowledge
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-muted">
+          No open alerts. Acknowledged alerts stay in the audit trail.
+        </p>
+      )}
+    </section>
+  );
+}
 
 function AlertsPanel() {
   const [data, setData] = useState<any>(null);
@@ -871,6 +1083,8 @@ export default function Settings({ session }: { session: any }) {
       <DirectoryPanel />
 
       <AlertsPanel />
+
+      <BurstPanel />
 
       <section className="panel">
         <div className="panel-heading">

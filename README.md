@@ -131,6 +131,26 @@ decides when the console shows a machine offline, so the page and the mail never
 monitor agent heartbeats every 10 seconds so a 30-second threshold does not flap; the recovery worker
 heartbeats every 5 seconds.
 
+## Ransomware-pattern burst detection
+
+FileGuard does not read file contents, so it cannot recognise an encrypted byte pattern. It does not
+need to: an encryption run has a shape, and the shape is already in the event stream. One machine
+touching hundreds of files inside a minute, rewriting each and removing the original, is that shape.
+
+The Settings page holds the threshold (300 distinct files by default), the window (60 seconds) and the
+repeat cooldown (30 minutes). The management worker runs the scan every 30 seconds: two grouped
+queries over the window, on the console's own database, never on the agent's hot path. When a machine
+crosses the threshold the console records a high-priority alert, emails the same recipients as the
+offline alerts (one message per machine per cooldown), and writes `burst.detected` to the audit trail.
+If SMTP is not configured the alert is still recorded and marked `console only`, so detection never
+depends on a mailbox.
+
+Refused events (`result='blocked'`) never count: nothing was destroyed. The alert names the machine,
+the busiest account, the file count and the latest folder, and says plainly that a burst can also be a
+migration or a backup job, so the first step is to check the account, not to act on the alert. Alerts
+are acknowledged in the console by an approver or administrator (`burst.acknowledge`); acknowledged
+alerts leave the open list and stay in the audit trail.
+
 ## What a user without rights cannot do, and what none of this stops
 
 Proven by tests (`tests/test_bypass.py`, and the instance-lock and link scenarios in

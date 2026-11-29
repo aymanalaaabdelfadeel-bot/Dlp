@@ -151,6 +151,19 @@ def init_schema():
             q(statement.strip())
     migrate_monitoring()
     migrate_recovery_paths()
+    migrate_indexes()
+
+
+def migrate_indexes():
+    """Indexes the window scans need. Creating an existing index is an error, so each is best-effort."""
+    for statement in (
+        "CREATE INDEX ix_file_events_ts ON file_events (ts)",
+        "CREATE INDEX ix_security_alerts_device ON security_alerts (device, id)",
+    ):
+        try:
+            q(statement)
+        except Exception:  # noqa: BLE001 - the index is already there, or the engine made one
+            pass
 
 
 def migrate_recovery_paths():

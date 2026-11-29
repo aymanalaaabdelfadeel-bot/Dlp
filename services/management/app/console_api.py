@@ -241,6 +241,12 @@ def folder_rows():
     return rows
 
 
+def _open_burst_alerts():
+    from . import burst
+
+    return burst.list_alerts(5)
+
+
 @console.get("/overview")
 @authenticated
 def overview():
@@ -258,6 +264,7 @@ def overview():
         ],
         rings=services.ring_progress(),
         requests=[dict(r) for r in services.list_requests("all", 5)],
+        security_alerts=_open_burst_alerts(),
         folders=folder_rows(),
         updated_at=audit.now(),
     )
@@ -785,3 +792,33 @@ def alerts_test():
     from . import alerts
 
     return jsonify(**alerts.send_test(session["admin"]))
+
+
+@console.get("/burst")
+@authenticated
+def burst_get():
+    """Ransomware burst detection: the settings, and the alerts nobody has acknowledged yet."""
+    from . import burst
+
+    return jsonify(
+        settings=burst.current(),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+        alerts=burst.list_alerts(),
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/burst")
+@requires("approver")
+def burst_save():
+    from . import burst
+
+    return jsonify(settings=burst.save(body(), session["admin"]))
+
+
+@console.post("/burst/alerts/<int:alert_id>/acknowledge")
+@requires("approver")
+def burst_acknowledge(alert_id):
+    from . import burst
+
+    return jsonify(alert=burst.acknowledge(alert_id, session["admin"]))

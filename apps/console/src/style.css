@@ -3502,3 +3502,82 @@ td code {
   font-size: 12.5px;
   color: var(--muted);
 }
+
+.burst-banner {
+  display: flex;
+  gap: 13px;
+  background: linear-gradient(100deg, #fdf0ee, #fbeceb);
+  border: 1px solid #f2d3cd;
+  border-radius: 8px;
+  padding: 17px 18px;
+  margin-bottom: 20px;
+}
+.burst-banner-icon {
+  width: 37px;
+  height: 37px;
+  flex: 0 0 auto;
+  background: #f7dcd7;
+  display: grid;
+  place-items: center;
+  border: 1px solid #f0c9c2;
+  color: #b4523f;
+  border-radius: 9px;
+}
+.burst-banner-body b {
+  font-size: 11px;
+  font-weight: 550;
+  color: #8f4132;
+}
+.burst-banner-body p {
+  font-size: 9px;
+  color: #9c6a5f;
+  margin-top: 5px;
+  max-width: 720px;
+  line-height: 1.6;
+}
+.burst-banner-body ul {
+  list-style: none;
+  margin: 11px 0 9px;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+.burst-banner-body li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  border: 1px solid #f2d9d4;
+  border-radius: 7px;
+  padding: 8px 11px;
+  font-size: 9px;
+  color: #7a5c54;
+}
+.burst-banner-body li b {
+  font-size: 9px;
+  color: #8f4132;
+}
+.burst-banner-body li time {
+  margin-inline-start: auto;
+  color: #a98d86;
+}
+.burst-banner-body li .btn {
+  padding: 4px 9px;
+  font-size: 8px;
+}
+.burst-banner-body > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 9px;
+  color: #a05a48;
+  font-weight: 500;
+}
+.burst-alerts-title {
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--text-muted, #7c8a86);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 18px 0 10px;
+}

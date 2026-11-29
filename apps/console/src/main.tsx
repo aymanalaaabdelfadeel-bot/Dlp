@@ -24,6 +24,7 @@ import {
   ArrowUpRight,
   Bell,
   Check,
+  ShieldAlert,
   CheckCheck,
   CheckCircle2,
   ChevronDown,
@@ -769,7 +770,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
             </div>
           )}
           <Routes>
-            <Route path="/" element={<Overview />} />
+            <Route path="/" element={<Overview session={session} />} />
             <Route path="/recovery" element={<Recovery />} />
             <Route path="/uploads" element={<Uploads enabled={Boolean(session.upload_approval_enabled)} />} />
             <Route path="/devices" element={<Devices session={session} />} />
@@ -1010,9 +1011,22 @@ function ActivityChart({ week }: { week: Row[] }) {
     </div>
   );
 }
-function Overview() {
+function Overview({ session }: { session: any }) {
   const { t } = useLang(),
     { data, error, load, refreshing } = useData("/overview");
+  const [acknowledging, setAcknowledging] = useState(0);
+  const canAcknowledge = ["approver", "admin"].includes(session?.role);
+  async function acknowledge(id: number) {
+    setAcknowledging(id);
+    try {
+      await api(`/burst/alerts/${id}/acknowledge`, { method: "POST", body: "{}" });
+      await load();
+    } catch {
+      // the banner keeps the alert on screen; the Settings page shows the error
+    } finally {
+      setAcknowledging(0);
+    }
+  }
   if (!data)
     return error ? <ErrorBox message={error} retry={load} /> : <Loading />;
   const s = data.stats;
@@ -1074,6 +1088,51 @@ function Overview() {
           {t("Connect an endpoint", "ربط جهاز")}
         </NavLink>
       </PageHeader>
+      {data.security_alerts?.length > 0 && (
+        <div className="burst-banner" role="alert">
+          <div className="burst-banner-icon">
+            <ShieldAlert size={22} />
+          </div>
+          <div className="burst-banner-body">
+            <b>
+              {t(
+                "A machine is deleting or rewriting files far faster than normal.",
+                "جهاز بيعمل حذف أو تعديل لملفات بمعدل أعلى بكتير من الطبيعي.",
+              )}
+            </b>
+            <p>
+              {t(
+                "This is the shape of a ransomware run. It can also be a migration or a backup job: check the account on that machine before acting. Recovery copies are under Recovery.",
+                "ده شكل هجوم فدية، وممكن كمان يكون نقل بيانات أو نسخ احتياطي. راجع الحساب اللي شغال على الجهاز قبل أي إجراء. نسخ الاستعادة موجودة في صفحة الاستعادة.",
+              )}
+            </p>
+            <ul>
+              {data.security_alerts.map((alert: Row) => (
+                <li key={alert.id}>
+                  <b>{alert.device}</b>
+                  <span>{alert.detail}</span>
+                  <time>{relative(alert.ts)}</time>
+                  {canAcknowledge && (
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      disabled={acknowledging === alert.id}
+                      onClick={() => void acknowledge(alert.id)}
+                    >
+                      <Check size={14} />
+                      {t("Acknowledge", "تم الاطلاع")}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <NavLink to="/settings" className="text-link">
+              {t("Detection settings", "إعدادات الكشف")}
+              <ArrowRight size={14} />
+            </NavLink>
+          </div>
+        </div>
+      )}
       <div className="overview-banner">
         <div className="overview-banner-icon">
           <Eye size={21} />
