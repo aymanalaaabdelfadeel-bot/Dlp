@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS requests (
   decided_by TEXT, decided_at TEXT, expires_at TEXT, revoked_at TEXT);
 CREATE TABLE IF NOT EXISTS audit (
   id {PK}, ts TEXT NOT NULL, actor TEXT, action TEXT NOT NULL, target TEXT NOT NULL,
-  outcome TEXT NOT NULL, prev_hash VARCHAR(64) UNIQUE NOT NULL, hash VARCHAR(64) NOT NULL);
+  outcome TEXT NOT NULL, prev_hash VARCHAR(64) UNIQUE NOT NULL, hash VARCHAR(64) NOT NULL,
+  source_machine VARCHAR(63) NOT NULL DEFAULT '', source_ip VARCHAR(45) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS settings (key_name VARCHAR(64) PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS folders (id {PK}, path {PATH_TYPE} NOT NULL, state VARCHAR(40) NOT NULL DEFAULT 'Monitored', target_os VARCHAR(16) NOT NULL DEFAULT 'windows', target_host VARCHAR(63) NOT NULL DEFAULT '', UNIQUE(path,target_os,target_host));
 CREATE TABLE IF NOT EXISTS probes (id {PK}, ts TEXT NOT NULL, folder TEXT NOT NULL, result TEXT NOT NULL);

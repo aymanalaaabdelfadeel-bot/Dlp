@@ -1619,10 +1619,20 @@ td code {
   font-size: 9px;
 }
 .audit-target {
-  max-width: 290px;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   color: #92a18d;
+}
+.audit-outcome {
+  max-width: 260px;
+}
+.audit-outcome .badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  display: inline-block;
 }
 .service-grid {
   display: grid;

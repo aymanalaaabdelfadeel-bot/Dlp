@@ -31,8 +31,10 @@ _SEQ = {'n': 0}
 def add_entry(actor, action, target, outcome='success', ts=None):
     _SEQ['n'] += 1
     db.q(
-        'INSERT INTO audit (ts,actor,action,target,outcome,prev_hash,hash) VALUES (?,?,?,?,?,?,?)',
-        (ts or audit.now(), actor, action, target, outcome, f'{_SEQ["n"]:064d}', f'{_SEQ["n"]:063d}h'),
+        'INSERT INTO audit (ts,actor,action,target,outcome,prev_hash,hash,source_machine,source_ip) '
+        'VALUES (?,?,?,?,?,?,?,?,?)',
+        (ts or audit.now(), actor, action, target, outcome, f'{_SEQ["n"]:064d}', f'{_SEQ["n"]:063d}h',
+         'IT-LAPTOP01', '10.20.9.51'),
     )
 
 
@@ -78,7 +80,7 @@ def test_the_csv_carries_the_columns_and_keeps_metadata_out_of_formulas(app):
     body, mimetype, filename, count = audit_export.export({'format': 'csv'}, 'admin')
     text = body.decode()
     assert mimetype == 'text/csv' and filename.endswith('.csv')
-    assert text.splitlines()[0] == 'id,ts,actor,action,target,outcome'
+    assert text.splitlines()[0] == 'id,ts,actor,source_machine,source_ip,action,target,outcome'
     assert "'=cmd|calc" in text  # a spreadsheet sees text, not a formula
     assert count == 1
 
@@ -133,3 +135,39 @@ def test_a_bad_date_is_a_validation_error_not_a_500(app, client):
     response = client.get('/api/console/audit/export?from=yesterday', headers=headers)
     assert response.status_code == 400
     assert 'date' in response.json['error']
+
+
+def test_every_entry_records_the_machine_and_ip_it_came_from(app, client):
+    """The trio: who (actor), from which machine, from which address."""
+    db.q(
+        'INSERT INTO devices (hostname,ip,api_key_hash,created_at,last_seen) VALUES (?,?,?,?,?)',
+        ('IT-LAPTOP01', '10.20.9.51', 'z' * 64, audit.now(), audit.now()),
+    )
+    headers = sign_in(client)
+    client.post('/api/console/report', json={'enabled': True, 'weekday': 1, 'hour': 9},
+                headers=headers)  # any action that writes an entry
+    row = db.q(
+        "SELECT actor,source_machine,source_ip FROM audit WHERE action='report.settings.save' "
+        "ORDER BY id DESC", one=True,
+    )
+    assert row['source_ip']  # the request's own address is always recorded
+    # The name comes from the device table when the address is an enrolled machine; the test client
+    # address is not one, so it stays empty rather than being invented.
+    assert row['source_machine'] == ''
+
+    with app.test_request_context(environ_base={'REMOTE_ADDR': '10.20.9.51'}):
+        audit.log('it.supervisor', 'login', '-')
+    named = db.q("SELECT source_machine,source_ip FROM audit ORDER BY id DESC", one=True)
+    assert named['source_machine'] == 'IT-LAPTOP01'
+    assert named['source_ip'] == '10.20.9.51'
+    assert audit.verify()[0] is True  # the chain still verifies with the new columns
+
+
+def test_the_export_carries_the_source_columns(app):
+    add_entry('admin', 'login', '-')
+    body, _, _, _ = audit_export.export({'format': 'csv'}, 'admin')
+    header = body.decode().splitlines()[0]
+    assert header == 'id,ts,actor,source_machine,source_ip,action,target,outcome'
+    assert 'IT-LAPTOP01' in body.decode() and '10.20.9.51' in body.decode()
+    pdf, _, _, _ = audit_export.export({'format': 'pdf'}, 'admin')
+    assert b'FROM \\(MACHINE\\)' in pdf and b'FROM \\(IP\\)' in pdf

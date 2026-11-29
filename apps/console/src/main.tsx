@@ -2828,7 +2828,9 @@ function Audit({ session }: { session: any }) {
             <thead>
               <tr>
                 <th>TIME</th>
-                <th>ACTOR</th>
+                <th>WHO</th>
+                <th>FROM (MACHINE)</th>
+                <th>FROM (IP)</th>
                 <th>ACTION</th>
                 <th>TARGET</th>
                 <th>OUTCOME</th>
@@ -2846,11 +2848,15 @@ function Audit({ session }: { session: any }) {
                       {r.actor || "Anonymous"}
                     </div>
                   </td>
+                  <td>{r.source_machine || "—"}</td>
+                  <td>
+                    <code>{r.source_ip || "—"}</code>
+                  </td>
                   <td>
                     <code className="audit-code">{r.action}</code>
                   </td>
                   <td className="audit-target">{r.target}</td>
-                  <td>
+                  <td className="audit-outcome">
                     <Badge
                       tone={
                         ["success", "completed"].includes(r.outcome)

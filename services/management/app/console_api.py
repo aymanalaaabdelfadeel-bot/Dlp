@@ -518,7 +518,8 @@ def audit_trail():
         items=[
             dict(r)
             for r in db.q(
-                "SELECT id,ts,actor,action,target,outcome FROM audit ORDER BY id DESC LIMIT 200"
+                "SELECT id,ts,actor,action,target,outcome,source_machine,source_ip FROM audit "
+                "ORDER BY id DESC LIMIT 200"
             )
         ],
         integrity=ok,

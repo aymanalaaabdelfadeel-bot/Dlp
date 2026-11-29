@@ -15,7 +15,7 @@ from . import audit, db
 
 MAX_ROWS = 50000
 DEFAULT_ROWS = 5000
-COLUMNS = ("id", "ts", "actor", "action", "target", "outcome")
+COLUMNS = ("id", "ts", "actor", "source_machine", "source_ip", "action", "target", "outcome")
 FORMATS = ("csv", "pdf")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -99,9 +99,9 @@ MUTED = "0.42 0.47 0.45"
 RULE = "0.85 0.88 0.87"
 BAND = "0.96 0.97 0.96"
 ACCENT = "0.10 0.55 0.47"
-COLUMNS = ("id", "ts", "actor", "action", "target", "outcome")
-HEADINGS = ("ID", "TIME (UTC)", "WHO", "WHAT THEY DID", "ON WHAT", "RESULT")
-COLUMN_W = (38, 116, 120, 168, 280, 80)
+COLUMNS = ("id", "ts", "actor", "source_machine", "source_ip", "action", "target", "outcome")
+HEADINGS = ("ID", "TIME (UTC)", "WHO", "FROM (MACHINE)", "FROM (IP)", "WHAT THEY DID", "ON WHAT", "RESULT")
+COLUMN_W = (22, 92, 78, 84, 70, 100, 126, 150)
 
 
 def _escape(text):
@@ -112,7 +112,7 @@ def _fit(text, width, size=FONT):
     """Trim to what fits the column, with an ellipsis. Helvetica averages about half an em."""
     limit = max(6, int(width / (size * 0.5)))
     text = str(text)
-    return text if len(text) <= limit else text[: limit - 1] + "\u2026"
+    return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
 def _row(parts, y, bold=False, color=INK, size=FONT):

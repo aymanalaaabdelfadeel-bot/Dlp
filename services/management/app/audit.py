@@ -23,6 +23,39 @@ def _digest(prev_hash, entry):
     return hashlib.sha256((prev_hash + body).encode("utf-8")).hexdigest()
 
 
+def _source():
+    """Where the entry came from: the request's IP and, when that IP is an enrolled machine, its name.
+
+    Console actions carry the browser's address; agent actions carry the machine's own address, which
+    the device table resolves to a hostname. Nothing is invented: an unknown address leaves the name
+    empty rather than guessing.
+    """
+    try:
+        from flask import has_request_context, request
+    except ImportError:  # the audit log is also used by scripts with no Flask around
+        return "", ""
+    if not has_request_context():
+        return "", ""
+    ip = (request.remote_addr or "")[:45]
+    if not ip:
+        return "", ""
+    machine = ""
+    try:
+        row = q("SELECT hostname FROM devices WHERE ip=? ORDER BY last_seen DESC LIMIT 1", (ip,), one=True)
+        if row:
+            machine = row["hostname"]
+        else:
+            row = q(
+                "SELECT d.hostname FROM device_ip_history h JOIN devices d ON d.id=h.device_id "
+                "WHERE h.ip=? ORDER BY h.seen_to DESC LIMIT 1",
+                (ip,), one=True,
+            )
+            machine = row["hostname"] if row else ""
+    except Exception:  # a lookup problem must never stop the entry being written
+        machine = ""
+    return machine, ip
+
+
 def log(actor, action, target="-", outcome="success", dedupe=0):
     """Append one entry. 'actor' is None for anonymous visitors.
     dedupe=60 skips an identical anonymous entry written in the last 60 s (stops log flooding)."""
@@ -34,9 +67,12 @@ def log(actor, action, target="-", outcome="success", dedupe=0):
         last = q("SELECT hash FROM audit ORDER BY id DESC LIMIT 1", one=True)
         prev = last["hash"] if last else GENESIS
         entry = {"ts": now(), "actor": actor, "action": action, "target": target, "outcome": outcome}
+        # The chain hashes the five original fields only, so existing chains stay verifiable.
+        machine, ip = _source()
         try:
-            q("INSERT INTO audit (ts, actor, action, target, outcome, prev_hash, hash) VALUES (?,?,?,?,?,?,?)",
-              (entry["ts"], actor, action, target, outcome, prev, _digest(prev, entry)))
+            q("INSERT INTO audit (ts, actor, action, target, outcome, prev_hash, hash, source_machine, source_ip) "
+              "VALUES (?,?,?,?,?,?,?,?,?)",
+              (entry["ts"], actor, action, target, outcome, prev, _digest(prev, entry), machine, ip))
             return
         except IntegrityError:
             continue  # someone else appended first; read the new last hash and try again

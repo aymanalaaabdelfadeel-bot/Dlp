@@ -242,6 +242,10 @@ def migrate_monitoring():
         "device_commands": {
             "argument": "VARCHAR(160) NOT NULL DEFAULT ''",
         },
+        "audit": {
+            "source_machine": "VARCHAR(63) NOT NULL DEFAULT ''",
+            "source_ip": "VARCHAR(45) NOT NULL DEFAULT ''",
+        },
         "recovery_events": {
             "grant_id": "VARCHAR(64)",
         },
