@@ -77,8 +77,17 @@ jobs:
           docker run --rm --entrypoint id fileguard-console:ci
       - name: "Console image: nginx config test as the unprivileged user"
         run: |
-          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL \
-            --security-opt no-new-privileges:true --entrypoint nginx fileguard-console:ci -t
+          set +e
+          out=$(docker run --rm --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true --entrypoint nginx fileguard-console:ci -t 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ $status -ne 0 ]; then
+            # The job log needs admin rights to read, so the reason goes out as an annotation.
+            escaped=$(printf '%s' "$out" | sed ':a;N;$!ba;s/\n/%0A/g' | head -c 900)
+            echo "::error title=nginx config test::$escaped"
+            exit 1
+          fi
       - name: "Console image: serves its health check"
         run: |
           set -euo pipefail
