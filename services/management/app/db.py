@@ -236,6 +236,9 @@ def migrate_monitoring():
         "ad_settings": {
             "plaintext_acknowledged": "INTEGER NOT NULL DEFAULT 0",
         },
+        "afterhours_settings": {
+            "attendance_grace_minutes": "INTEGER NOT NULL DEFAULT 15",
+        },
         "report_settings": {
             "top_n": "INTEGER NOT NULL DEFAULT 10",
             "language": "VARCHAR(8) NOT NULL DEFAULT 'en'",

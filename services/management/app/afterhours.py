@@ -32,6 +32,7 @@ DEFAULT_WEEKEND = (4, 5)
 DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MIN_FILES, MAX_FILES = 1, 5000
 MIN_COOLDOWN, MAX_COOLDOWN = 15, 10080
+DEFAULT_GRACE, MAX_GRACE = 15, 180
 WINDOW_MINUTES = 15
 MAX_ALLOW = 200
 
@@ -76,6 +77,7 @@ def current():
         "timezone": row["timezone"],
         "min_files": int(row["min_files"]),
         "cooldown_minutes": int(row["cooldown_minutes"]),
+        "attendance_grace_minutes": int(row["attendance_grace_minutes"] or 0),
         "allow_accounts": _split(row["allow_accounts"]),
         "allow_machines": _split(row["allow_machines"]),
         "updated_at": row["updated_at"],
@@ -112,6 +114,7 @@ def normalize(payload):
         end = int(payload.get("work_end_hour", 19))
         minimum = int(payload.get("min_files", 5))
         cooldown = int(payload.get("cooldown_minutes", 120))
+        grace = int(payload.get("attendance_grace_minutes", DEFAULT_GRACE))
     except (TypeError, ValueError):
         raise ValueError("The hours, file count and cooldown must be whole numbers.") from None
     if not 0 <= start <= 23 or not 0 <= end <= 23:
@@ -122,6 +125,8 @@ def normalize(payload):
         raise ValueError(f"Alert on {MIN_FILES}-{MAX_FILES} files.")
     if not MIN_COOLDOWN <= cooldown <= MAX_COOLDOWN:
         raise ValueError(f"Repeat at most every {MIN_COOLDOWN}-{MAX_COOLDOWN} minutes.")
+    if not 0 <= grace <= MAX_GRACE:
+        raise ValueError(f"The attendance grace period is 0-{MAX_GRACE} minutes.")
     timezone_name = str(payload.get("timezone", DEFAULT_TIMEZONE)).strip()[:64]
     try:
         ZoneInfo(timezone_name)
@@ -144,6 +149,7 @@ def normalize(payload):
         "timezone": timezone_name,
         "min_files": minimum,
         "cooldown_minutes": cooldown,
+        "attendance_grace_minutes": grace,
         "allow_accounts": ",".join(item for item in accounts if item),
         "allow_machines": ",".join(item for item in machines if item),
         "overrides": cleaned_overrides,
@@ -204,12 +210,12 @@ def save(payload, actor):
         db.q(
             "UPDATE afterhours_settings SET enabled=?,work_start_hour=?,work_end_hour=?,weekend_days=?,"
             "weekend_all_day=?,timezone=?,min_files=?,cooldown_minutes=?,allow_accounts=?,"
-            "allow_machines=?,updated_at=?,updated_by=? WHERE id=1",
+            "allow_machines=?,attendance_grace_minutes=?,updated_at=?,updated_by=? WHERE id=1",
             (
                 values["enabled"], values["work_start_hour"], values["work_end_hour"],
                 values["weekend_days"], values["weekend_all_day"], values["timezone"],
                 values["min_files"], values["cooldown_minutes"], values["allow_accounts"],
-                values["allow_machines"], audit.now(), actor,
+                values["allow_machines"], values["attendance_grace_minutes"], audit.now(), actor,
             ),
         )
         if values["overrides"] is not None:
@@ -230,6 +236,7 @@ def save(payload, actor):
             + f", work {values['work_start_hour']:02d}-{values['work_end_hour']:02d} "
             + values["timezone"]
             + f", {values['min_files']} file(s)"
+            + f", {values['attendance_grace_minutes']} min grace on clocked hours"
             + (f", {len(values['overrides'])} shift override(s)" if values["overrides"] else ""),
         )
     return current()

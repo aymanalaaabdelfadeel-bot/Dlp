@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS afterhours_settings (
   work_end_hour INTEGER NOT NULL DEFAULT 19, weekend_days VARCHAR(16) NOT NULL DEFAULT '4,5',
   weekend_all_day INTEGER NOT NULL DEFAULT 1, timezone VARCHAR(64) NOT NULL DEFAULT 'Africa/Cairo',
   min_files INTEGER NOT NULL DEFAULT 5, cooldown_minutes INTEGER NOT NULL DEFAULT 120,
+  attendance_grace_minutes INTEGER NOT NULL DEFAULT 15,
   allow_accounts TEXT NOT NULL DEFAULT '', allow_machines TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS afterhours_state (

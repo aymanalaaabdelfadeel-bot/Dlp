@@ -145,3 +145,45 @@ def test_an_account_with_no_punches_falls_back_to_the_shift_table(app):
 
     settings = afterhours.current()
     assert afterhours.outside_working_hours(settings, "2026-11-30T02:00:00Z", "NILEHOPE\\nobody")[0] is True
+
+
+def _night_punches():
+    from app import attendance
+
+    attendance.save({"enabled": True, "folder": "\\\\SRV01\\Attendance"}, "admin")
+    for punch, direction in (("2026-11-30T17:02:00Z", "in"), ("2026-12-01T05:04:00Z", "out")):
+        db.q(
+            "INSERT INTO attendance_punches (event_key,clock_id,account,punched_at,direction,source_file,"
+            "imported_at) VALUES (?,?,?,?,?,?,?)",
+            (punch + direction, "9" + direction, "NILEHOPE\\mona", punch, direction, "a.csv", punch),
+        )
+
+
+def test_the_grace_period_absorbs_a_few_minutes_around_the_clocked_window(app):
+    from app import afterhours
+
+    _night_punches()
+    # 05:10 UTC is 07:10 in Cairo, six minutes after she clocked out at 07:04.
+    settings = afterhours.save({**afterhours.current(), "attendance_grace_minutes": 15}, "admin")
+    assert afterhours.outside_working_hours(
+        settings, "2026-12-01T05:10:00Z", "NILEHOPE\\mona"
+    ) == (False, "")
+
+    # With no grace, the clock-out is the end of the window and that same minute is outside.
+    settings = afterhours.save({**afterhours.current(), "attendance_grace_minutes": 0}, "admin")
+    outside, why = afterhours.outside_working_hours(
+        settings, "2026-12-01T05:10:00Z", "NILEHOPE\\mona"
+    )
+    assert outside is True and why == "outside their clocked hours"
+
+
+def test_the_grace_period_defaults_to_fifteen_minutes_and_is_bounded(app):
+    from app import afterhours
+
+    assert afterhours.current()["attendance_grace_minutes"] == 15
+    with pytest.raises(ValueError):
+        afterhours.save({**afterhours.current(), "attendance_grace_minutes": 181}, "admin")
+    with pytest.raises(ValueError):
+        afterhours.save({**afterhours.current(), "attendance_grace_minutes": -1}, "admin")
+    saved = afterhours.save({**afterhours.current(), "attendance_grace_minutes": 30}, "admin")
+    assert saved["attendance_grace_minutes"] == 30

@@ -1925,6 +1925,7 @@ const AFTERHOURS_DEFAULTS = {
   weekend_all_day: true,
   min_files: 5,
   cooldown_minutes: 120,
+  attendance_grace_minutes: 15,
   allow_accounts_text: "",
   allow_machines_text: "",
   overrides: [] as Row[],
@@ -1955,6 +1956,7 @@ function AfterHoursPanel() {
         weekend_all_day: result.settings.weekend_all_day,
         min_files: result.settings.min_files,
         cooldown_minutes: result.settings.cooldown_minutes,
+        attendance_grace_minutes: result.settings.attendance_grace_minutes ?? 15,
         allow_accounts_text: (result.settings.allow_accounts || []).join("\n"),
         allow_machines_text: (result.settings.allow_machines || []).join("\n"),
         overrides: (result.settings.overrides || []).map((row: Row) => ({
@@ -1999,6 +2001,7 @@ function AfterHoursPanel() {
           weekend_all_day: form.weekend_all_day,
           min_files: Number(form.min_files),
           cooldown_minutes: Number(form.cooldown_minutes),
+          attendance_grace_minutes: Number(form.attendance_grace_minutes),
           allow_accounts: String(form.allow_accounts_text)
             .split("\n")
             .map((line: string) => line.trim())
@@ -2148,7 +2151,21 @@ function AfterHoursPanel() {
               onChange={(e) => setForm({ ...form, cooldown_minutes: e.target.value })}
             />
           </label>
+          <label>
+            <span>{t("Grace around clocked hours (minutes)")}</span>
+            <input
+              type="number"
+              min={0}
+              max={180}
+              value={form.attendance_grace_minutes}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, attendance_grace_minutes: e.target.value })}
+            />
+          </label>
         </div>
+        <p className="text-muted">
+          {t("When the attendance feed has a clock-in and a clock-out for the day, those hours decide instead of the hours above. The grace period is how far before the clock-in and after the clock-out still counts as at work: it absorbs a person clocking in a few minutes late, or staying to finish a handover.")}
+        </p>
         <div>
           <span className="field-label">{t("Per-person shifts (each one replaces the hours above)")}</span>
           <div className="table-scroll" style={{ marginTop: 8 }}>
