@@ -574,7 +574,10 @@ function ReportPanel() {
     try {
       const result = await api("/report/send", { method: "POST", body: "{}" });
       setNotice(
-        `Report sent with ${result.summary.protected_versions} protected files and ${result.summary.restored} restores.`,
+        t(
+          `Report sent with ${result.summary.protected_versions} protected files and ${result.summary.restored} restores.`,
+          `أُرسل التقرير مع ${result.summary.protected_versions} ملفاً محمياً و${result.summary.restored} استعادة.`,
+        ),
       );
       await load();
     } catch (e) {
@@ -682,11 +685,17 @@ function ReportPanel() {
         )}
         <p className="text-muted">
           {data?.alerts_ready
-            ? "SMTP is configured, so the report can go out."
-            : "SMTP is not configured yet: the report will not send until the offline alerts have a server and a recipient."}{" "}
+            ? t("SMTP is configured, so the report can go out.", "SMTP مهيأ، فيمكن إرسال التقرير.")
+            : t(
+                "SMTP is not configured yet: the report will not send until the offline alerts have a server and a recipient.",
+                "SMTP غير مهيأ بعد: لن يُرسل التقرير حتى يصبح لتنبيهات الانقطاع خادم ومستلم.",
+              )}{" "}
           {data?.settings.last_sent_at
-            ? `Last sent ${relative(data.settings.last_sent_at)}.`
-            : "It has not been sent yet."}
+            ? t(
+                `Last sent ${relative(data.settings.last_sent_at)}.`,
+                `آخر إرسال ${relative(data.settings.last_sent_at)}.`,
+              )
+            : t("It has not been sent yet.", "لم يُرسل بعد.")}
         </p>
       </form>
       {summary && (
@@ -699,13 +708,13 @@ function ReportPanel() {
             {[
               ["Files protected", summary.protected_versions],
               ["Restores", summary.restored],
-              ["Problems", summary.issues],
-              ["File changes seen", summary.observed],
+              [t("Problems", "مشكلات"), summary.issues],
+              [t("File changes seen", "تغييرات ملفات مرصودة"), summary.observed],
               [
-                "Storage used",
+                t("Storage used", "المساحة المستخدمة"),
                 `${(summary.storage_bytes / (1024 * 1024)).toFixed(1)} MB`,
               ],
-              ["Machines online", `${summary.online} of ${summary.devices}`],
+              [t("Machines online", "أجهزة متصلة"), `${summary.online} / ${summary.devices}`],
             ].map(([label, value]) => (
               <div key={String(label)}>
                 <span>{label}</span>
@@ -996,7 +1005,12 @@ function ResponsePanel() {
                   <td className="text-muted">{row.smb_state}</td>
                   <td className="text-muted">
                     {row.ad_state}
-                    {row.reenabled_at ? ` · re-enabled by ${row.reenabled_by}` : ""}
+                    {row.reenabled_at
+                      ? t(
+                          ` · re-enabled by ${row.reenabled_by}`,
+                          ` · أُعيد تفعيله بواسطة ${row.reenabled_by}`,
+                        )
+                      : ""}
                   </td>
                   <td>
                     {row.ad_state === "disabled" && !row.reenabled_at && (
@@ -1081,7 +1095,12 @@ function AlertsPanel() {
     setNotice("");
     try {
       const result = await api("/alerts/test", { method: "POST", body: "{}" });
-      setNotice(`Test message sent to ${result.recipients.join(", ")}.`);
+      setNotice(
+        t(
+          `Test message sent to ${result.recipients.join(", ")}.`,
+          `أُرسلت رسالة تجريبية إلى ${result.recipients.join(", ")}.`,
+        ),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -1329,8 +1348,14 @@ function CanaryPanel() {
       });
       setNotice(
         result.queued
-          ? `${result.queued} decoy file(s) queued for ${device}. The server plants them on its next heartbeat.`
-          : `${device} already has every decoy file queued or planted.`,
+          ? t(
+              `${result.queued} decoy file(s) queued for ${device}. The server plants them on its next heartbeat.`,
+              `${result.queued} ملف تمويه في قائمة الانتظار للجهاز ${device}. يزرعها الخادم في أول نبضة قادمة.`,
+            )
+          : t(
+              `${device} already has every decoy file queued or planted.`,
+              `الجهاز ${device} لديه كل ملفات التمويه في القائمة أو مزروعة بالفعل.`,
+            ),
       );
       await load();
     } catch (e) {
@@ -1802,7 +1827,10 @@ function WhatsAppPanel() {
     try {
       const result = await api("/whatsapp/test", { method: "POST", body: "{}" });
       setNotice(
-        `Test message sent to ${result.sent} number(s) through the ${result.provider === "cloud_api" ? "Cloud API" : "gateway"}.`,
+        t(
+          `Test message sent to ${result.sent} number(s) through the ${result.provider === "cloud_api" ? "Cloud API" : "gateway"}.`,
+          `أُرسلت رسالة تجريبية إلى ${result.sent} رقماً عبر ${result.provider === "cloud_api" ? "Cloud API" : "البوابة"}.`,
+        ),
       );
       setData((current: any) => ({ ...current, recent: result.recent }));
     } catch (e) {
@@ -1971,8 +1999,11 @@ function WhatsAppPanel() {
         {ready && (
           <p className={ready.ok ? "text-muted" : "form-error"} style={{ marginTop: 4 }}>
             {ready.ok
-              ? "Ready: a message would go out with these settings."
-              : `Not sending yet: ${ready.reason}`}
+              ? t(
+                  "Ready: a message would go out with these settings.",
+                  "جاهز: ستخرج رسالة بهذه الإعدادات.",
+                )
+              : t(`Not sending yet: ${ready.reason}`, `لا إرسال بعد: ${ready.reason}`)}
           </p>
         )}
         <p className="text-muted">
@@ -3776,7 +3807,10 @@ function DrillPanel() {
                   <td className="nowrap">{step.name}</td>
                   <td className="nowrap">
                     <span className={`badge ${step.state === "pass" ? "" : "muted"}`}>
-                      {String(step.state).toUpperCase()}
+                      {t(
+                        { pass: "Passed", fail: "Failed" }[String(step.state)] || String(step.state),
+                        { pass: "ناجح", fail: "فاشل" }[String(step.state)] || String(step.state),
+                      )}
                     </span>
                   </td>
                   <td className="text-muted">{step.detail}</td>
