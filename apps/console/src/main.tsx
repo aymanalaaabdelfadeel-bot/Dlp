@@ -1643,7 +1643,9 @@ function Devices({ session }: { session: any }) {
   );
   const online = data.items.filter((d: Row) => d.online).length;
   async function changeRing(value: string) {
-  const { t } = useLang();
+    // A hook call used to sit here, inside an event handler. React refuses that, so the request was
+    // never sent and the select kept showing the old ring: the control looked dead. `t` already comes
+    // from the component above.
     if (!selected) return;
     try {
       await api(`/devices/${selected.id}/ring`, {
@@ -1965,16 +1967,29 @@ function Devices({ session }: { session: any }) {
           </div>
           <div className="detail-section">
             <label>
-              {t("Deployment ring")}
+              {t("Which rollout group is this device in?", "في أي مجموعة نشر يقع هذا الجهاز؟")}
               <select
                 value={selected.ring}
                 onChange={(e) => void changeRing(e.target.value)}
               >
-                {["pilot", "ring20", "ring50", "all"].map((r) => (
-                  <option key={r}>{r}</option>
+                {[
+                  ["pilot", t("Pilot: try changes here first", "التجريبية: تُجرَّب التغييرات هنا أولاً")],
+                  ["ring20", t("First batch: about a fifth of the fleet", "الدفعة الأولى: نحو خُمس الأجهزة")],
+                  ["ring50", t("Second batch: half the fleet", "الدفعة الثانية: نصف الأجهزة")],
+                  ["all", t("Everyone else", "بقية الأجهزة")],
+                ].map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </label>
+            <p className="helper">
+              {t(
+                "The group decides the order a change is rolled out in, and the fleet page counts who is online in each group. It does not change what the agent does by itself. Your change is saved immediately and recorded in the audit trail under your name.",
+                "المجموعة تحدد ترتيب نشر أي تغيير على الأجهزة، وصفحة الأجهزة تعرض عدد المتصل في كل مجموعة. هي لا تغيّر ما يفعله العميل بمفردها. تغييرك يُحفظ فوراً ويُسجل في سجل التدقيق باسمك.",
+              )}
+            </p>
           </div>
           <div className="detail-section">
             <h3>
