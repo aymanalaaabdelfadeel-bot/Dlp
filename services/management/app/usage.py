@@ -121,6 +121,26 @@ def summary(top=20, device_id=None):
     }
 
 
+def delete_series(start, end, top=8):
+    """The two pictures a manager reads first: deletes per day, and who did the most of them."""
+    daily = [
+        dict(row)
+        for row in db.q(
+            "SELECT substr(ts,1,10) AS day, COUNT(DISTINCT file) AS files FROM file_events "
+            "WHERE ts>=? AND ts<? AND result IN ('allowed','observed') AND action LIKE '%Delete%' "
+            "GROUP BY 1 ORDER BY 1",
+            (start, end),
+        )
+    ]
+    accounts = delete_attempts(start, end, top)
+    return {
+        "daily": [{"label": row["day"], "value": int(row["files"] or 0)} for row in daily],
+        "accounts": [
+            {"label": row["owner"] or "unknown", "value": int(row["files"] or 0)} for row in accounts
+        ],
+    }
+
+
 def delete_attempts(start, end, top=20):
     """The busiest accounts by delete activity in a window: who, how many files, where."""
     return [

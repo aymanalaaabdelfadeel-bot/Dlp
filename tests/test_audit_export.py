@@ -171,3 +171,21 @@ def test_the_export_carries_the_source_columns(app):
     assert 'IT-LAPTOP01' in body.decode() and '10.20.9.51' in body.decode()
     pdf, _, _, _ = audit_export.export({'format': 'pdf'}, 'admin')
     assert b'FROM \\(MACHINE\\)' in pdf and b'FROM \\(IP\\)' in pdf
+
+
+def test_the_pdf_leads_with_charts_when_activity_exists(app):
+    from app import audit_export
+
+    rows = [
+        {'id': 2, 'ts': '2026-11-29T10:00:00Z', 'actor': 'admin', 'source_machine': 'IT-LAPTOP01',
+         'source_ip': '10.20.9.51', 'action': 'login', 'target': '-', 'outcome': 'success'},
+    ]
+    charts = {'daily': [{'label': '2026-11-28', 'value': 0}, {'label': '2026-11-29', 'value': 412}],
+              'accounts': [{'label': 'NILEHOPE\\ahmed', 'value': 812}]}
+    body = audit_export.pdf_bytes(rows, '2026-11-23', '2026-11-30', charts)
+    assert b'/Count 3' in body, 'cover, charts, then the entries'
+    assert b'Activity in the period' in body
+    assert b'Files deleted per day' in body and b'Busiest accounts by files deleted' in body
+    # Without any activity there is no empty chart page to read through.
+    plain = audit_export.pdf_bytes(rows, '2026-11-23', '2026-11-30', {'daily': [], 'accounts': []})
+    assert b'/Count 2' in plain

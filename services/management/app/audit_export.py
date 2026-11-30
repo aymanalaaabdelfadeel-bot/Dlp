@@ -230,12 +230,86 @@ def _table_page(records, page_number, total_pages, first_table_page, start, end)
     return "\n".join(lines)
 
 
+def _bar(x, y, width, height, color=ACCENT):
+    return f"{color} rg {x:.2f} {y:.2f} {width:.2f} {height:.2f} re f"
+
+
+def _label(x, y, value, size=8, bold=False, color=INK):
+    return (
+        f"BT /F{'2' if bold else '1'} {size} Tf {color} rg {x:.2f} {y:.2f} Td "
+        f"({_escape(_fit(value, 520, size))}) Tj ET"
+    )
+
+
+def _chart_page(daily, accounts, page_number, total_pages, start, end):
+    """The two pictures a manager reads first: deletes per day, and who did the most of them."""
+    lines = [
+        _label(MARGIN, PAGE_H - 46, "Activity in the period", 12, True),
+        _label(MARGIN, PAGE_H - 60, (start or "the beginning") + " to " + (end or "today"), 8, False, MUTED),
+        _label(
+            MARGIN,
+            PAGE_H - 76,
+            "Files deleted or observed as deleted, from the agents' own reports. "
+            "A day with no deletion is drawn as zero, not left out.",
+            8,
+            False,
+            MUTED,
+        ),
+    ]
+
+    # Vertical bars: one per day.
+    title_y = PAGE_H - 116
+    base = title_y - 150
+    span = 120
+    width = PAGE_W - 2 * MARGIN
+    lines.append(_label(MARGIN, title_y, "Files deleted per day", 10, True))
+    lines.append(_rule(base, color=RULE))
+    if daily:
+        peak = max(row["value"] for row in daily) or 1
+        lines.append(_label(MARGIN, base + span + 14, f"peak {peak:,} files in a day", 7, False, MUTED))
+        slot = width / max(1, len(daily))
+        bar_w = min(28.0, slot * 0.62)
+        for index, row in enumerate(daily):
+            height = (row["value"] / peak) * span
+            x = MARGIN + index * slot + (slot - bar_w) / 2
+            if height > 0:
+                lines.append(_bar(x, base, bar_w, height))
+            lines.append(_label(x + bar_w / 2 - 10, base - 12, str(row["label"])[5:], 7, False, MUTED))
+            if row["value"]:
+                lines.append(_label(x + bar_w / 2 - 8, base + height + 4, str(row["value"]), 7, False, INK))
+    else:
+        lines.append(_label(MARGIN, base + 40, "No deletions were recorded in this period.", 9, False, MUTED))
+
+    # Horizontal bars: busiest accounts.
+    title_y = base - 52
+    lines.append(_label(MARGIN, title_y, "Busiest accounts by files deleted", 10, True))
+    if accounts:
+        peak = max(row["value"] for row in accounts) or 1
+        label_w = 210
+        track = width - label_w - 70
+        y = title_y - 20
+        for row in accounts:
+            bar = (row["value"] / peak) * track
+            lines.append(_label(MARGIN, y, _fit(row["label"], label_w - 10, 8), 8, False, INK))
+            lines.append(_bar(MARGIN + label_w, y - 2, max(1.0, bar), 9))
+            lines.append(_label(MARGIN + label_w + bar + 6, y, f"{row['value']:,}", 8, False, MUTED))
+            y -= 20
+    else:
+        lines.append(_label(MARGIN, title_y - 20, "No account deleted files in this period.", 9, False, MUTED))
+
+    lines.append(_label(MARGIN, 24, f"Page {page_number} of {total_pages}", 7, False, MUTED))
+    lines.append(
+        _label(PAGE_W - 210, 24, "Nile of Hope Hospital  |  FileGuard audit trail", 7, False, MUTED)
+    )
+    return "\n".join(lines)
+
+
 def _per_table_page(first):
     return int((PAGE_H - (88 if first else 66) - 40) / ROW_H)
 
 
-def pdf_bytes(records, start=None, end=None):
-    """Cover page, then the entries in readable groups. Page numbers on every page."""
+def pdf_bytes(records, start=None, end=None, charts=None):
+    """Cover, then the charts, then the entries in readable groups. Page numbers on every page."""
     chunks, remaining, first = [], list(records), True
     while True:
         capacity = _per_table_page(first)
@@ -244,10 +318,20 @@ def pdf_bytes(records, start=None, end=None):
         first = False
         if not remaining:
             break
-    total = 1 + len(chunks)
+    daily = (charts or {}).get("daily") or []
+    accounts = (charts or {}).get("accounts") or []
+    has_charts = bool(daily or accounts)
+    total = 1 + (1 if has_charts else 0) + len(chunks)
     streams = [(1, _cover(start, end, records))]
+    offset = 0
+    if has_charts:
+        streams.append((2, _chart_page(daily, accounts, 2, total, start, end)))
+        offset = 1
     for index, chunk in enumerate(chunks, start=1):
-        streams.append((index + 1, _table_page(chunk, index + 1, total, index == 1, start, end)))
+        number = index + 1 + offset
+        streams.append(
+            (number, _table_page(chunk, number, total, index == 1, start, end))
+        )
     # Streams take 5, 7, 9...; each page object follows its own stream.
     page_ids = [5 + 2 * index + 1 for index in range(len(streams))]
     objects = [
@@ -297,11 +381,19 @@ def export(payload, actor):
     records = rows(filters_)
     start = filters_["from"].isoformat() if filters_["from"] else ""
     end = filters_["to"].isoformat() if filters_["to"] else ""
+    charts = None
+    if fmt == "pdf":
+        from . import usage
+
+        charts = usage.delete_series(
+            filters_["from"].isoformat() if filters_["from"] else "0000",
+            filters_["to"].isoformat() if filters_["to"] else "9999",
+        )
     if fmt == "csv":
         body = csv_text(records).encode("utf-8")
         mimetype, extension = "text/csv", "csv"
     else:
-        body = pdf_bytes(records, start or None, end or None)
+        body = pdf_bytes(records, start or None, end or None, charts)
         mimetype, extension = "application/pdf", "pdf"
     label = f"{start or 'start'}_{end or datetime.now(timezone.utc).date().isoformat()}"
     described = ", ".join(

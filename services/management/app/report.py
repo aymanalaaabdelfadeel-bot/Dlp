@@ -165,6 +165,7 @@ def summary():
         "top_n": top_n,
         "top_owners": usage.summary(top=top_n)["top"],
         "top_deletes": usage.delete_attempts(start_ts, end_ts, top_n),
+        "delete_daily": usage.delete_series(start_ts, end_ts)["daily"],
         "it_activity": it_activity,
     }
 
@@ -176,6 +177,14 @@ def _size(value):
             return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
         size /= 1024
     return f"{size:.1f} GB"
+
+
+def _bar_text(value, peak, width=24):
+    """A bar that survives any mail client: no HTML, no images, no fonts to trust."""
+    if not peak:
+        return ""
+    filled = int(round((float(value) / peak) * width))
+    return "#" * max(0 if not value else 1, min(width, filled))
 
 
 def body(data):
@@ -204,11 +213,22 @@ def body(data):
         lines += ["", f"Top {data['top_n']} people by share usage (files and bytes)"]
         for row in data["top_owners"]:
             lines.append(f"  {row['owner']}: {row['files']} files, {_size(row['bytes'])}")
+    daily = data.get("delete_daily") or []
+    if daily:
+        peak = max((row["value"] for row in daily), default=0)
+        lines += ["", "Files deleted per day (the shape of a burst, not just the total)"]
+        for row in daily:
+            lines.append(
+                f"  {row['label']}  {row['value']:>5}  {_bar_text(row['value'], peak)}"
+            )
+        lines.append("  A flat line is normal work; one column far above the rest is worth a look.")
     if data["top_deletes"]:
+        peak = max((int(row["files"] or 0) for row in data["top_deletes"]), default=0)
         lines += ["", f"Top {data['top_n']} people by delete activity"]
         for row in data["top_deletes"]:
             lines.append(
-                f"  {row['owner']}: {row['files']} files on {row['device']} (last {row['last_seen']})"
+                f"  {row['owner']}: {row['files']} files on {row['device']} "
+                f"(last {row['last_seen']}) {_bar_text(row['files'], peak)}"
             )
     if data["it_activity"]:
         lines += ["", "What the console accounts did"]
@@ -278,8 +298,13 @@ def send(sender=None, force=False, actor="reporting", now=None):
     except Exception as exc:
         audit.log(actor, "report.failed", f"{start} to {end}", str(exc)[:200])
         raise ValueError(f"The report could not be sent: {exc}") from None
+    # Record the slot this send served, not the wall clock: a clock that steps backwards or a
+    # send that lands late must not make the same week look unsent.
+    served = now or datetime.now(timezone.utc)
+    if not force:
+        served = served.replace(hour=settings["hour"], minute=0, second=0, microsecond=0)
     with db.transaction():
-        db.q("UPDATE report_settings SET last_sent_at=? WHERE id=1", (audit.now(),))
+        db.q("UPDATE report_settings SET last_sent_at=? WHERE id=1", (served.strftime(audit.FMT),))
         audit.log(actor, "report.sent", f"{start} to {end}", f"{data['protected_versions']} protected")
     return {"sent": True, "summary": data}
 
