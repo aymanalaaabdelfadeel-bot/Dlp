@@ -115,6 +115,21 @@ function Process-Command($cmd) {
           $output = "Closed $($sessions.Count) SMB session(s) for $account. The account can reconnect; the directory account is handled separately."
         }
       }
+      'plant_canary' {
+        if ($Role -ne 'fileserver') { throw 'Decoy files are planted by a file-server agent.' }
+        $target = [string]$cmd.argument
+        if (-not $target -or -not $target.StartsWith('\\')) { throw 'No share path was given for the decoy file.' }
+        $parent = Split-Path -Parent $target
+        if (-not (Test-Path -LiteralPath $parent)) { throw "The folder $parent does not exist on this server." }
+        if (Test-Path -LiteralPath $target) {
+          $output = "Decoy file already present: $target"
+        } else {
+          # Small, harmless, and obviously not real payroll: it exists only to be noticed.
+          $note = "This file is a decoy planted by FileGuard. It holds no data. Opening it is recorded."
+          Set-Content -LiteralPath $target -Value $note -Encoding UTF8
+          $output = "Decoy file planted: $target"
+        }
+      }
       'collect_logs' {
         $output = (Get-WinEvent -FilterHashtable @{LogName='Security'; Id=5145} -MaxEvents 3 |
           Select-Object TimeCreated,Id,RecordId,MachineName | ConvertTo-Json -Compress)

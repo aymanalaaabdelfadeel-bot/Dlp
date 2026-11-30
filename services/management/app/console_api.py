@@ -541,6 +541,51 @@ def usage_page():
     )
 
 
+@console.get("/canaries")
+@requires("approver")
+def canaries_get():
+    from . import canary
+
+    return jsonify(
+        settings=canary.current(),
+        items=canary.listing(),
+        devices=[row["hostname"] for row in db.q("SELECT hostname FROM devices ORDER BY hostname")],
+        can_edit=True,
+        remote_commands=current_app.config["ENABLE_REMOTE_COMMANDS"],
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/canaries")
+@requires("approver")
+def canaries_save():
+    from . import canary
+
+    try:
+        settings = canary.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
+@console.post("/canaries/plant")
+@requires("approver")
+def canaries_plant():
+    from . import canary
+
+    body = request.get_json(silent=True) or {}
+    device = str(body.get("device", "")).strip()
+    folders = [
+        row["path"]
+        for row in db.q("SELECT path FROM folders WHERE target_host=?", (device,))
+    ]
+    try:
+        queued = canary.plant(device, session["admin"], folders)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(queued=queued, items=canary.listing(device))
+
+
 @console.get("/signals")
 @requires("approver")
 def signals_get():

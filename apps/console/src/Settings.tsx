@@ -1124,6 +1124,214 @@ function space(bytes: number) {
 }
 
 /** When the file server counts files per account, and what it skips while walking. */
+/** Decoy files: planted by the file server, matched here on the paths the agent reports. */
+function CanaryPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({ enabled: true, names_text: "" });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/canaries");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        names_text: (result.settings.names || []).join("\n"),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/canaries", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: form.enabled,
+          names: String(form.names_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+        }),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setNotice("Decoy settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function plant(device: string) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/canaries/plant", {
+        method: "POST",
+        body: JSON.stringify({ device }),
+      });
+      setNotice(
+        result.queued
+          ? `${result.queued} decoy file(s) queued for ${device}. The server plants them on its next heartbeat.`
+          : `${device} already has every decoy file queued or planted.`,
+      );
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const items = data?.items || [];
+  const devices = data?.devices || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Decoy files</h2>
+          <p>
+            Files nobody has a reason to open: payroll, salaries, a patient list. One touch is a
+            decision rather than a statistic, so it alerts on its own and runs the response chain
+            when the account is known.
+          </p>
+        </div>
+        <ShieldOff size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Watch decoy files and alert when one is opened</span>
+        </label>
+        <label>
+          <span>Decoy file names, one per line (a name, not a path)</span>
+          <textarea
+            rows={4}
+            value={form.names_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, names_text: e.target.value })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save decoy settings
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          The file server plants them, because only it can write to the share. Planting needs remote
+          commands, which are on from install. {data?.remote_commands === false
+            ? "Remote commands are off on this console, so planting will fail until they are on."
+            : ""}
+        </p>
+      </form>
+      {devices.length > 0 && (
+        <div className="inline-row" style={{ marginTop: 12 }}>
+          {devices.map((device: string) => (
+            <button
+              key={device}
+              className="btn secondary"
+              type="button"
+              disabled={busy || !canEdit}
+              onClick={() => void plant(device)}
+            >
+              <Plus size={14} />
+              Plant on {device}
+            </button>
+          ))}
+        </div>
+      )}
+      {items.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 16 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>SERVER</th>
+                <th>DECOY FILE</th>
+                <th>STATE</th>
+                <th>PLANTED</th>
+                <th>LAST TOUCHED</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((row: Row) => (
+                <tr key={row.id}>
+                  <td>{row.device}</td>
+                  <td>
+                    <code className="audit-code">{row.path}</code>
+                  </td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        row.state === "planted"
+                          ? "green"
+                          : row.state === "failed"
+                            ? "rose"
+                            : "muted"
+                      }`}
+                    >
+                      {row.state}
+                    </span>
+                  </td>
+                  <td className="text-muted nowrap">
+                    {row.planted_at ? clock(row.planted_at) : "—"}
+                  </td>
+                  <td className="text-muted nowrap">
+                    {row.last_touched_at ? clock(row.last_touched_at) : "never"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 const SIGNAL_DEFAULTS = {
   shadow_copy: true,
   extensions: true,
@@ -2049,6 +2257,8 @@ export default function Settings({ session }: { session: any }) {
       <ResponsePanel />
 
       <SignalsPanel />
+
+      <CanaryPanel />
 
       <ScanPanel />
 

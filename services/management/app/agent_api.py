@@ -332,9 +332,21 @@ def events(dev):
             }
         )
 
-    from . import signals
+    from . import canary, signals
 
     signals.inspect_events(dev["hostname"], prepared)
+    for event in prepared:
+        if canary.touched(dev["hostname"], event["path"], event["user"]):
+            signals.record(
+                dev["hostname"],
+                {
+                    "kind": "canary_touch",
+                    "file": event["path"],
+                    "account": event["user"],
+                    "detail": f"a decoy file was opened ({event['action']})",
+                },
+                source="agent-events",
+            )
     n = 0
     for e in prepared:
         event_key = (

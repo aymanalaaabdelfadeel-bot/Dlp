@@ -73,6 +73,14 @@ CREATE TABLE IF NOT EXISTS report_settings (
   hour INTEGER NOT NULL DEFAULT 8, top_n INTEGER NOT NULL DEFAULT 10,
   last_sent_at VARCHAR(40) NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS canary_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 1, names TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS canaries (
+  id {PK}, device VARCHAR(63) NOT NULL, path VARCHAR(400) NOT NULL,
+  state VARCHAR(12) NOT NULL DEFAULT 'pending', command_id INTEGER, note VARCHAR(200) NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT '', planted_at TEXT, last_touched_at TEXT);
 CREATE TABLE IF NOT EXISTS signal_settings (
   id {PK}, shadow_copy INTEGER NOT NULL DEFAULT 1, entropy INTEGER NOT NULL DEFAULT 1,
   extensions INTEGER NOT NULL DEFAULT 1, processes INTEGER NOT NULL DEFAULT 1,

@@ -18,7 +18,7 @@ Everything here is a signal about files, never proof of intent; the wording says
 
 from . import alerts, audit, db, response
 
-HIGH = ("shadow_copy_delete", "ransomware_extension")
+HIGH = ("shadow_copy_delete", "ransomware_extension", "canary_touch")
 WEIGHT = ("entropy", "suspicious_process")
 KINDS = HIGH + WEIGHT
 
@@ -74,6 +74,10 @@ def current():
 
 
 def _enabled(settings, kind):
+    if kind == "canary_touch":
+        from . import canary
+
+        return canary.enabled()
     if kind == "shadow_copy_delete":
         return settings["shadow_copy"]
     if kind == "entropy":
@@ -254,6 +258,7 @@ def record(device, payload, sender=None, source="agent"):
     title = {
         "shadow_copy_delete": "Shadow copies were deleted or resized",
         "ransomware_extension": "A file was renamed to a known ransomware extension",
+        "canary_touch": "A decoy file was opened",
     }[kind]
     notified = "console only"
     if can_mail:
@@ -313,7 +318,12 @@ def _body(device, kind, title, detail, account, file_path):
         f"  File: {file_path or '-'}",
         "",
     ]
-    if kind == "shadow_copy_delete":
+    if kind == "canary_touch":
+        lines += [
+            "This file exists only to be noticed: it holds nothing, and no one has a reason to open",
+            "it. Someone or something read it, which is the decision you are being shown.",
+        ]
+    elif kind == "shadow_copy_delete":
         lines += [
             "Shadow copies are what a restore usually falls back on. Deleting them is what an",
             "operator does before encrypting, but it is also what a backup or storage job can do.",

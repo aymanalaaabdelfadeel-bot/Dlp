@@ -167,7 +167,8 @@ def ring_progress():
 
 
 # ---------- device remote commands ----------
-COMMANDS = ("sync_policy", "lock_usb", "restore_usb", "isolate_smb", "collect_logs", "cut_smb_user")
+COMMANDS = ("sync_policy", "lock_usb", "restore_usb", "isolate_smb", "collect_logs",
+            "cut_smb_user", "plant_canary")
 
 
 def queue_device_command(device_id, command, actor="admin", argument=""):
@@ -204,10 +205,16 @@ def get_pending_command(device_id):
 
 def finish_device_command(device_id, cmd_id, output, success=True):
     status = "completed" if success else "failed"
+    row = q("SELECT command FROM device_commands WHERE id=? AND device_id=?", (cmd_id, device_id), one=True)
     changed = q("UPDATE device_commands SET status=?, output=?, executed_at=? "
                 "WHERE id=? AND device_id=? AND status='sent'",
                 (status, output[:1000], now(), cmd_id, device_id))
     if changed == 1:
+        if row and row["command"] == "plant_canary":
+            from . import canary
+
+            host = q("SELECT hostname FROM devices WHERE id=?", (device_id,), one=True)
+            canary.planted(host["hostname"] if host else "", cmd_id, success, output)
         return True
     existing = q("SELECT status, output FROM device_commands WHERE id=? AND device_id=?",
                  (cmd_id, device_id), one=True)
