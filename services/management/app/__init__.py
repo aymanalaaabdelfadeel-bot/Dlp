@@ -86,6 +86,14 @@ def create_app(config=None):
     app.add_url_rule("/healthz", "healthz", healthz)
 
     @app.before_request
+    def secure_cookie():
+        # A TLS-terminating proxy reports the original scheme in X-Forwarded-Proto. The cookie is
+        # marked Secure whenever the request itself arrived over TLS, so a stack left on the testing
+        # defaults, or an FC_ENV nobody set, cannot quietly issue a cookie a browser sends in clear.
+        scheme = request.headers.get("X-Forwarded-Proto", request.scheme)
+        app.config["SESSION_COOKIE_SECURE"] = bool(prod) or scheme.split(",")[0].strip().lower() == "https"
+
+    @app.before_request
     def csrf_protect():
         # Agents use API keys, everything else that changes data needs the CSRF token.
         # The Sophos feed authenticates with its own shared token instead of a session and CSRF pair.
