@@ -38,6 +38,7 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
         using var reporter = new Reporter(options, engine, logger);
         var offsite = options.Offsite is { Enabled: true } settings ? new OffsiteCopier(settings, options.RepositoryRoot) : null;
         var nextCopy = DateTime.MinValue;
+        var offsiteVersion = -1L;
         using var reportStop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         // Management latency cannot hold up the local scan/restore loop.
         var reports = Task.Run(async () =>
@@ -56,6 +57,26 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
             while (!stoppingToken.IsCancellationRequested)
             {
                 engine.Scan();
+                if (reporter.RemoteOffsiteVersion != offsiteVersion)
+                {
+                    // The console changed the destination, or switched the copy off. Rebuild once and
+                    // run immediately, so a new drive starts filling without waiting an interval.
+                    offsiteVersion = reporter.RemoteOffsiteVersion;
+                    var remote = reporter.RemoteOffsite;
+                    try
+                    {
+                        offsite = remote is null ? null : new OffsiteCopier(remote, options.RepositoryRoot);
+                        if (offsite is null) engine.NoteOffsite("off in the console");
+                        logger.LogInformation("Off-site copy {State}.", offsite is null ? "off" : $"on: {remote!.DestinationRoot} every {remote.IntervalMinutes} min");
+                    }
+                    catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException)
+                    {
+                        offsite = null;
+                        engine.NoteOffsite("refused: " + e.Message);
+                        logger.LogWarning("Off-site copy refused: {Reason}", e.Message);
+                    }
+                    nextCopy = DateTime.MinValue;
+                }
                 if (offsite is not null && DateTime.UtcNow >= nextCopy)
                 {
                     // The copy runs on its own schedule and never holds up capture or restore.
@@ -86,6 +107,13 @@ sealed class Reporter : IDisposable
     private readonly ILogger logger;
     private readonly HttpClient? http;
     private readonly string credentialPath;
+    private readonly object offsiteLock = new();
+    private OffsiteOptions? remoteOffsite;
+    private long remoteOffsiteVersion;
+    /// <summary>The console's off-site configuration, or null when the console has none switched on.</summary>
+    public OffsiteOptions? RemoteOffsite { get { lock (offsiteLock) return remoteOffsite; } }
+    /// <summary>Bumped whenever the console sends a different configuration, so the worker rebuilds its copier once.</summary>
+    public long RemoteOffsiteVersion { get { lock (offsiteLock) return remoteOffsiteVersion; } }
     public Reporter(RecoveryOptions options, RecoveryEngine engine, ILogger logger)
     {
         this.options = options; this.engine = engine; this.logger = logger; credentialPath = Path.Combine(options.StateRoot, "device-credential.json");
@@ -98,6 +126,34 @@ sealed class Reporter : IDisposable
         http = new HttpClient { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(10) };
         http.DefaultRequestHeaders.Add("X-Device", options.Hostname);
     }
+    private void ApplyRemoteOffsite(JsonElement value)
+    {
+        OffsiteOptions? next = null;
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            string? destination = value.TryGetProperty("destinationRoot", out var d) ? d.GetString() : null;
+            string? keyFile = value.TryGetProperty("keyFile", out var k) ? k.GetString() : null;
+            bool enabled = value.TryGetProperty("enabled", out var e) && e.ValueKind == JsonValueKind.True;
+            int interval = value.TryGetProperty("intervalMinutes", out var i) && i.TryGetInt32(out var minutes) ? minutes : 60;
+            int ceiling = value.TryGetProperty("maxFilesPerRun", out var m) && m.TryGetInt32(out var files) ? files : 2000;
+            bool verify = value.TryGetProperty("verifyEverything", out var v) && v.ValueKind == JsonValueKind.True;
+            if (enabled && !string.IsNullOrWhiteSpace(destination) && !string.IsNullOrWhiteSpace(keyFile))
+                next = new OffsiteOptions
+                {
+                    Enabled = true, DestinationRoot = destination!, KeyFile = keyFile!,
+                    IntervalMinutes = interval, MaxFilesPerRun = ceiling, VerifyEverything = verify,
+                };
+        }
+        var signature = next is null ? "" : $"{next.DestinationRoot}|{next.KeyFile}|{next.IntervalMinutes}|{next.MaxFilesPerRun}|{next.VerifyEverything}";
+        lock (offsiteLock)
+        {
+            var current = remoteOffsite is null ? "" : $"{remoteOffsite.DestinationRoot}|{remoteOffsite.KeyFile}|{remoteOffsite.IntervalMinutes}|{remoteOffsite.MaxFilesPerRun}|{remoteOffsite.VerifyEverything}";
+            if (signature == current) return;
+            remoteOffsite = next;
+            remoteOffsiteVersion++;
+        }
+    }
+
     public async Task Send(string status, string message, CancellationToken cancel)
     {
         if (http is null) return;
@@ -140,6 +196,10 @@ sealed class Reporter : IDisposable
                 }
                 if (grants.Count > 0) engine.QueueApprovedPurges(grants);
             }
+            // The console also owns where the off-site copy goes: he changes the destination from the
+            // Settings page, so the worker takes it from the same heartbeat. The key stays on this host.
+            if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("offsite", out var offsiteReply))
+                ApplyRemoteOffsite(offsiteReply);
             // The console owns the file-type allowlist; it arrives on the same reply and applies
             // to the next scan. A rejected list leaves the current policy in force.
             if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("settings", out var settings)
