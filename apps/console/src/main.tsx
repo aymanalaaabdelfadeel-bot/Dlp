@@ -2620,88 +2620,107 @@ function Shares() {
           )}
         </p>
       </div>
-      <div className="shares-grid">
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)", xl: "repeat(3, 1fr)" },
+          gap: 2,
+        }}
+      >
         {data.items.map((f: Row) => (
-          <section className="panel share-card" key={f.id}>
-            <div className="share-card-top">
-              <div className="share-folder-icon">
-                <FolderOpen size={25} />
-              </div>
-              <button
-                className="icon-btn"
+          <Paper key={f.id} variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+            <Stack direction="row" alignItems="flex-start" spacing={1}>
+              <Avatar
+                variant="rounded"
+                sx={{ bgcolor: "primary.light", color: "primary.main", width: 38, height: 38 }}
+              >
+                <FolderOpen size={20} />
+              </Avatar>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="h4" component="h2" noWrap>
+                  {f.target_os === "linux"
+                    ? f.path.split("/").filter(Boolean).pop() || f.path
+                    : f.path.split("\\").filter(Boolean).slice(1).join(" / ") || f.path}
+                </Typography>
+                <Typography variant="caption" sx={{ display: "block" }}>
+                  <bdi dir="auto">{f.path}</bdi>
+                </Typography>
+              </Box>
+              <IconButton
+                size="small"
                 aria-label={`Remove ${f.path}${f.target_host ? " on " + f.target_host : ""}`}
                 onClick={() => void remove(f)}
               >
-                <Trash2 size={17} />
-              </button>
-            </div>
-            <Badge tone={f.path.startsWith("\\\\SIM-") ? "purple" : "blue"}>
-              {f.path.startsWith("\\\\SIM-")
-                ? "Synthetic lab share"
-                : t("Monitoring target", "هدف مراقبة")}
-            </Badge>
-            <h2>
-              {f.target_os === "linux"
-                ? f.path.split("/").filter(Boolean).pop() || f.path
-                : f.path.split("\\").filter(Boolean).slice(1).join(" / ") ||
-                  f.path}
-            </h2>
-            <code>{f.path}</code>
-            {f.target_os === "linux" && (
-              <p className="helper">{t("Linux ·")} {f.target_host}</p>
-            )}
-            <div className="share-card-info">
-              <div>
-                <span>{t("Observation", "الملاحظة")}</span>
-                <b>
+                <Trash2 size={16} />
+              </IconButton>
+            </Stack>
+            <Stack direction="row" spacing={1} sx={{ my: 1.5, flexWrap: "wrap", gap: 1 }}>
+              <Chip
+                size="small"
+                variant="outlined"
+                color={f.path.startsWith("\\\\SIM-") ? "secondary" : "primary"}
+                label={
+                  f.path.startsWith("\\\\SIM-")
+                    ? t("Synthetic lab share", "مشاركة مختبر")
+                    : t("Monitoring target", "هدف مراقبة")
+                }
+              />
+              {f.target_os === "linux" && (
+                <Chip size="small" variant="outlined" label={`Linux · ${f.target_host}`} />
+              )}
+            </Stack>
+            <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1 }}>
+              <Box>
+                <Typography variant="overline">{t("Observation", "الملاحظة")}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {f.probe
-                    ? f.probe.result.replaceAll("_", " ")
+                    ? t(
+                        {
+                          review_required: "Review required",
+                          broad_delete_detected: "Broad deletion seen",
+                          unreadable: "Not readable",
+                        }[String(f.probe.result)] || String(f.probe.result).replaceAll("_", " "),
+                        {
+                          review_required: "تحتاج مراجعة",
+                          broad_delete_detected: "حذف واسع مرصود",
+                          unreadable: "غير مقروء",
+                        }[String(f.probe.result)] || String(f.probe.result).replaceAll("_", " "),
+                      )
                     : f.target_os === "linux"
                       ? t("Metadata changes", "تغييرات البيانات الوصفية")
                       : t("Not seen yet", "لم يصل تقرير بعد")}
-                </b>
+                </Typography>
                 {!f.probe && f.awaiting_reason && (
-                  <p className="helper">{f.awaiting_reason}</p>
+                  <Typography variant="caption" sx={{ display: "block" }}>
+                    {f.awaiting_reason}
+                  </Typography>
                 )}
-              </div>
-              <div>
-                <span>
+              </Box>
+              <Box>
+                <Typography variant="overline">
                   {t(
-                    f.target_os === "linux"
-                      ? "Agent last seen"
-                      : "Last ACL review",
-                    f.target_os === "linux"
-                      ? "آخر ظهور للعميل"
-                      : "آخر مراجعة ACL",
+                    f.target_os === "linux" ? "Agent last seen" : "Last ACL review",
+                    f.target_os === "linux" ? "آخر ظهور للعميل" : "آخر مراجعة صلاحيات",
                   )}
-                </span>
-                <b>
-                  {f.target_os === "linux"
-                    ? relative(
-                        (fleet.data?.items || []).find(
-                          (d: Row) =>
-                            d.hostname.toLowerCase() ===
-                            String(f.target_host).toLowerCase(),
-                        )?.last_seen,
-                      )
-                    : f.probe
-                      ? relative(f.probe.ts)
-                      : "—"}
-                </b>
-              </div>
-            </div>
-            <div className="share-card-foot">
-              <CircleHelp size={14} />
+                </Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {f.probe ? relative(f.probe.ts) : "—"}
+                </Typography>
+              </Box>
+            </Box>
+            <Typography variant="caption" sx={{ display: "block", mt: 1.5 }}>
               {t(
                 f.target_os === "linux"
                   ? "Read-only observation; file contents are not collected"
                   : "Effective protection is unverified",
-                "الحماية الفعلية غير مثبتة",
+                f.target_os === "linux"
+                  ? "مراقبة للقراءة فقط؛ لا تُجمع محتويات الملفات"
+                  : "الحماية الفعلية غير مثبتة",
               )}
-            </div>
-          </section>
+            </Typography>
+          </Paper>
         ))}
-      </div>
+      </Box>
       {!data.items.length && (
         <section className="panel">
           <Empty
