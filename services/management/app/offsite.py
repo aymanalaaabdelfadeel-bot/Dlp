@@ -15,6 +15,14 @@ import os
 from . import audit, db
 
 MIN_INTERVAL, MAX_INTERVAL = 1, 1440
+
+
+class UnknownProbe(ValueError):
+    """The connectivity test the agent answered does not exist."""
+
+
+class ForeignProbe(ValueError):
+    """The connectivity test belongs to a different enrolled machine."""
 MAX_FILES_CEILING = 100000
 
 
@@ -184,9 +192,9 @@ def record_probe(probe_id, status, output, device_id=None):
         raise ValueError("A connectivity test is either ok or failed.")
     row = db.q("SELECT * FROM offsite_probes WHERE id=?", (probe_id,), one=True)
     if not row:
-        raise ValueError("Unknown connectivity test.")
+        raise UnknownProbe("Unknown connectivity test.")
     if device_id is not None and int(row["device_id"]) != int(device_id):
-        raise ValueError("That test belongs to another device.")
+        raise ForeignProbe("That test belongs to another device.")
     if row["status"] != "pending":
         return {"ok": True, "ignored": True}
     db.q(

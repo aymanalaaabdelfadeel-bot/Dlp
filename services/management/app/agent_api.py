@@ -237,13 +237,22 @@ def heartbeat(dev):
 @agent_required
 def probe_result(dev):
     """The file server reports what a ping or traceroute actually printed."""
-    from .offsite import record_probe
+    from .offsite import ForeignProbe, UnknownProbe, record_probe
 
     b = _body()
     probe_id = b.get("probe_id")
     if type(probe_id) is not int or probe_id < 1:
-        raise ValueError("A connectivity result needs the test ID it belongs to.")
-    return jsonify(record_probe(probe_id, str(b.get("status", "")), str(b.get("output", "")), dev["id"]))
+        return jsonify(error="A connectivity result needs the test ID it belongs to."), 400
+    # A validation failure is the agent's request being wrong, not a console fault: answer with the
+    # status that says so instead of a 500 that hides which of the three it was.
+    try:
+        return jsonify(record_probe(probe_id, str(b.get("status", "")), str(b.get("output", "")), dev["id"]))
+    except UnknownProbe as exc:
+        return jsonify(error=str(exc)), 404
+    except ForeignProbe as exc:
+        return jsonify(error=str(exc)), 409
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
 
 
 @api.post("/ad-events")

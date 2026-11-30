@@ -52,6 +52,24 @@ def application_context(app):
         yield
 
 
+def test_a_bad_connectivity_result_is_a_client_error_not_a_500(app, client):
+    """F-08: a wrong probe result raised a bare ValueError and the console answered 500."""
+    headers = enroll(client)
+    post = lambda payload: client.post('/api/agent/probe-result', headers=headers, json=payload)
+    assert post({}).status_code == 400
+    assert post({'probe_id': 0}).status_code == 400
+    assert post({'probe_id': 9999, 'status': 'ok'}).status_code == 404
+    with app.app_context():
+        db.q(
+            "INSERT INTO offsite_probes (kind,destination,target,device_id,status,output,requested_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            ('ping', r'\\nas01\fileguard', 'nas01', 4242, 'pending', '', audit.now()),
+        )
+        foreign = db.q("SELECT id FROM offsite_probes ORDER BY id DESC", one=True)['id']
+    assert post({'probe_id': foreign, 'status': 'ok'}).status_code == 409
+    assert post({'probe_id': foreign, 'status': 'maybe'}).status_code == 400
+
+
 MUTATIONS = [
     ('post', '/api/console/recovery/purges',
      {'device': 'HOSP-FILE01', 'path': 'shared/report.docx', 'reason': 'duplicate'}),
