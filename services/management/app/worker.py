@@ -2,6 +2,7 @@
 import time
 
 from . import (
+    ad_watch,
     afterhours,
     alerts,
     audit,
@@ -42,6 +43,10 @@ while True:
                     management.check_once()
                 except Exception as exc:  # a mail problem must not stop the worker heartbeat
                     print("management summary error:", exc, flush=True)
+                try:
+                    ad_watch.check_once()
+                except Exception as exc:  # a directory problem must not stop the worker heartbeat
+                    print("directory connection check error:", exc, flush=True)
                 try:
                     digest.check_once()
                 except Exception as exc:  # a mail problem must not stop the worker heartbeat

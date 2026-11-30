@@ -3787,6 +3787,8 @@ function DigestPanel() {
 function AdAlertsPanel() {
   const { t } = useLang();
   const [state, setState] = useState<any>(null);
+  const [conn, setConn] = useState<any>(null);
+  const [connState, setConnState] = useState<any>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -3817,6 +3819,64 @@ function AdAlertsPanel() {
       }));
       setNotice("Directory alert settings saved.");
       await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const value = await api("/ad/connection");
+        setConn(value.settings);
+        setConnState(value.state);
+      } catch {
+        /* the panel still works without the connection block */
+      }
+    })();
+  }, []);
+
+  async function saveConnection(values: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      setConn(
+        await api("/ad/connection", {
+          method: "POST",
+          body: JSON.stringify({
+            enabled: conn?.enabled,
+            check_seconds: conn?.check_seconds,
+            repeat_minutes: conn?.repeat_minutes,
+            ...values,
+          }),
+        }),
+      );
+      setNotice("Directory connection settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function checkConnection() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const value = await api("/ad/connection/check", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setConnState(value.state);
+      setNotice(
+        value.result?.ok
+          ? "The directory answered."
+          : "The directory did not answer. The alert follows the settings below.",
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -3891,6 +3951,56 @@ function AdAlertsPanel() {
           <Save size={15} /> {t("Save directory alert settings")}
         </button>
       </form>
+      <div className="conn-block">
+        <h3>{t("The connection itself")}</h3>
+        <p className="muted">
+          {t("Every directory feature depends on this connection. When it drops, sign-in, the hygiene check and the alerts below go quiet without saying so, so the worker asks the directory a cheap read-only question on a cadence and says when the answer stops.")}
+        </p>
+        <p className="conn-state">
+          <strong>{t("Now")}: </strong>
+          {connState?.state === "down"
+            ? `${t("down since")} ${clock(connState.since)}`
+            : connState?.state === "up"
+              ? `${t("connected")}${connState?.last_ok_at ? `, ${t("last answer")} ${clock(connState.last_ok_at)}` : ""}`
+              : t("not checked yet")}
+          {connState?.error ? <span className="muted"> - {connState.error}</span> : null}
+        </p>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(conn?.enabled)}
+            onChange={(e) => void saveConnection({ enabled: e.target.checked })}
+          />
+          <span>{t("Alert me when the directory connection drops")}</span>
+        </label>
+        <label>
+          {t("Check every (seconds)")}
+          <input
+            type="number"
+            min={30}
+            max={3600}
+            value={Number(conn?.check_seconds ?? 120)}
+            onChange={(e) => setConn({ ...conn, check_seconds: Number(e.target.value) })}
+            onBlur={(e) => void saveConnection({ check_seconds: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          {t("Repeat every (minutes) while it stays down")}
+          <input
+            type="number"
+            min={5}
+            max={1440}
+            value={Number(conn?.repeat_minutes ?? 60)}
+            onChange={(e) => setConn({ ...conn, repeat_minutes: Number(e.target.value) })}
+            onBlur={(e) => void saveConnection({ repeat_minutes: Number(e.target.value) })}
+          />
+        </label>
+        <div className="form-actions">
+          <button type="button" className="btn ghost check-connection" disabled={busy} onClick={() => void checkConnection()}>
+            <RefreshCw size={15} /> {t("Check the connection now")}
+          </button>
+        </div>
+      </div>
       {events.length > 0 && (
         <div className="recovery-table-scroll">
           <table className="recovery-table">

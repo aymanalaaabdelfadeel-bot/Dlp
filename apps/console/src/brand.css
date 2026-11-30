@@ -422,3 +422,24 @@ textarea:focus {
   color: var(--brand-magenta);
   border: 1px solid var(--brand-magenta);
 }
+
+/* The directory connection block, inside the directory alerts panel. */
+.conn-block {
+  border-top: 1px solid var(--brand-line);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+.conn-block h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--brand-ink);
+}
+.conn-block p.muted {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.conn-block .conn-state {
+  font-size: 13px;
+  margin: 10px 0;
+}

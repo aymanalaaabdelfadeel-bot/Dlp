@@ -1542,6 +1542,36 @@ def report_save():
     return jsonify(settings=report.save(body(), session["admin"]))
 
 
+@console.get("/ad/connection")
+@authenticated
+def ad_connection_get():
+    """The directory connection: the switch, the cadence, and what the last check found."""
+    from . import ad_watch
+
+    return jsonify(
+        settings=ad_watch.current(),
+        state=ad_watch.state(),
+        probe=ad_watch.probe(),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+    )
+
+
+@console.post("/ad/connection")
+@requires("approver")
+def ad_connection_save():
+    from . import ad_watch
+
+    return jsonify(settings=ad_watch.save(body(), session["admin"]))
+
+
+@console.post("/ad/connection/check")
+@requires("approver")
+def ad_connection_check():
+    from . import ad_watch
+
+    return jsonify(result=ad_watch.check_once(force=True), state=ad_watch.state())
+
+
 @console.get("/digest")
 @authenticated
 def digest_get():
