@@ -4,9 +4,9 @@ Standard library only, like the audit export, and built from the same page primi
 documents look like they came from the same product. A4 landscape: the tables are wide, and a
 surveyor reads this on a desk, not a phone.
 
-The shape is fixed on purpose: a cover, one page per standard, and a closing page that says where
-the numbers came from, what the pack does not show, and leaves a space for the quality manager to
-sign. Every page carries the period and a page number, so a page can never be lifted out of context.
+The shape is fixed on purpose: a cover, one page per standard, a test summary page, and a closing
+page that says where the numbers came from, what the pack does not show, and leaves a space for the
+quality manager to sign. Every page carries the period and a page number, so a page can never be lifted out of context.
 """
 
 import io
@@ -219,6 +219,68 @@ def _section_page(section, number, total, data):
     return lines
 
 
+def _tests_page(data, number, total):
+    """Every test the system ran in the period, on one page, with what it does and does not prove."""
+    hospital = data["hospital"]
+    period = f"{data['since'][:10]} to {data['generated'][:10]}"
+    tests = data.get("tests") or {"kinds": [], "runs": []}
+    lines = [
+        f"{ACCENT} rg {MARGIN} {PAGE_H - 74} 4 34 re f",
+        _text(MARGIN + 16, PAGE_H - 56, "Test summary", 18, True, INK),
+        _text(MARGIN + 16, PAGE_H - 72, "What was tested in this period", 8, False, MUTED),
+    ]
+    y = PAGE_H - 100
+    intro = (
+        "A system that has never been tested cannot be told apart from a quiet one. Every test "
+        "FileGuard ran in this period is listed here with its result. A test that did not run is "
+        "printed as not run, not left out."
+    )
+    for line in _wrap(intro, PAGE_W - 2 * MARGIN - 16, 10):
+        lines.append(_text(MARGIN + 16, y, line, 10, False, INK))
+        y -= 14
+    y -= 12
+    kinds = tests.get("kinds") or []
+    lines.extend(
+        _table(
+            "TESTS AND HOW OFTEN THEY RAN",
+            ("TEST", "RUNS", "PASSED", "LAST RUN"),
+            [
+                (kind["name"], f"{kind['runs']:,}", f"{kind['passed']:,}", kind["last"] or "not run")
+                for kind in kinds
+            ],
+            y,
+        )
+    )
+    y -= 38 + ROW_H * max(1, len(kinds)) + 14
+    runs = tests.get("runs") or []
+    lines.extend(
+        _table(
+            "EACH TEST RUN",
+            ("WHEN (UTC)", "RUN BY", "TEST", "SCOPE", "RESULT"),
+            [
+                (run["when"], run["who"], run["what"], run["scope"], run["result"])
+                for run in runs
+            ],
+            y,
+        )
+    )
+    foot = PAGE_H - 470
+    lines.append(_rule(foot, thickness=0.4))
+    lines.append(_text(MARGIN, foot - 16, "What a test on this page does and does not prove", 8, True, MUTED))
+    note = (
+        "A fire drill proves that detection fired at the threshold, that the alert reached the console "
+        "and the inbox, and that the response chain reached its decision. It does not prove that a real "
+        "machine's agent reported an event, and it does not prove that a restore brings real bytes back. "
+        "Those are separate tests and appear above once they have been run."
+    )
+    note_y = foot - 30
+    for line in _wrap(note, PAGE_W - 2 * MARGIN, 8):
+        lines.append(_text(MARGIN, note_y, line, 8, False, INK))
+        note_y -= 12
+    lines.extend(_footer(number, total, hospital, period))
+    return lines
+
+
 def _closing_page(data, number, total):
     hospital = data["hospital"]
     period = f"{data['since'][:10]} to {data['generated'][:10]}"
@@ -287,12 +349,13 @@ def build(data):
     if os.path.exists(LOGO_PATH):
         with open(LOGO_PATH, "rb") as source:
             logo_bytes = source.read()
-    total = len(data["sections"]) + 2
+    total = len(data["sections"]) + 3
     # The logo is the last object, after every page stream and page object.
     logo_number = 5 + 2 * total
     streams = [_cover(data, ("Logo", LOGO_BOX) if logo_bytes else None)]
     for index, section in enumerate(data["sections"], start=2):
         streams.append(_section_page(section, index, total, data))
+    streams.append(_tests_page(data, total - 1, total))
     streams.append(_closing_page(data, total, total))
 
     out = io.BytesIO()

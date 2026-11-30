@@ -16,7 +16,18 @@ from . import audit, db, drill
 DEFAULT_DAYS = 30
 MIN_DAYS, MAX_DAYS = 1, 366
 MAX_POLICY_LINES = 40
-SECTIONS = ("IMT.05", "IMT.06", "IMT.07", "IMT.08", "IMT.11", "IMT.12", "QPI.08", "QPI.10", "QPI.11")
+SECTIONS = (
+    "IMT.05",
+    "IMT.06",
+    "IMT.07",
+    "IMT.08",
+    "IMT.10",
+    "IMT.11",
+    "IMT.12",
+    "QPI.08",
+    "QPI.10",
+    "QPI.11",
+)
 
 # The hospital's information-management policy set runs EHA-IMT-01 to EHA-IMT-12. Each standard in this
 # pack is answered by the policy with the same number, so the pack starts with those references already
@@ -32,6 +43,7 @@ ASKS = {
     "IMT.06": "Patient records are protected from loss, destruction, tampering and unauthorized access.",
     "IMT.07": "Retention of records, data and information complies with laws and regulations.",
     "IMT.08": "The patient's medical record is managed to ensure its effectiveness.",
+    "IMT.10": "Information technology in healthcare is planned, tested and effective.",
     "IMT.11": "Response to planned and unplanned downtime of data systems is tested and evaluated.",
     "IMT.12": "The data backup process is defined, scheduled and reviewed.",
     "QPI.08": "Data are aggregated, analysed and validated.",
@@ -48,6 +60,8 @@ SOURCES = {
     "under IMT.08 is its electronic equivalent for the files on the servers.",
     "IMT.07": "Recovery repository storage; console-approved deletions with approver, reason and expiry.",
     "IMT.08": "File event trail per file and per account, with server, time and action.",
+    "IMT.10": "Fire drills run against the real alarm chain, each with its steps recorded; every test the "
+    "system ran in the period is listed on the test summary page that follows the standard pages.",
     "IMT.11": "Server heartbeat history and offline alerts recorded by the management console, "
     "and the fire drills run against the alarm chain.",
     "IMT.12": "File-level protection and restore evidence supporting EHA-IMT-12: restores performed from "
@@ -281,6 +295,14 @@ def evidence(days=None):
     offline = alert_count("kind='offline'")
     recovered = count("audit", "action='alert.recovered'")
     drills = drill.summary(days)
+    drill_rows = [
+        dict(row)
+        for row in db.q(
+            "SELECT ts,actor,file_count,detected,alerted,mailed,responded,result FROM drill_runs "
+            "WHERE ts>=? ORDER BY id DESC LIMIT 12",
+            (since,),
+        )
+    ]
     heartbeat_rows = [
         dict(row)
         for row in db.q("SELECT hostname,last_seen FROM devices ORDER BY hostname LIMIT 20")
@@ -338,6 +360,29 @@ def evidence(days=None):
         )
     ]
 
+    tests = {
+        "kinds": [
+            {
+                "name": "Alarm chain (fire drill)",
+                "what": "Detection at the threshold, the alert, the mail and the response decision, run "
+                "against decoy files on a drill machine so no real file or account is touched.",
+                "runs": drills["total"],
+                "passed": drills["passed"],
+                "last": _when(drills["last_ts"]),
+            },
+        ],
+        "runs": [
+            {
+                "when": _when(row["ts"]),
+                "who": str(row["actor"])[:24],
+                "what": "Alarm chain (fire drill)",
+                "scope": f"{row['file_count']:,} decoy files",
+                "result": row["result"],
+            }
+            for row in drill_rows
+        ],
+    }
+
     data = {
         "hospital": settings["hospital_name"],
         "days": days,
@@ -345,6 +390,7 @@ def evidence(days=None):
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "refs": refs,
         "policy_set": settings["policy_set"],
+        "tests": tests,
         "sections": [
             {
                 "standard": "IMT.05",
@@ -423,6 +469,31 @@ def evidence(days=None):
                     "MOVEMENT BY ACTION",
                     ("ACTION", "EVENTS"),
                     [(row["action"] or "-", f"{row['c']:,}") for row in by_action],
+                ),
+            },
+            {
+                "standard": "IMT.10",
+                "asks": ASKS["IMT.10"],
+                "source": SOURCES["IMT.10"],
+                "ref": refs.get("IMT.10", ""),
+                "metrics": [
+                    ("Tests run", f"{drills['total']:,}"),
+                    ("Passed", f"{drills['passed']:,}/{drills['total']:,}"),
+                    ("Last test", _when(drills["last_ts"])),
+                ],
+                "table": (
+                    "TESTS RUN IN THIS PERIOD",
+                    ("WHEN (UTC)", "RUN BY", "FILES", "DETECTED", "RESULT"),
+                    [
+                        (
+                            _when(row["ts"]),
+                            str(row["actor"])[:24],
+                            f"{row['file_count']:,}",
+                            "yes" if row["detected"] else "no",
+                            row["result"],
+                        )
+                        for row in drill_rows
+                    ],
                 ),
             },
             {

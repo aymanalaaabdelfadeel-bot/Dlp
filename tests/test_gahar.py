@@ -60,7 +60,7 @@ def test_it_ships_with_a_working_default(app):
     assert settings['period_days'] == 30
     assert settings['policy_refs_prefilled'] is True
     assert settings['policy_refs'][0] == 'IMT.05=EHA-IMT-05'
-    assert len(settings['sections']) == 9
+    assert len(settings['sections']) == 10
     assert settings['asks']['IMT.06'].startswith('Patient records are protected')
 
 
@@ -131,7 +131,7 @@ def test_a_quiet_period_still_makes_a_pack(app):
     data = gahar.evidence()
     body = gahar_pdf.build(data)
     assert body.startswith(b'%PDF-1.4')
-    assert b'/Count 11' in body  # cover + nine standards + closing page
+    assert b'/Count 13' in body  # cover + ten standards + test summary + closing page
     assert b'Nothing recorded in this period.' in body
 
 
@@ -163,7 +163,7 @@ def test_taking_the_pack_is_audited(app):
     assert data['days'] == 30
     entry = db.q("SELECT * FROM audit WHERE action='gahar.pack.export' ORDER BY id DESC", one=True)
     assert entry is not None
-    assert '9 standards' in entry['target']
+    assert '10 standards' in entry['target']
 
 
 def test_the_console_previews_and_downloads_it(app, client):
@@ -176,7 +176,7 @@ def test_the_console_previews_and_downloads_it(app, client):
     token = login.json['csrf']
     page = client.get('/api/console/gahar').json
     assert page['settings']['period_days'] == 30
-    assert len(page['preview']['sections']) == 9
+    assert len(page['preview']['sections']) == 10
     saved = client.post(
         '/api/console/gahar',
         json={
@@ -223,8 +223,9 @@ def test_all_twelve_policy_codes_are_known_and_the_pack_says_which_it_answers(ap
     assert 'QPI.10' not in refs
     # The policies FileGuard produces no evidence for are named as the hospital's own.
     assert settings['policy_set']['covered'] == ['EHA-IMT-05', 'EHA-IMT-06', 'EHA-IMT-07',
-                                                 'EHA-IMT-08', 'EHA-IMT-11', 'EHA-IMT-12']
-    assert len(settings['policy_set']['elsewhere']) == 6
+                                                 'EHA-IMT-08', 'EHA-IMT-10', 'EHA-IMT-11',
+                                                 'EHA-IMT-12']
+    assert len(settings['policy_set']['elsewhere']) == 5
     assert 'EHA-IMT-01' in settings['policy_set']['elsewhere']
     body = gahar_pdf.build(gahar.evidence())
     assert b'EHA-IMT-05' in body
@@ -262,3 +263,32 @@ def test_the_failures_are_on_the_backup_page(app):
     body = gahar_pdf.build(data)
     assert b'COPIES THAT FAILED' in body
     assert b'MACHINES SILENT NOW' in body
+
+
+def test_imt10_and_the_test_summary_page(app):
+    """IMT.10 asks whether the system is tested. The drill record answers it, and the page says so."""
+    now = audit.now()
+    db.q(
+        'INSERT INTO drill_runs (ts,actor,file_count,detected,alerted,mailed,responded,cleaned,result,detail) '
+        'VALUES (?,?,?,?,?,?,?,?,?,?)',
+        (now, 'admin', 500, 1, 1, 'it@hospital.local', 1, 1, 'pass', 'all steps passed'),
+    )
+    data = gahar.evidence()
+    section = {item['standard']: item for item in data['sections']}['IMT.10']
+    metrics = dict(section['metrics'])
+    assert metrics['Tests run'] == '1'
+    assert metrics['Passed'] == '1/1'
+    assert section['ref'] == 'EHA-IMT-10'
+    assert data['tests']['kinds'][0]['runs'] == 1
+    assert data['tests']['runs'][0]['result'] == 'pass'
+    body = gahar_pdf.build(data)
+    assert b'Test summary' in body
+    assert b'TESTS AND HOW OFTEN THEY RAN' in body
+    assert b'does not prove that a restore brings real bytes back' in body
+
+
+def test_the_test_summary_page_says_not_run_rather_than_nothing(app):
+    data = gahar.evidence()
+    assert data['tests']['kinds'][0]['runs'] == 0
+    body = gahar_pdf.build(data)
+    assert b'not run' in body
