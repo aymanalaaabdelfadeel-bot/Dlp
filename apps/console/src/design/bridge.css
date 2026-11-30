@@ -62,3 +62,44 @@ code, .mono, .numeric, [dir="rtl"] .ip {
   unicode-bidi: isolate;
   font-family: "Inter Variable", ui-monospace, monospace;
 }
+
+/*
+ * Fields on the pages not yet rebuilt. One look for every text field, select and
+ * text area that is not a component input, so Settings and the dialogs stop
+ * showing the old flat boxes beside the new cards. The :not() guards keep the
+ * design-system inputs and the checkboxes untouched.
+ */
+input:not(.MuiInputBase-input):not(.MuiSelect-nativeInput):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+select:not(.MuiSelect-nativeInput),
+textarea:not(.MuiInputBase-input) {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+input:not(.MuiInputBase-input):not(.MuiSelect-nativeInput):not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+select:not(.MuiSelect-nativeInput):focus,
+textarea:not(.MuiInputBase-input):focus {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--green-light);
+}
+
+input:not(.MuiInputBase-input):not(.MuiSelect-nativeInput):not([type="checkbox"]):not([type="radio"]):disabled,
+select:not(.MuiSelect-nativeInput):disabled,
+textarea:not(.MuiInputBase-input):disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green);
+}
