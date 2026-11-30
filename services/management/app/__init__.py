@@ -35,7 +35,7 @@ def create_app(config=None):
         AGENT_HEALTH_URL=os.environ.get("AGENT_HEALTH_URL", ""),
         CONSOLE_ENVIRONMENT=os.environ.get("CONSOLE_ENVIRONMENT", "local"),
         PUBLIC_CONSOLE_URL=os.environ.get("PUBLIC_CONSOLE_URL", "http://localhost:8080"),
-        ENROLLMENT_ENABLED=os.environ.get("ENROLLMENT_ENABLED", "1") == "1",
+        ENROLLMENT_ENABLED=os.environ.get("ENROLLMENT_ENABLED", "0") == "1",
         UPLOAD_APPROVAL_ENABLED=os.environ.get("UPLOAD_APPROVAL_ENABLED", "0") == "1",
         UPLOAD_STORAGE_ROOT=os.environ.get("UPLOAD_STORAGE_ROOT", "/var/lib/fileguard/uploads"),
         # Requests per window for the three network-facing endpoints. Zero turns a limit off.

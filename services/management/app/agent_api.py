@@ -141,13 +141,23 @@ def enroll():
     if not ratelimit.allow("enroll"):
         audit.log(None, "agent.enroll", "-", "rate_limited", dedupe=60)
         return jsonify(error="Too many enrollment attempts from this address"), 429
-    if not current_app.config["ENROLLMENT_ENABLED"]:
-        return jsonify(error="Enrollment is closed"), 403
     body = _body()
+    from . import enrollment
+
+    if not (enrollment.current()["open"] or current_app.config["ENROLLMENT_ENABLED"]):
+        audit.log(None, "agent.enroll", _s(body.get("hostname"), 64) or "-", "closed", dedupe=60)
+        return jsonify(error="Enrollment is closed"), 403
+
+    sent = str(body.get("token", ""))
+    # The console window is the normal path. The environment token still works for scripted
+    # installs, but only when someone has deliberately turned that path on.
     expected = current_app.config["ENROLL_TOKEN"]
-    if not expected or not hmac.compare_digest(
-        str(body.get("token", "")).encode(), expected.encode()
-    ):
+    legacy = bool(
+        current_app.config["ENROLLMENT_ENABLED"]
+        and expected
+        and hmac.compare_digest(sent.encode(), expected.encode())
+    )
+    if not (enrollment.accepts(sent) or legacy):
         audit.log(
             None,
             "agent.enroll",

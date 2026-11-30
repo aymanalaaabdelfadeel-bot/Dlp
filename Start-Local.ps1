@@ -57,6 +57,7 @@ if (-not (Test-Path $environmentFile)) {
     SECRET_KEY=(New-Secret);ENROLL_TOKEN=(New-Secret);BOOTSTRAP_ADMIN_USER='admin';BOOTSTRAP_ADMIN_PASSWORD=(New-Secret)
     FC_ENV='testing';CONSOLE_ENVIRONMENT='local';PUBLIC_CONSOLE_URL="http://localhost:$Port";FRONTEND_PORT=[string]$Port
     FRONTEND_BIND_ADDRESS='127.0.0.1';MYSQL_HOST_PORT='13306';MYSQL_BIND_ADDRESS='127.0.0.1'
+    ENROLLMENT_ENABLED='1'
   }
   if ($Demo) { $values.CONSOLE_ENVIRONMENT='test' }
   ($values.GetEnumerator() | ForEach-Object {"$($_.Key)=$($_.Value)"}) | Set-Content $environmentFile -Encoding ASCII

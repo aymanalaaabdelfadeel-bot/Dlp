@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS recovery_events (
   kind VARCHAR(32) NOT NULL, relative_path VARCHAR(4000) NOT NULL, version_id VARCHAR(64),
   sha256 VARCHAR(64), bytes BIGINT, grant_id VARCHAR(64), message TEXT NOT NULL,
   received_at VARCHAR(40) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS enrollment_settings (
+  id {PK}, open INTEGER NOT NULL DEFAULT 0, token_hash VARCHAR(64) NOT NULL DEFAULT '',
+  expires_at VARCHAR(40) NOT NULL DEFAULT '', updated_at VARCHAR(40) NOT NULL DEFAULT '',
+  updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS repository_settings (
   id {PK}, repository_root VARCHAR(400) NOT NULL DEFAULT '', repository_name VARCHAR(120) NOT NULL DEFAULT '',
   verified_at VARCHAR(40) NOT NULL DEFAULT '',

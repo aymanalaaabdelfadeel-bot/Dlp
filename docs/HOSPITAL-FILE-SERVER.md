@@ -101,8 +101,10 @@ A third folder for approved deletes is not needed: that is a console action, not
 
 On the console host:
 
-1. `ENROLL_TOKEN` is set in `.env` (Docker) or `runtime.json` (native Windows install). The worker needs
-   it once, to enroll.
+1. Enrollment is closed until you open it: console Settings, **Agent enrollment**, choose the hours and
+   copy the token shown once. The worker needs that token once, to enroll, and the window closes itself
+   when it ends. For a scripted install, `ENROLLMENT_ENABLED=1` plus `ENROLL_TOKEN` in `.env` (Docker) or
+   `runtime.json` (native Windows install) keeps the older path working.
 2. `ENABLE_APPROVED_DELETE=1` if IT staff will use approved delete. Off by default.
 3. At least one console account exists for the person who will approve deletes. That account name is
    what appears in the hash-chained audit log as the actor.

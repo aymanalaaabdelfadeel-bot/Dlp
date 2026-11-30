@@ -1058,6 +1058,35 @@ def offsite_save():
     return jsonify(settings)
 
 
+@console.get("/enrollment")
+@requires("approver")
+def enrollment_get():
+    from . import enrollment
+
+    return jsonify({**enrollment.current(), "can_edit": True})
+
+
+@console.post("/enrollment/open")
+@requires("admin")
+def enrollment_open():
+    from . import enrollment
+
+    data = request.get_json(silent=True) or {}
+    try:
+        window = enrollment.open_window(session["admin"], data.get("hours", enrollment.DEFAULT_HOURS))
+    except (ValueError, TypeError) as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify({**enrollment.current(), **window}), 201
+
+
+@console.post("/enrollment/close")
+@requires("admin")
+def enrollment_close():
+    from . import enrollment
+
+    return jsonify(enrollment.close(session["admin"]))
+
+
 @console.get("/repository")
 @requires("approver")
 def repository_get():

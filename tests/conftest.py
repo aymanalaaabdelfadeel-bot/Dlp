@@ -12,7 +12,8 @@ def app(tmp_path, monkeypatch):
     application = create_app({
         'TESTING': True, 'SECRET_KEY': 'test-session-key',
         'DATABASE_URL': os.environ.get('TEST_DATABASE_URL', f'sqlite:///{tmp_path}/test.db'),
-        'ENROLL_TOKEN': 'test-enrollment-token', 'SESSION_COOKIE_SECURE': False,
+        'ENROLL_TOKEN': 'test-enrollment-token', 'ENROLLMENT_ENABLED': True,
+        'SESSION_COOKIE_SECURE': False,
         'ENABLE_DIRECTORY_WRITES': False, 'ENABLE_REMOTE_COMMANDS': False,
         'STAFF_REQUESTS_ENABLED': False,
     })

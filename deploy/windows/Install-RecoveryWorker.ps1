@@ -25,7 +25,7 @@ Console origin, for example https://fileguard.nilehope.local. HTTPS is required 
 -AllowInsecureLoopback is used with a loopback address for a test machine.
 
 .PARAMETER EnrollToken
-Enrollment token from the console host: ENROLL_TOKEN in .env, or runtime.json on a native install.
+Enrollment token from the console: Settings, Agent enrollment, Open enrollment (shown once, closes itself).
 
 .PARAMETER ProtectedRoot
 The one folder tree to protect, for example E:\Shares\NileHope. Must exist and must not be a

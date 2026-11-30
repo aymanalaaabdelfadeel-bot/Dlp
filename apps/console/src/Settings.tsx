@@ -5125,6 +5125,146 @@ function RestorePanel() {
   );
 }
 
+function EnrollmentPanel() {
+  const { t } = useLang();
+  const [data, setData] = useState<any>(null);
+  const [hours, setHours] = useState(24);
+  const [token, setToken] = useState("");
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const value = await api("/enrollment");
+      setData(value);
+      setHours(Number(value.default_hours || 24));
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function open() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setToken("");
+    try {
+      const window = await api("/enrollment/open", {
+        method: "POST",
+        body: JSON.stringify({ hours }),
+      });
+      setToken(window.token || "");
+      setData(window);
+      setNotice("Enrollment is open. Copy the token now: it is shown once and never again.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function close() {
+    setBusy(true);
+    setError("");
+    try {
+      setData(await api("/enrollment/close", { method: "POST" }));
+      setToken("");
+      setNotice("Enrollment is closed. New agents cannot join until you open it again.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Agent enrollment")}</h2>
+          <p>
+            {t("Enrollment is closed unless you open it here. While it is open, a new agent can join with the token below. It closes itself when the window ends, and opening it again replaces the token.")}
+          </p>
+        </div>
+        <UserCheck size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(notice)}
+        </div>
+      )}
+      <p className="text-muted">
+        {data?.open
+          ? `${t("Open now. Closes at")} ${clock(data.expires_at)} (${data.minutes_remaining} ${t("minutes left")})`
+          : t("Closed. No new agent can enroll.")}
+      </p>
+      {token && (
+        <div className="probe-results">
+          <div className="probe-result">
+            <div>
+              <b>{t("Enrollment token (shown once)")}</b>
+            </div>
+            <pre>{token}</pre>
+            <small>
+              {t("Paste it into the installer on the server you are adding. It cannot be read again; open enrollment again for a new one.")}
+            </small>
+          </div>
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void open();
+        }}
+      >
+        <label>
+          <span>{t("Stay open for (hours)")}</span>
+          <input
+            type="number"
+            min={1}
+            max={data?.max_hours || 168}
+            value={hours}
+            onChange={(e) => setHours(Number(e.target.value))}
+          />
+        </label>
+        <div className="form-actions">
+          <button className="btn" type="submit" disabled={busy}>
+            <KeyRound size={15} /> {t("Open enrollment")}
+          </button>
+          <button
+            type="button"
+            className="btn secondary"
+            disabled={busy || !data?.open}
+            onClick={() => void close()}
+          >
+            <X size={15} /> {t("Close enrollment now")}
+          </button>
+        </div>
+        {data?.updated_by && (
+          <p className="text-muted">
+            {t("Last changed by")} {data.updated_by}
+            {data.updated_at ? ` — ${clock(data.updated_at)}` : ""}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
+
 function RepositoryPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -7277,6 +7417,8 @@ export default function Settings({ session }: { session: any }) {
       <VerifyPanel />
 
       <VeeamPanel />
+
+      <EnrollmentPanel />
 
       <RepositoryPanel />
 
