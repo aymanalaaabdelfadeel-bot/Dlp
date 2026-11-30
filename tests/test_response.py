@@ -229,14 +229,25 @@ def test_the_backup_window_uses_the_hospitals_time_zone(app, client, monkeypatch
     """F-11: the window was read as raw UTC hours, so 20:00-06:00 started at 22:00 in Cairo."""
     headers = sign_in(client)
     fake_directory(monkeypatch)
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    # Suppression reads the real clock, so prove it with a window that certainly contains the
+    # current Cairo hour: a fixed window would fail the suite whenever it ran inside 20:00-06:00.
+    cairo_hour = datetime.now(timezone.utc).astimezone(ZoneInfo('Africa/Cairo')).hour
+    settings(client, headers, backup_window_enabled=True, backup_start_hour=cairo_hour,
+             backup_end_hour=(cairo_hour + 1) % 24, backup_timezone='Africa/Cairo')
+    reason = response.allowlisted(response.current(), 'NILEHOPE\\ahmed', 'HOSP-FILE01')
+    assert reason and 'inside the backup window' in reason
+    settings(client, headers, backup_window_enabled=True, backup_start_hour=(cairo_hour + 2) % 24,
+             backup_end_hour=(cairo_hour + 3) % 24, backup_timezone='Africa/Cairo')
+    assert response.allowlisted(response.current(), 'NILEHOPE\\ahmed', 'HOSP-FILE01') is None
+
+    # The window from the finding, at fixed instants: the hours are Cairo wall-clock hours.
     saved = settings(client, headers, backup_window_enabled=True, backup_start_hour=20,
                      backup_end_hour=6, backup_timezone='Africa/Cairo')
     assert saved['backup_timezone'] == 'Africa/Cairo'
-    from datetime import datetime, timezone
-
-    # 19:00 UTC is 21:00 in Cairo: inside the window, and outside it if the hours were read as UTC.
     inside = datetime(2026, 11, 30, 19, 0, tzinfo=timezone.utc)
-    assert response.allowlisted(response.current(), 'NILEHOPE\\ahmed', 'HOSP-FILE01') is None
     response_settings = response.current()
     assert response._in_window(response_settings, inside) is True
     # 15:00 UTC is 17:00 in Cairo: outside the window.
