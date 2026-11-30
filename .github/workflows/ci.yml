@@ -72,26 +72,35 @@ jobs:
           docker build -f deploy/containers/Dockerfile.frontend.runtime -t fileguard-console-bundle:ci .
       - name: Report which images built
         run: docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep fileguard
-      - name: Smoke the console proxy as the unprivileged user
+      - name: "Console image: who runs it"
+        run: |
+          docker run --rm --entrypoint id fileguard-console:ci
+      - name: "Console image: nginx config test as the unprivileged user"
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true --entrypoint nginx fileguard-console:ci -t
+      - name: "Console image: serves its health check"
         run: |
           set -euo pipefail
-          # The same shape as compose: read-only root, tmpfs /tmp, no capabilities.
           docker run -d --name console --read-only --tmpfs /tmp --cap-drop ALL \
             --security-opt no-new-privileges:true -p 8080:8080 fileguard-console:ci
-          trap 'docker logs console || true; docker rm -f console || true' EXIT
           ready=no
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8080/frontend-health >/dev/null 2>&1; then ready=yes; break; fi
             sleep 1
           done
-          if [ "$ready" != yes ]; then echo "the proxy never answered its health check"; exit 1; fi
+          if [ "$ready" != yes ]; then docker logs console || true; echo "the proxy never answered its health check"; exit 1; fi
           curl -fsS http://127.0.0.1:8080/frontend-health; echo
-          # The page the operator sees, served by the proxy running as nginx, not root.
+      - name: "Console image: serves the console page"
+        run: |
+          set -euo pipefail
           page=$(curl -fsS http://127.0.0.1:8080/)
           case "$page" in
             *'id="root"'*) echo "the proxy serves the console page as a non-root user" ;;
             *) echo "the proxy answered but did not serve the console page:"; printf '%s\n' "$page" | head -20; exit 1 ;;
           esac
+          docker logs console | tail -20
+          docker rm -f console
       - name: Smoke the backend image starts with no root filesystem writes
         run: |
           set -euo pipefail
@@ -101,10 +110,9 @@ jobs:
             -e ENROLL_TOKEN=ci-enrollment-token-that-is-long-enough \
             -e FC_ENV=testing -e DATABASE_URL=sqlite:////tmp/ci.db \
             fileguard-backend:ci python -c "from app import create_app; create_app(); print('backend app builds as uid', __import__('os').getuid())"
-      - name: Who ran inside each image
+      - name: "Backend image: who runs it"
         run: |
-          docker run --rm --entrypoint id fileguard-console:ci
-          docker run --rm fileguard-backend:ci id
+          docker run --rm --entrypoint id fileguard-backend:ci
   recovery-engine:
     strategy:
       matrix:
