@@ -55,7 +55,9 @@ def application_context(app):
 def test_a_bad_connectivity_result_is_a_client_error_not_a_500(app, client):
     """F-08: a wrong probe result raised a bare ValueError and the console answered 500."""
     headers = enroll(client)
-    post = lambda payload: client.post('/api/agent/probe-result', headers=headers, json=payload)
+    def post(payload):
+        return client.post('/api/agent/probe-result', headers=headers, json=payload)
+
     assert post({}).status_code == 400
     assert post({'probe_id': 0}).status_code == 400
     assert post({'probe_id': 9999, 'status': 'ok'}).status_code == 404
