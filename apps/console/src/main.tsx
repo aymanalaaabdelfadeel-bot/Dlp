@@ -71,6 +71,7 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
+import "./brand.css";
 import { api, clock, relative, type Row } from "./api";
 import Recovery from "./Recovery";
 import Uploads from "./Uploads";
@@ -403,7 +404,7 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
       <div className="login-art">
         <div className="login-brand">
           <div className="brand-icon">
-            <HeartPulse size={25} />
+            <img src="/brand/nile-of-hope.png" alt="Nile of Hope Hospital" />
           </div>
           <span>
             NILE OF HOPE<small>FILEGUARD</small>
@@ -626,7 +627,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <NavLink to="/" className="brand">
           <div className="brand-icon">
-            <HeartPulse size={23} />
+            <img src="/brand/nile-of-hope.png" alt="Nile of Hope Hospital" />
           </div>
           <span>
             NileHope<small>FILEGUARD</small>

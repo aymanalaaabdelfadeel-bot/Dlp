@@ -1,0 +1,244 @@
+/* ------------------------------------------------------------------------------------------------
+   Nile of Hope identity.
+
+   The hospital's own colours, taken from its logo and its facade: magenta for the mark and the
+   primary action, navy for text and structure, a blue for links and information, and the facade's
+   yellow and red kept for the small accents that mean something (attention, danger). The logo is the
+   only ornament: everything else is quiet so the numbers stay the loudest thing on the page.
+   ------------------------------------------------------------------------------------------------ */
+:root {
+  --brand-magenta: #9a1a5f;
+  --brand-magenta-deep: #7a1349;
+  --brand-magenta-soft: #fbebf6;
+  --brand-blue: #1a75bb;
+  --brand-navy: #14315c;
+  --brand-yellow: #f2b705;
+  --brand-red: #c8102e;
+  --brand-paper: #faf6f9;
+  --brand-line: #ece0e7;
+  --brand-ink: #241e28;
+  --brand-muted: #7c7280;
+  --radius: 14px;
+  --radius-sm: 10px;
+}
+
+body {
+  background:
+    radial-gradient(1200px 400px at 100% -180px, #9a1a5f0d, transparent 70%),
+    var(--brand-paper);
+  color: var(--brand-ink);
+}
+
+/* ---- The mark ------------------------------------------------------------------------------- */
+.brand-icon {
+  background: #fff !important;
+  border: 1px solid var(--brand-line);
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 2px 10px #7a13490f;
+}
+.brand-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.sidebar .brand-icon {
+  width: 42px;
+  height: 42px;
+  padding: 0 !important;
+}
+.sidebar-brand strong,
+.sidebar-brand b {
+  letter-spacing: -0.01em;
+}
+.sidebar {
+  background: linear-gradient(180deg, #ffffff 0%, #fdf8fb 100%);
+  border-right: 1px solid var(--brand-line);
+}
+.sidebar a.active,
+.sidebar .active {
+  background: var(--brand-magenta-soft) !important;
+  color: var(--brand-magenta-deep) !important;
+  box-shadow: inset 3px 0 0 var(--brand-magenta);
+}
+
+/* ---- Structure ------------------------------------------------------------------------------ */
+.panel,
+.card,
+section.panel {
+  background: #fff;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 2px #7a134908, 0 12px 28px -24px #7a134926;
+}
+.panel-heading h2,
+.page-header h1 {
+  letter-spacing: -0.015em;
+  color: var(--brand-navy);
+}
+.panel-heading h2 {
+  font-size: 17px;
+}
+.panel-heading p {
+  color: var(--brand-muted);
+  line-height: 1.5;
+}
+.page-header h1 {
+  font-size: 26px;
+}
+.page-header .eyebrow,
+.eyebrow {
+  color: var(--brand-magenta);
+  letter-spacing: 0.12em;
+}
+.panel-heading > svg {
+  color: var(--brand-magenta);
+}
+
+/* ---- Actions -------------------------------------------------------------------------------- */
+.btn {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--brand-line);
+  background: #fff;
+  color: var(--brand-navy);
+  font-weight: 550;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    background 0.12s ease;
+}
+.btn:hover:not(:disabled) {
+  box-shadow: 0 6px 16px -10px #7a134966;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn.primary,
+.btn:not(.secondary):not(.danger) {
+  background: linear-gradient(180deg, #a91d6a 0%, var(--brand-magenta) 100%);
+  border-color: var(--brand-magenta-deep);
+  color: #fff;
+}
+.btn.secondary {
+  background: #fff;
+  color: var(--brand-navy);
+  border-color: #dfd0d9;
+}
+.btn.danger {
+  background: var(--brand-red);
+  border-color: #a30d26;
+  color: #fff;
+}
+
+/* ---- Data ----------------------------------------------------------------------------------- */
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+thead th {
+  color: var(--brand-muted);
+  letter-spacing: 0.08em;
+  font-size: 10.5px;
+  border-bottom: 1px solid var(--brand-line);
+}
+tbody tr:hover td {
+  background: #fdf7fb;
+}
+tbody td {
+  border-bottom: 1px solid #f4ebf1;
+}
+.badge {
+  border-radius: 999px;
+  background: var(--brand-magenta-soft);
+  color: var(--brand-magenta-deep);
+  font-weight: 600;
+}
+.badge.muted {
+  background: #f4f1f5;
+  color: var(--brand-muted);
+}
+.stat,
+.metric,
+.number-card {
+  border-radius: var(--radius);
+  border: 1px solid var(--brand-line);
+}
+.text-muted {
+  color: var(--brand-muted);
+}
+code {
+  background: #f7f0f4;
+  color: var(--brand-magenta-deep);
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+
+/* ---- Fields --------------------------------------------------------------------------------- */
+input,
+select,
+textarea {
+  border-radius: var(--radius-sm);
+  border: 1px solid #e2d6dd;
+  background: #fff;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--brand-magenta);
+  box-shadow: 0 0 0 3px #9a1a5f1a;
+}
+.inline-check input[type="checkbox"] {
+  accent-color: var(--brand-magenta);
+}
+
+/* ---- Sign-in -------------------------------------------------------------------------------- */
+.login-page {
+  background:
+    radial-gradient(900px 500px at 0% 0%, #9a1a5f14, transparent 60%),
+    radial-gradient(700px 500px at 100% 100%, #1a75bb14, transparent 60%),
+    var(--brand-paper);
+}
+.login-art {
+  background: linear-gradient(150deg, #7a1349 0%, #9a1a5f 45%, #14315c 100%) !important;
+}
+.login-art::after {
+  content: "";
+  position: absolute;
+  inset: auto -60px -120px auto;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff14, transparent 70%);
+}
+.login-brand .brand-icon {
+  width: 74px;
+  height: 74px;
+  padding: 0 !important;
+  background: #fff !important;
+}
+.login-card,
+.login-form-card {
+  border-radius: 18px;
+  box-shadow: 0 30px 60px -40px #14315c66;
+}
+.login-submit {
+  background: linear-gradient(180deg, #a91d6a, var(--brand-magenta)) !important;
+  border-color: var(--brand-magenta-deep) !important;
+}
+
+/* ---- The GAHAR panel's preview block -------------------------------------------------------- */
+.report-preview {
+  white-space: pre-wrap;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--brand-ink);
+  background: #fdf9fb;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  margin: 0;
+  overflow-x: auto;
+}
