@@ -875,7 +875,10 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
               element={
                 <Empty
                   title={t("Page not found")}
-                  description="Choose a page from the workspace navigation."
+                  description={t(
+                    "Choose a page from the workspace navigation.",
+                    "اختر صفحة من قائمة مساحة العمل.",
+                  )}
                 />
               }
             />
@@ -1599,6 +1602,33 @@ function monitoringText(message: string | null | undefined, t: (en: string, ar?:
   if (!text) return t("Monitoring coverage has not been reported yet.", "لم تُبلَّغ تغطية المراقبة بعد.");
   return known[text] ?? text;
 }
+// Why a monitoring target has no review yet. The API sends the code and the values; the sentence is
+// written here, so the Arabic screen never carries the API's English.
+function awaitingText(row: Row, t: (en: string, ar?: string) => string) {
+  const seen = row.awaiting_values?.last_seen ? clock(row.awaiting_values.last_seen) : "";
+  if (row.awaiting_code === "no_agent")
+    return t(
+      "No agent is enrolled with this hostname, so nothing here can be reviewed.",
+      "لا يوجد وكيل مسجل بهذا الاسم، فلا يمكن مراجعة شيء هنا.",
+    );
+  if (row.awaiting_code === "not_reporting")
+    return t(
+      `The agent on this server is not reporting (last seen ${seen}).`,
+      `الوكيل على هذا الخادم لا يرسل تقاريره (آخر ظهور ${seen}).`,
+    );
+  if (row.awaiting_code === "workstation_role")
+    return t(
+      "The agent is running as a workstation agent; the ACL review needs the file-server role. Re-run the setup and choose File server.",
+      "الوكيل يعمل كعميل محطة عمل، ومراجعة الصلاحيات تحتاج دور خادم الملفات. أعد التنصيب واختر «خادم ملفات».",
+    );
+  if (row.awaiting_code === "first_review_pending")
+    return t(
+      "The agent is reporting. Its first review of this folder has not arrived yet.",
+      "الوكيل يرسل تقاريره، ولم تصل بعد أول مراجعة لهذا المجلد.",
+    );
+  return row.awaiting_reason || "";
+}
+
 function Devices({ session }: { session: any }) {
   const { t } = useLang(),
     toast = useToast(),
@@ -2721,9 +2751,9 @@ function Shares() {
                       ? t("Metadata changes", "تغييرات البيانات الوصفية")
                       : t("Not seen yet", "لم يصل تقرير بعد")}
                 </Typography>
-                {!f.probe && f.awaiting_reason && (
+                {!f.probe && (f.awaiting_code || f.awaiting_reason) && (
                   <Typography variant="caption" sx={{ display: "block" }}>
-                    {f.awaiting_reason}
+                    {awaitingText(f, t)}
                   </Typography>
                 )}
               </Box>

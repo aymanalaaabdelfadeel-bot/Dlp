@@ -240,11 +240,10 @@ def device_rows():
 
 
 def _awaiting_reason(path, cutoff):
-    """Why a target has no ACL review yet. The card used to say "Awaiting agent" and nothing else.
+    """Why a target has no ACL review yet, as a code plus the values it needs.
 
-    Each answer names the one thing to fix, in the order the agent has to satisfy it: a device with
-    that hostname, a device that is reporting, the file-server role that runs the review, and then
-    the wait for the first review.
+    The console writes the sentence, in its own language, so an Arabic screen never shows an English
+    one. `reason` keeps the English text for anything that still reads it.
     """
     server = str(path or "").lstrip("\\").split("\\")[0].split(".")[0].casefold()
     device = None
@@ -253,13 +252,30 @@ def _awaiting_reason(path, cutoff):
             device = row
             break
     if device is None:
-        return "No agent is enrolled with this hostname, so nothing here can be reviewed."
+        return {
+            "code": "no_agent",
+            "values": {},
+            "reason": "No agent is enrolled with this hostname, so nothing here can be reviewed.",
+        }
     if not device["last_seen"] or device["last_seen"] < cutoff:
-        return "The agent on this server is not reporting (last seen " + (device["last_seen"] or "never") + ")."
+        seen = device["last_seen"] or "never"
+        return {
+            "code": "not_reporting",
+            "values": {"last_seen": seen},
+            "reason": "The agent on this server is not reporting (last seen " + seen + ").",
+        }
     if "no file restrictions" in str(device["monitoring_message"] or ""):
-        return ("The agent is running as a workstation agent; the ACL review needs the file-server role. "
-                "Re-run the setup and choose File server.")
-    return "The agent is reporting. Its first review of this folder has not arrived yet."
+        return {
+            "code": "workstation_role",
+            "values": {},
+            "reason": ("The agent is running as a workstation agent; the ACL review needs the "
+                       "file-server role. Re-run the setup and choose File server."),
+        }
+    return {
+        "code": "first_review_pending",
+        "values": {},
+        "reason": "The agent is reporting. Its first review of this folder has not arrived yet.",
+    }
 
 
 def folder_rows():
@@ -271,10 +287,16 @@ def folder_rows():
             (row["path"],),
             one=True,
         )
-        reason = ""
+        reason = {"code": "", "values": {}, "reason": ""}
         if probe is None and str(row["target_os"] or "") != "linux":
             reason = _awaiting_reason(row["path"], cutoff)
-        rows.append({**dict(row), "probe": dict(probe) if probe else None, "awaiting_reason": reason})
+        rows.append({
+            **dict(row),
+            "probe": dict(probe) if probe else None,
+            "awaiting_reason": reason["reason"],
+            "awaiting_code": reason["code"],
+            "awaiting_values": reason["values"],
+        })
     return rows
 
 
