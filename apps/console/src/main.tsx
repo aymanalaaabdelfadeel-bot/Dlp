@@ -103,7 +103,7 @@ import "./design/bridge.css";
 import { api, clock, relative, type Row } from "./api";
 import Recovery from "./Recovery";
 import Restore from "./Restore";
-import Timeline from "./Timeline";
+import Timeline, { FILE_ACTION } from "./Timeline";
 import Uploads from "./Uploads";
 import Users from "./Users";
 import Settings, { PasswordGate } from "./Settings";
@@ -2368,6 +2368,13 @@ function FileActivity() {
   const { data, error, load, refreshing } = useData("/events?" + params);
   if (!data)
     return error ? <ErrorBox message={error} retry={load} /> : <Loading />;
+  const pages = Math.max(1, Math.ceil(data.total / 25));
+  const filters: [string, string][] = [
+    ["", t("All activity", "جميع النشاطات")],
+    ["allowed", t("Allowed", "مسموح")],
+    ["blocked", t("Denied", "مرفوض")],
+    ["observed", t("File changes", "تغييرات الملفات")],
+  ];
   return (
     <>
       <PageHeader
@@ -2390,110 +2397,138 @@ function FileActivity() {
           {t("Export CSV", "تصدير CSV")}
         </a>
       </PageHeader>
-      <div className="notice activity-notice">
-        <Eye size={18} />
-        <p>
-          {t(
-            "Observation, not enforcement. A permitted access check is not proof that a file was deleted; Windows event 4660 records a completed deletion. Client-device matches use saved IP history and may be unavailable or ambiguous.",
-            "الرصد لا يطبق القيود. فحص الوصول المسموح لا يثبت حذف الملف؛ الحدث 4660 في Windows يسجل اكتمال الحذف. يعتمد ربط جهاز العميل على سجل عناوين IP المحفوظ وقد يكون غير متاح أو ملتبساً.",
-          )}
-        </p>
-      </div>
-      <section className="panel">
-        <div className="list-toolbar">
-          <div className="tabs">
-            {[
-              ["", t("All activity", "جميع النشاطات")],
-              ["allowed", t("Allowed", "مسموح")],
-              ["blocked", t("Denied", "مرفوض")],
-              ["observed", t("File changes", "تغييرات الملفات")],
-            ].map(([value, label]) => (
-              <button
+      <Paper variant="outlined" sx={{ p: 2, mb: 2, borderRadius: 3 }}>
+        <Stack direction="row" spacing={1.5} alignItems="flex-start">
+          <Box sx={{ color: "primary.main", display: "flex" }}>
+            <Eye size={20} />
+          </Box>
+          <Typography variant="body2" color="text.secondary">
+            {t(
+              "Observation, not enforcement. A permitted access check is not proof that a file was deleted; Windows event 4660 records a completed deletion. Client-device matches use saved IP history and may be unavailable or ambiguous.",
+              "الرصد لا يطبق القيود. فحص الوصول المسموح لا يثبت حذف الملف؛ الحدث 4660 في Windows يسجل اكتمال الحذف. يعتمد ربط جهاز العميل على سجل عناوين IP المحفوظ وقد يكون غير متاح أو ملتبساً.",
+            )}
+          </Typography>
+        </Stack>
+      </Paper>
+      <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+        <Stack
+          direction={{ xs: "column", md: "row" }}
+          spacing={1.5}
+          alignItems={{ md: "center" }}
+          sx={{ mb: 1.5 }}
+        >
+          <Stack direction="row" spacing={1} sx={{ flex: 1, flexWrap: "wrap", gap: 1 }}>
+            {filters.map(([value, label]) => (
+              <Chip
                 key={value}
-                className={result === value ? "active" : ""}
+                label={label}
+                clickable
+                color={result === value ? "primary" : "default"}
+                variant={result === value ? "filled" : "outlined"}
                 onClick={() => {
                   setResult(value);
                   setPage(1);
                 }}
-              >
-                {label}
-              </button>
+              />
             ))}
-          </div>
-          <label className="search-input">
-            <Search size={16} />
-            <input
-              aria-label={t("Search activity")}
-              placeholder={t(
-                "Search device, user, or file…",
-                "ابحث بالجهاز أو المستخدم أو الملف…",
-              )}
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
-        </div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>{t("TIME", "الوقت")}</th>
-                <th>{t("CLIENT / USER", "العميل / المستخدم")}</th>
-                <th>{t("FILE PATH", "مسار الملف")}</th>
-                <th>{t("ACTION", "الإجراء")}</th>
-                <th>{t("RESULT", "النتيجة")}</th>
-              </tr>
-            </thead>
-            <tbody>
+          </Stack>
+          <TextField
+            size="small"
+            value={query}
+            placeholder={t("Search device, user, or file…", "ابحث بالجهاز أو المستخدم أو الملف…")}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
+            slotProps={{
+              input: {
+                "aria-label": t("Search activity", "ابحث في النشاط"),
+                startAdornment: <Search size={16} />,
+              },
+            }}
+            sx={{ minWidth: { md: 300 } }}
+          />
+        </Stack>
+        <TableContainer>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell>{t("TIME", "الوقت")}</TableCell>
+                <TableCell>{t("CLIENT / USER", "العميل / المستخدم")}</TableCell>
+                <TableCell>{t("FILE PATH", "مسار الملف")}</TableCell>
+                <TableCell>{t("ACTION", "الإجراء")}</TableCell>
+                <TableCell>{t("RESULT", "النتيجة")}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {data.items.map((e: Row) => (
-                <tr key={e.id}>
-                  <td className="nowrap text-muted">{clock(e.ts)}</td>
-                  <td>
-                    <div className="stack-cell">
-                      <b>{e.client_device || e.device}</b>
-                      <small>{e.win_user || "—"}</small>
-                      <small>
+                <TableRow key={e.id} hover>
+                  <TableCell sx={{ whiteSpace: "nowrap", color: "text.secondary" }}>{clock(e.ts)}</TableCell>
+                  <TableCell>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      <bdi dir="auto">{e.client_device || e.device}</bdi>
+                    </Typography>
+                    <Typography variant="caption" sx={{ display: "block" }}>
+                      <bdi dir="auto">{e.win_user || "—"}</bdi>
+                    </Typography>
+                    <Typography variant="caption" sx={{ display: "block" }}>
+                      <bdi dir="auto">
                         {e.client_device
                           ? `${t("File server", "خادم الملفات")}: ${e.device} · ${e.ip || "—"}`
                           : `${t("Client IP", "عنوان العميل")}: ${e.ip || t("unmatched", "غير مرتبط")} · ${t("File server", "خادم الملفات")}: ${e.device}`}
-                      </small>
-                      {e.client_match === "ambiguous" && !e.client_device && (
-                        <small>{t("Device match is ambiguous; no device was assigned.", "مطابقة الجهاز غير مؤكدة؛ لم يتم تعيين جهاز.")}</small>
-                      )}
-                      {e.client_match === "unmatched" && !e.client_device && (
-                        <small>{t("No enrolled device matched this IP at event time.", "لم يطابق عنوان IP جهازًا مسجلًا وقت الحدث.")}</small>
-                      )}
-                    </div>
-                  </td>
-                  <td>
-                    <div className="file-cell">
-                      <FileText size={16} />
-                      <div>
-                        <b>{e.file?.split(/[\\/]/).pop() || "—"}</b>
-                        <code title={e.file}>{e.file}</code>
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <Badge>{e.action}</Badge>
-                    {e.source_event_id && (
-                      <small>{t("Windows event", "حدث Windows")} {e.source_event_id} · #{e.record_id}</small>
+                      </bdi>
+                    </Typography>
+                    {e.client_match === "ambiguous" && !e.client_device && (
+                      <Typography variant="caption" sx={{ display: "block" }}>
+                        {t("Device match is ambiguous; no device was assigned.", "مطابقة الجهاز غير مؤكدة؛ لم يتم تعيين جهاز.")}
+                      </Typography>
                     )}
-                  </td>
-                  <td>
+                    {e.client_match === "unmatched" && !e.client_device && (
+                      <Typography variant="caption" sx={{ display: "block" }}>
+                        {t("No enrolled device matched this IP at event time.", "لم يطابق عنوان IP جهازًا مسجلًا وقت الحدث.")}
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Stack direction="row" spacing={1} alignItems="flex-start">
+                      <Box sx={{ color: "text.secondary", display: "flex", mt: 0.25 }}>
+                        <FileText size={16} />
+                      </Box>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          <bdi dir="auto">{e.file?.split(/[\\/]/).pop() || "—"}</bdi>
+                        </Typography>
+                        <Typography variant="caption" title={e.file} sx={{ display: "block" }}>
+                          <bdi dir="auto">{e.file}</bdi>
+                        </Typography>
+                      </Box>
+                    </Stack>
+                  </TableCell>
+                  <TableCell>
+                    <Badge>
+                      {t(FILE_ACTION[e.action]?.[0] || e.action, FILE_ACTION[e.action]?.[1])}
+                    </Badge>
+                    {e.source_event_id && (
+                      <Typography variant="caption" sx={{ display: "block" }}>
+                        <bdi dir="auto">
+                          {t("Windows event", "حدث Windows")} {e.source_event_id} · #{e.record_id}
+                        </bdi>
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell>
                     <Result value={e.result} />
                     {e.process === "SIMULATOR" && (
-                      <small className="synthetic-label">{t("Synthetic")}</small>
+                      <Typography variant="caption" sx={{ display: "block" }}>
+                        {t("Synthetic", "بيانات تجريبية")}
+                      </Typography>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
         {!data.items.length && (
           <Empty
             title={t("No access checks to display", "لا توجد فحوص وصول")}
@@ -2504,34 +2539,36 @@ function FileActivity() {
             icon={Activity}
           />
         )}
-        <div className="table-footer">
-          <span>
+        <Stack
+          direction="row"
+          spacing={2}
+          alignItems="center"
+          sx={{ mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}
+        >
+          <Typography variant="caption" sx={{ flex: 1 }}>
             {data.total.toLocaleString()} {t("observations", "ملاحظة")}
-          </span>
-          <div className="pagination">
-            <button
-              className="icon-btn"
-              aria-label={t("Previous page")}
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span>
-              {t("Page", "صفحة")} {page} /{" "}
-              {Math.max(1, Math.ceil(data.total / 25))}
-            </span>
-            <button
-              className="icon-btn"
-              aria-label={t("Next page")}
-              disabled={page * 25 >= data.total}
-              onClick={() => setPage(page + 1)}
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
-      </section>
+          </Typography>
+          <IconButton
+            size="small"
+            aria-label={t("Previous page", "الصفحة السابقة")}
+            disabled={page === 1}
+            onClick={() => setPage(page - 1)}
+          >
+            <ChevronLeft size={16} />
+          </IconButton>
+          <Typography variant="caption">
+            {t("Page", "صفحة")} {page} / {pages}
+          </Typography>
+          <IconButton
+            size="small"
+            aria-label={t("Next page", "الصفحة التالية")}
+            disabled={page * 25 >= data.total}
+            onClick={() => setPage(page + 1)}
+          >
+            <ChevronRight size={16} />
+          </IconButton>
+        </Stack>
+      </Paper>
     </>
   );
 }

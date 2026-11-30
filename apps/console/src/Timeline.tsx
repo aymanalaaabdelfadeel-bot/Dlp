@@ -24,7 +24,7 @@ const SOURCE: Record<string, [string, string, "info" | "secondary" | "warning" |
 
 const PERIODS = [6, 24, 72, 168, 720];
 
-const ACTION: Record<string, [string, string]> = {
+export const FILE_ACTION: Record<string, [string, string]> = {
   Delete: ["Deleted", "حذف"],
   Write: ["Wrote", "كتابة"],
   Rename: ["Renamed", "إعادة تسمية"],
@@ -125,7 +125,7 @@ export default function Timeline() {
     const join = (value: unknown) => (value === null || value === undefined ? "" : String(value));
     if (row.source === "files" && row.action)
       return {
-        title: `${t(ACTION[row.action]?.[0] || row.action, ACTION[row.action]?.[1])} ${join(row.file)}`.trim(),
+        title: `${t(FILE_ACTION[row.action]?.[0] || row.action, FILE_ACTION[row.action]?.[1])} ${join(row.file)}`.trim(),
         detail: `${t("by", "بواسطة")} ${join(row.user) || t("unknown", "غير معروف")} ${t("on", "على")} ${join(row.device)}`.trim(),
       };
     if (row.source === "recovery" && row.path !== undefined)
