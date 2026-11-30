@@ -3632,6 +3632,282 @@ function DrillPanel() {
 }
 
 /** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
+function LockdownPanel() {
+  const { t } = useLang();
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState({
+    cut_sessions: true,
+    disable_accounts: true,
+    allow_machines: "",
+    allow_accounts: "",
+  });
+  const [engage, setEngage] = useState({ reason: "", accounts: "", devices: "" });
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const value = await api("/lockdown");
+      setData(value);
+      const settings = value.settings || {};
+      setForm({
+        cut_sessions: Boolean(settings.cut_sessions),
+        disable_accounts: Boolean(settings.disable_accounts),
+        allow_machines: (settings.allow_machines || []).join(", "),
+        allow_accounts: (settings.allow_accounts || []).join(", "),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/lockdown", { method: "POST", body: JSON.stringify(form) });
+      setNotice("Panic button settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function start() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/lockdown/engage", {
+        method: "POST",
+        body: JSON.stringify({
+          reason: engage.reason,
+          accounts: engage.accounts,
+          devices: engage.devices.trim() ? engage.devices : null,
+        }),
+      });
+      setNotice(
+        `${result.run.devices_cut} machine(s) cut, ${result.run.accounts_disabled} account(s) disabled.`,
+      );
+      setConfirming(false);
+      setEngage({ reason: "", accounts: "", devices: "" });
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function lift() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/lockdown/lift", { method: "POST", body: JSON.stringify({}) });
+      setNotice("Lockdown lifted. The accounts this run disabled are re-enabled.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const active = data?.active;
+  const steps = active?.steps || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Panic button")}</h2>
+          <p>
+            {t("One action for the minute a share is being encrypted: every enrolled file server closes its SMB sessions and the accounts you name are disabled in the directory. Machines and accounts on the allowlist are never touched, and every step - including the ones it did not take - is written down with the reason you give here.")}
+          </p>
+        </div>
+        <ShieldAlert size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+
+      {active && (
+        <div className="lockdown-active" role="alert">
+          <h3>
+            {t("Lockdown active")} · {clock(active.started_at)}
+          </h3>
+          <p>
+            {t("Pressed by")} <code>{active.started_by}</code> · {active.reason}
+          </p>
+          <p className="text-muted">
+            {active.devices_cut} {t("machine(s) cut")} · {active.accounts_disabled}{" "}
+            {t("account(s) disabled")}
+          </p>
+          <button className="btn secondary" onClick={() => void lift()} disabled={busy}>
+            <RotateCcw size={15} /> {t("Lift the lockdown")}
+          </button>
+          {steps.length > 0 && (
+            <div className="table-scroll" style={{ marginTop: 12 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("TARGET")}</th>
+                    <th>{t("Kind")}</th>
+                    <th>{t("STATE")}</th>
+                    <th>{t("Detail")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {steps.map((step: Row) => (
+                    <tr key={step.id}>
+                      <td>
+                        <code>{step.target}</code>
+                      </td>
+                      <td>{step.kind}</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            step.state === "queued" || step.state === "disabled"
+                              ? "green"
+                              : step.state === "failed" || step.state === "re-enable failed"
+                                ? "red"
+                                : "muted"
+                          }`}
+                        >
+                          {step.state}
+                        </span>
+                      </td>
+                      <td className="text-muted">{step.detail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={form.cut_sessions}
+            onChange={(e) => setForm({ ...form, cut_sessions: e.target.checked })}
+          />
+          <span>{t("Close every session on the file servers")}</span>
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={form.disable_accounts}
+            onChange={(e) => setForm({ ...form, disable_accounts: e.target.checked })}
+          />
+          <span>{t("Disable the accounts named below in the directory")}</span>
+        </label>
+        <label>
+          <span>{t("Machines never cut (comma separated)")}</span>
+          <input
+            value={form.allow_machines}
+            onChange={(e) => setForm({ ...form, allow_machines: e.target.value })}
+            placeholder="HOSP-BACKUP01"
+          />
+        </label>
+        <label>
+          <span>{t("Accounts never disabled (comma separated)")}</span>
+          <input
+            value={form.allow_accounts}
+            onChange={(e) => setForm({ ...form, allow_accounts: e.target.value })}
+            placeholder="svc-veeam, NILEHOPE\backup"
+          />
+        </label>
+        <div className="form-actions">
+          <button className="btn" type="submit" disabled={busy}>
+            <Save size={15} /> {t("Save panic-button settings")}
+          </button>
+        </div>
+      </form>
+
+      {!active && (
+        <div className="lockdown-engage">
+          <h3>{t("Lock down now")}</h3>
+          <p className="text-muted">
+            {t("This cuts every enrolled file server and disables the accounts you list. It asks once more before it runs.")}
+          </p>
+          <label>
+            <span>{t("Why (goes into the audit trail)")}</span>
+            <input
+              value={engage.reason}
+              onChange={(e) => setEngage({ ...engage, reason: e.target.value })}
+              placeholder={t("Encryption notes appearing on the finance share")}
+            />
+          </label>
+          <label>
+            <span>{t("Accounts to disable, one per line")}</span>
+            <textarea
+              rows={2}
+              value={engage.accounts}
+              onChange={(e) => setEngage({ ...engage, accounts: e.target.value })}
+              placeholder="NILEHOPE\ahmed"
+            />
+          </label>
+          <label>
+            <span>{t("Machines (empty means every enrolled server)")}</span>
+            <textarea
+              rows={2}
+              value={engage.devices}
+              onChange={(e) => setEngage({ ...engage, devices: e.target.value })}
+            />
+          </label>
+          {confirming ? (
+            <div className="lockdown-confirm" role="alert">
+              <p>
+                {t("Press once more: every enrolled file server drops its sessions and the named accounts are disabled.")}
+              </p>
+              <button className="btn danger" onClick={() => void start()} disabled={busy}>
+                <ShieldAlert size={15} /> {t("Yes, lock down now")}
+              </button>
+              <button className="btn secondary" onClick={() => setConfirming(false)} disabled={busy}>
+                {t("Cancel")}
+              </button>
+            </div>
+          ) : (
+            <div className="form-actions">
+              <button className="btn danger" onClick={() => setConfirming(true)} disabled={busy}>
+                <ShieldAlert size={15} /> {t("Lock down now")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function GaharPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -4478,6 +4754,8 @@ export default function Settings({ session }: { session: any }) {
       <BurstPanel />
 
       <ResponsePanel />
+
+      <LockdownPanel />
 
       <SignalsPanel />
 

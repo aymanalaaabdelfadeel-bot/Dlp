@@ -242,3 +242,26 @@ textarea:focus {
   margin: 0;
   overflow-x: auto;
 }
+
+/* Panic button: the one place on the settings page that has to read as a last resort. */
+.lockdown-active {
+  margin: 14px 0 18px;
+  padding: 14px 16px;
+  border: 1px solid #f0c9d9;
+  border-left: 4px solid var(--brand-deep, #7a1349);
+  background: var(--brand-soft, #fbebf6);
+  border-radius: 12px;
+}
+.lockdown-active h3 { margin: 0 0 6px; }
+.lockdown-engage { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line, #ece0e7); }
+.lockdown-engage h3 { margin: 0 0 4px; }
+.lockdown-confirm {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #f3c6c9;
+  background: #fdf3f3;
+  border-radius: 12px;
+}
+.lockdown-confirm p { margin: 0 0 10px; }
+.btn.danger { background: var(--brand-red, #c8102e); border-color: var(--brand-red, #c8102e); color: #fff; }
+.btn.danger:hover { filter: brightness(0.94); }
