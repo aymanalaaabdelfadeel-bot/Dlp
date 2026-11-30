@@ -3780,3 +3780,24 @@ td code {
   border-radius: 4px;
   background: #813d5f;
 }
+
+.enroll-role {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.75rem 0;
+}
+.enroll-command {
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--surface-2, #0f172a);
+  color: var(--text, #e2e8f0);
+  border-radius: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.85rem;
+  direction: ltr;
+  text-align: left;
+}
+.notice.warn {
+  border-color: #b45309;
+}

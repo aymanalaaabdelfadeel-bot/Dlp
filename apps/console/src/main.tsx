@@ -10,22 +10,13 @@ import React, {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  BrowserRouter,
-  NavLink,
-  Route,
-  Routes,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
-import {
   Activity,
+  AlertTriangle,
   ArrowDownToLine,
   ArrowRight,
   ArrowUpRight,
   Bell,
   Check,
-  Download,
-  ShieldAlert,
   CheckCheck,
   CheckCircle2,
   ChevronDown,
@@ -36,18 +27,18 @@ import {
   ClipboardCheck,
   Clock3,
   Database,
+  Download,
   ExternalLink,
   Eye,
   FileCheck2,
   FileClock,
-  Timer,
-  Undo2,
   FileText,
   Folder,
   FolderOpen,
   Globe2,
   HardDrive,
   HeartPulse,
+  KeyRound,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -62,15 +53,26 @@ import {
   Server,
   Settings2,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
   Terminal,
+  Timer,
   Trash2,
+  Undo2,
   Wifi,
   X,
   XCircle,
 } from "lucide-react";
+import {
+  BrowserRouter,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import "@fontsource-variable/inter";
 import "./style.css";
 import "./brand.css";
@@ -1543,8 +1545,69 @@ function Devices({ session }: { session: any }) {
     [agentPlatform, setAgentPlatform] = useState("windows"),
     [selected, setSelected] = useState<Row | null>(null),
     [enroll, setEnroll] = useState(false),
+    [enrollToken, setEnrollToken] = useState(""),
+    [enrollWindow, setEnrollWindow] = useState<any>(null),
+    [enrollBusy, setEnrollBusy] = useState(false),
+    [enrollError, setEnrollError] = useState(""),
+    [enrollCopied, setEnrollCopied] = useState(false),
+    [enrollFileserver, setEnrollFileserver] = useState(false),
     [cmd, setCmd] = useState("collect_logs"),
     [sending, setSending] = useState(false);
+  // The console address in the ready-made command is the one this browser is using. Deriving it
+  // server-side once put 172.17.18.97, Docker's bridge, into an operator's command and no device
+  // could reach it. What the browser loaded is the only address a device on this network can use.
+  const consoleAddress =
+    typeof window === "undefined" ? "" : window.location.origin;
+  const browserHost =
+    typeof window === "undefined" ? "" : window.location.hostname;
+  const addressProblem = /^(localhost|127\.|\[::1\]|0\.0\.0\.0)$/.test(
+    browserHost,
+  )
+    ? t(
+        "You are browsing on the console machine itself. A device cannot use this address: open the console by its network name first, then copy the command.",
+        "أنت تفتح الكونسول من نفس الجهاز. الأجهزة لا تستطيع استخدام هذا العنوان: افتح الكونسول باسمه على الشبكة أولاً ثم انسخ الأمر.",
+      )
+    : /^172\.(1[7-9]|2[0-9]|3[01])\./.test(browserHost)
+      ? t(
+          "This looks like a Docker or internal container address, which devices cannot reach. Open the console by its server name or IP and copy the command again.",
+          "يبدو أنه عنوان داخلي أو عنوان Docker، والأجهزة لا تصل إليه. افتح الكونسول باسم الخادم أو عنوانه ثم انسخ الأمر مرة أخرى.",
+        )
+      : "";
+  const installCommand =
+    enrollToken && consoleAddress
+      ? `.\\Setup-FileGuard.cmd -ServerUrl "${consoleAddress}" -EnrollToken "${enrollToken}"${enrollFileserver ? " -Role fileserver" : ""}`
+      : "";
+  const loadEnrollment = useCallback(async () => {
+    try {
+      setEnrollWindow(await api("/enrollment"));
+      setEnrollError("");
+    } catch (e) {
+      setEnrollError((e as Error).message);
+    }
+  }, []);
+  async function issueEnrollment() {
+    setEnrollBusy(true);
+    setEnrollError("");
+    setEnrollCopied(false);
+    try {
+      const opened = await api("/enrollment/open", {
+        method: "POST",
+        body: JSON.stringify({ hours: 24 }),
+      });
+      setEnrollToken(opened.token || "");
+      setEnrollWindow(opened);
+    } catch (e) {
+      setEnrollError((e as Error).message);
+    } finally {
+      setEnrollBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (!enroll) return;
+    setEnrollToken("");
+    setEnrollCopied(false);
+    void loadEnrollment();
+  }, [enroll, loadEnrollment]);
   useEffect(() => {
     setQuery(new URLSearchParams(location.search).get("q") || "");
   }, [location.search]);
@@ -2024,27 +2087,92 @@ function Devices({ session }: { session: any }) {
                   <ShieldCheck size={18} />
                   <p>
                     {t(
-                      "Use a trusted HTTPS console address on your hospital network. The enrollment token is entered locally.",
-                      "استخدم عنوان HTTPS موثوقاً وأدخل رمز التسجيل محلياً.",
+                      "Copy the command below into the folder you unzipped on the device. It carries this console's address and this device's enrollment token, so the installer asks nothing.",
+                      "انسخ الأمر التالي داخل المجلد الذي فككت ضغطه على الجهاز. فيه عنوان الكونسول ورمز تسجيل هذا الجهاز، فالمثبّت لا يسأل عن شيء.",
                     )}
                   </p>
                 </div>
                 <ol>
                   <li>
-                    {t("Copy the supplied")} <code>agent</code> {t("folder to the Windows computer.")}
+                    {t("Download the Windows agent and unzip it on the device.")}
                   </li>
-                  <li>{t("Open an elevated PowerShell window.")}</li>
                   <li>
-                    {t("Run the installer with your console URL and enrollment token.")}
+                    {t(
+                      "Copy the command, then run it in an elevated PowerShell window opened in that folder.",
+                    )}
                   </li>
                 </ol>
-                <pre>
-                  {
-                    '.\\Install-LocalAgent.ps1 `\n  -ServerUrl "https://fileguard.example.local" `\n  -EnrollToken $token -Ring pilot'
-                  }
-                </pre>
+                {enrollWindow?.open && (
+                  <p className="helper">
+                    {t(
+                      "Enrollment is open until",
+                      "التسجيل مفتوح حتى",
+                    )}{" "}
+                    {new Date(enrollWindow.expires_at).toLocaleString()}
+                    {". "}
+                    {t(
+                      "The token is shown once, is the same for every device enrolled in this window, and stops working when the window closes or you open a new one.",
+                      "الرمز يظهر مرة واحدة، وهو نفسه لكل جهاز يسجّل في هذه النافذة، ويتوقف عن العمل بإغلاقها أو بفتح نافذة جديدة.",
+                    )}
+                  </p>
+                )}
+                <label className="helper enroll-role">
+                  <input
+                    type="checkbox"
+                    checked={enrollFileserver}
+                    onChange={(e) => setEnrollFileserver(e.target.checked)}
+                  />
+                  {t(
+                    "This device is the file server that keeps recovery copies",
+                    "هذا الجهاز هو خادم الملفات الذي يحتفظ بنسخ الاستعادة",
+                  )}
+                </label>
+                {!enrollToken ? (
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={enrollBusy}
+                    onClick={() => void issueEnrollment()}
+                  >
+                    <KeyRound size={15} />
+                    {enrollWindow?.open
+                      ? t("Get the install command", "احصل على أمر التثبيت")
+                      : t(
+                          "Open enrollment and get the command",
+                          "افتح التسجيل واحصل على الأمر",
+                        )}
+                  </button>
+                ) : (
+                  <>
+                    <pre className="enroll-command">{installCommand}</pre>
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => {
+                        void navigator.clipboard
+                          ?.writeText(installCommand)
+                          .then(() => setEnrollCopied(true));
+                      }}
+                    >
+                      <ArrowDownToLine size={15} />
+                      {enrollCopied
+                        ? t("Copied", "تم النسخ")
+                        : t("Copy the command", "انسخ الأمر")}
+                    </button>
+                  </>
+                )}
+                {enrollError && <p className="form-error">{enrollError}</p>}
+                {addressProblem && (
+                  <div className="notice warn">
+                    <AlertTriangle size={18} />
+                    <p>{addressProblem}</p>
+                  </div>
+                )}
                 <p className="helper">
-                  {t("For EXAMPLE-FILE01, add")} <code>{t("-Role fileserver")}</code> {t("to forward share audit metadata. Once enrolled, its heartbeat should appear within 90 seconds.")}
+                  {t(
+                    "A device that already enrolled keeps its own key and needs no token again. Opening enrollment again replaces the token that was shown before.",
+                    "الجهاز المسجّل من قبل يحتفظ بمفتاحه ولا يحتاج رمزاً مرة أخرى. فتح التسجيل مرة أخرى يستبدل الرمز الذي ظهر قبله.",
+                  )}
                 </p>
               </>
             )}
