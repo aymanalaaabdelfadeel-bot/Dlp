@@ -40,6 +40,7 @@ import {
   Eye,
   FileCheck2,
   FileClock,
+  Undo2,
   FileText,
   Folder,
   FolderOpen,
@@ -74,6 +75,7 @@ import "./style.css";
 import "./brand.css";
 import { api, clock, relative, type Row } from "./api";
 import Recovery from "./Recovery";
+import Restore from "./Restore";
 import Uploads from "./Uploads";
 import Users from "./Users";
 import Settings, { PasswordGate } from "./Settings";
@@ -543,6 +545,7 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
 const navItems = [
   { path: "/", icon: LayoutDashboard, en: "Overview", ar: "نظرة عامة" },
   { path: "/recovery", icon: FileClock, en: "Recovery & versions", ar: "الاستعادة والإصدارات" },
+  { path: "/restore", icon: Undo2, en: "Restore my files", ar: "استعادة ملفاتي" },
   { path: "/uploads", icon: FileCheck2, en: "Upload approvals", ar: "موافقات الرفع" },
   { path: "/devices", icon: Monitor, en: "Devices", ar: "الأجهزة" },
   {
@@ -799,6 +802,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
           <Routes>
             <Route path="/" element={<Overview session={session} />} />
             <Route path="/recovery" element={<Recovery />} />
+            <Route path="/restore" element={<Restore session={session} />} />
             <Route path="/uploads" element={<Uploads enabled={Boolean(session.upload_approval_enabled)} />} />
             <Route path="/devices" element={<Devices session={session} />} />
             <Route path="/activity" element={<FileActivity />} />

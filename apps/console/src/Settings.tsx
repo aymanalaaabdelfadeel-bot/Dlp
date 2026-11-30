@@ -18,6 +18,7 @@ import {
   PieChart,
   FileText,
   Download,
+  Undo2,
 } from "lucide-react";
 import { api, clock, relative, type Row } from "./api";
 import { useLang } from "./lang";
@@ -3632,6 +3633,234 @@ function DrillPanel() {
 }
 
 /** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
+function RestorePanel() {
+  const { t } = useLang();
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState({
+    enabled: false,
+    window_days: 30,
+    daily_files: 20,
+    approval_over: 20,
+    folder: "Restored",
+  });
+  const [scopes, setScopes] = useState<Record<string, string>>({});
+  const [account, setAccount] = useState(""),
+    [prefixes, setPrefixes] = useState("");
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const value = await api("/restore/settings");
+      setData(value);
+      setForm({
+        enabled: Boolean(value.settings.enabled),
+        window_days: Number(value.settings.window_days || 30),
+        daily_files: Number(value.settings.daily_files || 20),
+        approval_over: Number(value.settings.approval_over || 20),
+        folder: value.settings.folder || "Restored",
+      });
+      const grouped: Record<string, string[]> = {};
+      for (const row of value.scopes || [])
+        grouped[row.account] = [...(grouped[row.account] || []), row.prefix];
+      setScopes(Object.fromEntries(Object.entries(grouped).map(([name, list]) => [name, list.join(", ")])));
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  function addScope() {
+    const name = account.trim();
+    if (!name) return;
+    setScopes({ ...scopes, [name]: prefixes });
+    setAccount("");
+    setPrefixes("");
+  }
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const payload: Record<string, string[]> = {};
+      for (const [name, list] of Object.entries(scopes))
+        payload[name] = list
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean);
+      await api("/restore/settings", {
+        method: "POST",
+        body: JSON.stringify({ ...form, scopes: payload }),
+      });
+      setNotice("Restore settings saved. Each person sees their new folders on their next visit.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Self-service restore")}</h2>
+          <p>
+            {t("A person brings back their own deleted file from a page of their own, without asking IT. They only ever see the folders mapped to their account, and only inside the window below. Past the daily allowance the request waits for an approver instead.")}
+          </p>
+        </div>
+        <Undo2 size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(notice)}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={form.enabled}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>{t("Let people restore their own files")}</span>
+        </label>
+        <label>
+          <span>{t("How many days back a person may restore")}</span>
+          <input
+            type="number"
+            min={1}
+            max={data?.settings?.max_window || 365}
+            value={form.window_days}
+            onChange={(e) => setForm({ ...form, window_days: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          <span>{t("Files a person may restore a day")}</span>
+          <input
+            type="number"
+            min={1}
+            max={data?.settings?.max_daily_files || 500}
+            value={form.daily_files}
+            onChange={(e) => setForm({ ...form, daily_files: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          <span>{t("Above this many in a day, an approver decides")}</span>
+          <input
+            type="number"
+            min={1}
+            max={data?.settings?.max_daily_files || 500}
+            value={form.approval_over}
+            onChange={(e) => setForm({ ...form, approval_over: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          <span>{t("Folder the restored copy lands in")}</span>
+          <input
+            value={form.folder}
+            onChange={(e) => setForm({ ...form, folder: e.target.value })}
+            placeholder="Restored"
+          />
+        </label>
+        <div className="scope-editor">
+          <h3>{t("Which folders each account may recover")}</h3>
+          <p className="muted">
+            {t("An account with no folder mapped sees an empty page. Paths are relative to the protected share, and a scope covers everything below it.")}
+          </p>
+          <table className="recovery-table">
+            <thead>
+              <tr>
+                <th>{t("Account")}</th>
+                <th>{t("Folder scopes, separated by commas")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(scopes).map(([name, list]) => (
+                <tr key={name}>
+                  <td>
+                    <code>{name}</code>
+                  </td>
+                  <td>
+                    <input
+                      aria-label={`${name} ${t("folder scopes")}`}
+                      value={list}
+                      onChange={(e) => setScopes({ ...scopes, [name]: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      onClick={() => {
+                        const next = { ...scopes };
+                        delete next[name];
+                        setScopes(next);
+                      }}
+                    >
+                      {t("Remove")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              <tr>
+                <td>
+                  <input
+                    aria-label={t("Account to add")}
+                    placeholder={t("Account, e.g. ahmed")}
+                    value={account}
+                    onChange={(e) => setAccount(e.target.value)}
+                  />
+                </td>
+                <td>
+                  <input
+                    aria-label={t("Folders for the new account")}
+                    placeholder={t("Finance, Finance/2026")}
+                    value={prefixes}
+                    onChange={(e) => setPrefixes(e.target.value)}
+                  />
+                </td>
+                <td>
+                  <button type="button" className="btn secondary" onClick={addScope}>
+                    {t("Add")}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <button className="btn save-restore" disabled={busy}>
+          <Undo2 size={15} /> {t("Save restore settings")}
+        </button>
+      </form>
+      <p className="muted restore-note">
+        {t("The console never touches the file. A restore is queued for the file server, which performs it on its next heartbeat and reports back whether the copy verified. Every request is in the audit trail under the person's own name.")}
+      </p>
+    </section>
+  );
+}
+
 function OffsitePanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -4916,6 +5145,8 @@ export default function Settings({ session }: { session: any }) {
       <GaharPanel />
 
       <OffsitePanel />
+
+      <RestorePanel />
 
       <DrillPanel />
 

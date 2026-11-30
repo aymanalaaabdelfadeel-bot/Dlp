@@ -265,3 +265,37 @@ textarea:focus {
 .lockdown-confirm p { margin: 0 0 10px; }
 .btn.danger { background: var(--brand-red, #c8102e); border-color: var(--brand-red, #c8102e); color: #fff; }
 .btn.danger:hover { filter: brightness(0.94); }
+
+/* Self-service restore: the action row under the file table, and the scope editor in Settings. */
+.restore-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+}
+.restore-actions small {
+  color: var(--ink-soft, #5b6472);
+}
+.scope-editor {
+  display: grid;
+  gap: 10px;
+  padding-top: 8px;
+}
+.scope-editor h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.scope-editor table input {
+  width: 100%;
+}
+.scope-editor .recovery-table td {
+  vertical-align: middle;
+}
+
+.settings-form .btn.save-restore {
+  justify-self: start;
+}
+.restore-note {
+  margin-top: 12px;
+}
