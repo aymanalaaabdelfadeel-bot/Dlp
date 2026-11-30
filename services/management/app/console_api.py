@@ -652,6 +652,31 @@ def whatsapp_test():
     return jsonify(result, recent=whatsapp.recent(20))
 
 
+@console.get("/afterhours")
+@requires("approver")
+def afterhours_get():
+    from . import afterhours
+
+    return jsonify(
+        settings=afterhours.current(),
+        recent=afterhours.recent(10),
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/afterhours")
+@requires("approver")
+def afterhours_save():
+    from . import afterhours
+
+    try:
+        settings = afterhours.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
 @console.get("/usage-settings")
 @requires("approver")
 def usage_settings_get():

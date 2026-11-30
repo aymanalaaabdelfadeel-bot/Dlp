@@ -139,3 +139,14 @@ CREATE TABLE IF NOT EXISTS whatsapp_log (
   id {PK}, ts VARCHAR(40) NOT NULL, kind VARCHAR(24) NOT NULL, device VARCHAR(63) NOT NULL DEFAULT '',
   recipient VARCHAR(32) NOT NULL DEFAULT '', state VARCHAR(12) NOT NULL DEFAULT '',
   detail VARCHAR(300) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS afterhours_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 1, work_start_hour INTEGER NOT NULL DEFAULT 8,
+  work_end_hour INTEGER NOT NULL DEFAULT 19, weekend_days VARCHAR(16) NOT NULL DEFAULT '4,5',
+  weekend_all_day INTEGER NOT NULL DEFAULT 1, timezone VARCHAR(64) NOT NULL DEFAULT 'Africa/Cairo',
+  min_files INTEGER NOT NULL DEFAULT 5, cooldown_minutes INTEGER NOT NULL DEFAULT 120,
+  allow_accounts TEXT NOT NULL DEFAULT '', allow_machines TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS afterhours_state (
+  id {PK}, device VARCHAR(63) NOT NULL, account VARCHAR(160) NOT NULL,
+  alerted_at VARCHAR(40) NOT NULL, files INTEGER NOT NULL DEFAULT 0,
+  detail VARCHAR(300) NOT NULL DEFAULT '');

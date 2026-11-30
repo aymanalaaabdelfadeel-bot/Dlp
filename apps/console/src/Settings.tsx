@@ -1892,6 +1892,285 @@ function WhatsAppPanel() {
   );
 }
 
+const AFTERHOURS_DEFAULTS = {
+  enabled: true,
+  work_start_hour: 8,
+  work_end_hour: 19,
+  timezone: "Africa/Cairo",
+  weekend_days: [4, 5],
+  weekend_all_day: true,
+  min_files: 5,
+  cooldown_minutes: 120,
+  allow_accounts_text: "",
+  allow_machines_text: "",
+};
+
+const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** Access while the hospital is closed: quiet when it is a night shift, loud when it is not. */
+function AfterHoursPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>(AFTERHOURS_DEFAULTS);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/afterhours");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        work_start_hour: result.settings.work_start_hour,
+        work_end_hour: result.settings.work_end_hour,
+        timezone: result.settings.timezone,
+        weekend_days: result.settings.weekend_days,
+        weekend_all_day: result.settings.weekend_all_day,
+        min_files: result.settings.min_files,
+        cooldown_minutes: result.settings.cooldown_minutes,
+        allow_accounts_text: (result.settings.allow_accounts || []).join("\n"),
+        allow_machines_text: (result.settings.allow_machines || []).join("\n"),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  function toggleDay(day: number) {
+    const days = new Set<number>(form.weekend_days || []);
+    if (days.has(day)) days.delete(day);
+    else days.add(day);
+    setForm({ ...form, weekend_days: [...days].sort((a, b) => a - b) });
+  }
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/afterhours", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: form.enabled,
+          work_start_hour: Number(form.work_start_hour),
+          work_end_hour: Number(form.work_end_hour),
+          timezone: form.timezone,
+          weekend_days: form.weekend_days,
+          weekend_all_day: form.weekend_all_day,
+          min_files: Number(form.min_files),
+          cooldown_minutes: Number(form.cooldown_minutes),
+          allow_accounts: String(form.allow_accounts_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+          allow_machines: String(form.allow_machines_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+        }),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setNotice("After-hours settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const recent = data?.recent || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>After-hours access</h2>
+          <p>
+            Work outside the hospital's hours, by account and server. A burst is loud; an account
+            reading two hundred patient files at 3 AM is quiet, and this is where it shows.
+          </p>
+        </div>
+        <CalendarClock size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Report access outside working hours</span>
+        </label>
+        <div className="inline-row">
+          <label>
+            <span>Working day starts (hour, 0-23)</span>
+            <input
+              type="number"
+              min={0}
+              max={23}
+              value={form.work_start_hour}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, work_start_hour: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Ends</span>
+            <input
+              type="number"
+              min={0}
+              max={23}
+              value={form.work_end_hour}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, work_end_hour: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Time zone</span>
+            <input
+              type="text"
+              value={form.timezone}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+            />
+          </label>
+        </div>
+        <label>
+          <span>Weekend days</span>
+          <div className="inline-row">
+            {DAY_LABELS.map((name, index) => (
+              <label key={name} className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={(form.weekend_days || []).includes(index)}
+                  disabled={!canEdit}
+                  onChange={() => toggleDay(index)}
+                />
+                <span>{name}</span>
+              </label>
+            ))}
+          </div>
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.weekend_all_day)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, weekend_all_day: e.target.checked })}
+          />
+          <span>All weekend access counts, not only outside the hours above</span>
+        </label>
+        <div className="inline-row">
+          <label>
+            <span>Files before it reports</span>
+            <input
+              type="number"
+              min={1}
+              value={form.min_files}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, min_files: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Repeat at most every (minutes)</span>
+            <input
+              type="number"
+              min={15}
+              value={form.cooldown_minutes}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, cooldown_minutes: e.target.value })}
+            />
+          </label>
+        </div>
+        <label>
+          <span>Accounts that are expected at night, one per line (backup jobs, night shift)</span>
+          <textarea
+            rows={3}
+            placeholder="NILEHOPE\svc-veeam"
+            value={form.allow_accounts_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, allow_accounts_text: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>Machines where night work is normal, one per line</span>
+          <textarea
+            rows={2}
+            placeholder="HOSP-BACKUP01"
+            value={form.allow_machines_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, allow_machines_text: e.target.value })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save after-hours settings
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          Times are read in the hospital's time zone, not the server's. Night shifts, month-end
+          close and IT maintenance all look like this: the alert names the account, the server and
+          the folder, and the decision stays with you.
+        </p>
+      </form>
+      {recent.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 16 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>WHEN</th>
+                <th>SERVER</th>
+                <th>WHAT WAS SEEN</th>
+                <th>NOTIFIED</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((row: Row) => (
+                <tr key={row.id}>
+                  <td className="text-muted nowrap">{clock(row.ts)}</td>
+                  <td>{row.device}</td>
+                  <td>{row.detail}</td>
+                  <td className="text-muted">{row.notified}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ScanPanel() {
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
@@ -2581,6 +2860,8 @@ export default function Settings({ session }: { session: any }) {
       <SignalsPanel />
 
       <WhatsAppPanel />
+
+      <AfterHoursPanel />
 
       <CanaryPanel />
 

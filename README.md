@@ -139,6 +139,27 @@ decides when the console shows a machine offline, so the page and the mail never
 monitor agent heartbeats every 10 seconds so a 30-second threshold does not flap; the recovery worker
 heartbeats every 5 seconds.
 
+## After-hours access
+
+A burst is loud; an account reading two hundred patient files at 3 AM is quiet. Settings ->
+**After-hours access** watches the event stream the agents already send and reports an account
+working while the hospital is closed.
+
+The working day (08:00-19:00 by default), the weekend days (Friday and Saturday, as in Egypt) and
+the time zone (`Africa/Cairo`) are settings, read in the hospital's clock rather than the server's.
+A working day that crosses midnight is handled: 22:00-06:00 means exactly that. All weekend access
+counts, not only the hours outside the working day, because a closed hospital has no shift.
+
+Three things keep it from becoming noise: a minimum file count (5 by default), a per-account
+cooldown (120 minutes), and two allowlists - accounts that are expected at night (`svc-veeam`) and
+machines where night work is normal (a backup host). The alert names the account, the server, the
+file count, the time range and the folder, and travels the same channels as a burst: console, email,
+and WhatsApp when that is switched on. It is recorded as `afterhours.detected` and appears in the
+console's open-alert banner until it is acknowledged.
+
+It is an alert, not a block: night shifts, month-end close and maintenance all look like this, which
+is why the message says what was seen and leaves the decision alone.
+
 ## WhatsApp alerts
 
 The burst alert and the standalone signals can also reach a phone. Settings -> **WhatsApp alerts**
