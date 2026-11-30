@@ -3784,6 +3784,230 @@ function DigestPanel() {
   );
 }
 
+function AttendancePanel() {
+  const { t } = useLang();
+  const [state, setState] = useState<any>(null);
+  const [mapping, setMapping] = useState<any[]>([]);
+  const [unmapped, setUnmapped] = useState<any[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const value = await api("/attendance");
+      setState(value.settings);
+      setMapping(value.mapping || []);
+      setUnmapped(value.unmapped || []);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save(values: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      setState(
+        await api("/attendance", {
+          method: "POST",
+          body: JSON.stringify({
+            enabled: state?.enabled,
+            folder: state?.folder,
+            pattern: state?.pattern,
+            keep_days: state?.keep_days,
+            ...values,
+          }),
+        }),
+      );
+      setNotice("Attendance settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importNow() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const value = await api("/attendance/import", { method: "POST", body: JSON.stringify({}) });
+      setNotice(value.result?.result || "Import finished.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function mapClock(clockId: string) {
+    const account = (names[clockId] || "").trim();
+    if (!account) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const value = await api("/attendance/map", {
+        method: "POST",
+        body: JSON.stringify({ clock_id: clockId, account }),
+      });
+      setMapping(value.mapping || []);
+      setUnmapped(value.unmapped || []);
+      setNotice(`${clockId} is now ${account}.`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Attendance feed")}</h2>
+          <p>
+            {t("After-hours watching needs to know when each person is really at work. The fingerprint terminals already know. Their software writes an attendance export on a schedule, and this reads that folder: no database password, no connection to the terminal itself. A clocking ID without a name is kept and listed below, never guessed.")}
+          </p>
+        </div>
+        <CalendarClock size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(notice)}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save({});
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(state?.enabled)}
+            onChange={(e) => void save({ enabled: e.target.checked })}
+          />
+          <span>{t("Read the attendance export")}</span>
+        </label>
+        <label>
+          {t("Folder the export lands in")}
+          <input
+            value={state?.folder || ""}
+            placeholder="\\\\SRV01\\Attendance"
+            onChange={(e) => setState({ ...state, folder: e.target.value })}
+            onBlur={(e) => void save({ folder: e.target.value })}
+          />
+        </label>
+        <label>
+          {t("File patterns, comma separated")}
+          <input
+            value={state?.pattern || ""}
+            onChange={(e) => setState({ ...state, pattern: e.target.value })}
+            onBlur={(e) => void save({ pattern: e.target.value })}
+          />
+        </label>
+        <label>
+          {t("Keep attendance for (days)")}
+          <input
+            type="number"
+            min={7}
+            max={3650}
+            value={Number(state?.keep_days ?? 90)}
+            onChange={(e) => setState({ ...state, keep_days: Number(e.target.value) })}
+            onBlur={(e) => void save({ keep_days: Number(e.target.value) })}
+          />
+        </label>
+        <div className="form-actions">
+          <button className="btn save-attendance" disabled={busy}>
+            <Save size={15} /> {t("Save attendance settings")}
+          </button>
+          <button
+            type="button"
+            className="btn ghost import-attendance"
+            disabled={busy}
+            onClick={() => void importNow()}
+          >
+            <RefreshCw size={15} /> {t("Read the folder now")}
+          </button>
+        </div>
+        {state?.last_import_at ? (
+          <p className="muted">
+            {t("Last read")}: {clock(state.last_import_at)} · {state.last_result}
+          </p>
+        ) : null}
+      </form>
+
+      {unmapped.length > 0 && (
+        <>
+          <h3>{t("Clocking IDs waiting for a name")}</h3>
+          <table className="recovery-table">
+            <thead>
+              <tr>
+                <th>{t("Clocking ID")}</th>
+                <th>{t("Punches")}</th>
+                <th>{t("Last seen")}</th>
+                <th>{t("Windows account")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {unmapped.map((row) => (
+                <tr key={row.clock_id}>
+                  <td>
+                    <code>{row.clock_id}</code>
+                  </td>
+                  <td>{row.punches}</td>
+                  <td>{clock(row.last)}</td>
+                  <td>
+                    <input
+                      value={names[row.clock_id] || ""}
+                      placeholder="NILEHOPE\\ahmed"
+                      onChange={(e) => setNames({ ...names, [row.clock_id]: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn ghost map-clock"
+                      disabled={busy}
+                      onClick={() => void mapClock(row.clock_id)}
+                    >
+                      {t("Map")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {mapping.length > 0 && (
+        <p className="muted">
+          {t("Mapped")}: {mapping.map((row) => `${row.clock_id} → ${row.account}`).join(" · ")}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function SnoopPanel() {
   const { t } = useLang();
   const [state, setState] = useState<any>(null);
@@ -6087,6 +6311,8 @@ export default function Settings({ session }: { session: any }) {
       <AdAlertsPanel />
 
       <SnoopPanel />
+
+      <AttendancePanel />
 
       <RestorePanel />
 
