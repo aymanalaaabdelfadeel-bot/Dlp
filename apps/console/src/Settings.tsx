@@ -1904,6 +1904,7 @@ const AFTERHOURS_DEFAULTS = {
   cooldown_minutes: 120,
   allow_accounts_text: "",
   allow_machines_text: "",
+  overrides: [] as Row[],
 };
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -1932,6 +1933,13 @@ function AfterHoursPanel() {
         cooldown_minutes: result.settings.cooldown_minutes,
         allow_accounts_text: (result.settings.allow_accounts || []).join("\n"),
         allow_machines_text: (result.settings.allow_machines || []).join("\n"),
+        overrides: (result.settings.overrides || []).map((row: Row) => ({
+          account: row.account,
+          work_start_hour: row.work_start_hour,
+          work_end_hour: row.work_end_hour,
+          days_text: (row.weekend_days || []).join(","),
+          note: row.note || "",
+        })),
       });
       setError("");
     } catch (e) {
@@ -1975,6 +1983,18 @@ function AfterHoursPanel() {
             .split("\n")
             .map((line: string) => line.trim())
             .filter(Boolean),
+          overrides: (form.overrides || [])
+            .filter((row: Row) => String(row.account || "").trim())
+            .map((row: Row) => ({
+              account: String(row.account).trim(),
+              work_start_hour: Number(row.work_start_hour),
+              work_end_hour: Number(row.work_end_hour),
+              weekend_days: String(row.days_text || "")
+                .split(",")
+                .map((day: string) => Number(day.trim()))
+                .filter((day: number) => Number.isInteger(day) && day >= 0 && day <= 6),
+              note: row.note || "",
+            })),
         }),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
@@ -2105,6 +2125,139 @@ function AfterHoursPanel() {
               onChange={(e) => setForm({ ...form, cooldown_minutes: e.target.value })}
             />
           </label>
+        </div>
+        <div>
+          <span className="field-label">Per-person shifts (each one replaces the hours above)</span>
+          <div className="table-scroll" style={{ marginTop: 8 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>ACCOUNT</th>
+                  <th>FROM</th>
+                  <th>TO</th>
+                  <th>WEEKEND DAYS</th>
+                  <th>NOTE</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {(form.overrides || []).map((row: Row, index: number) => (
+                  <tr key={index}>
+                    <td>
+                      <input
+                        type="text"
+                        placeholder="NILEHOPE\mona"
+                        value={row.account}
+                        disabled={!canEdit}
+                        onChange={(e) => {
+                          const rows = [...(form.overrides || [])];
+                          rows[index] = { ...rows[index], account: e.target.value };
+                          setForm({ ...form, overrides: rows });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        max={23}
+                        value={row.work_start_hour}
+                        disabled={!canEdit}
+                        onChange={(e) => {
+                          const rows = [...(form.overrides || [])];
+                          rows[index] = { ...rows[index], work_start_hour: e.target.value };
+                          setForm({ ...form, overrides: rows });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        max={23}
+                        value={row.work_end_hour}
+                        disabled={!canEdit}
+                        onChange={(e) => {
+                          const rows = [...(form.overrides || [])];
+                          rows[index] = { ...rows[index], work_end_hour: e.target.value };
+                          setForm({ ...form, overrides: rows });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        placeholder="4,5"
+                        value={row.days_text}
+                        disabled={!canEdit}
+                        onChange={(e) => {
+                          const rows = [...(form.overrides || [])];
+                          rows[index] = { ...rows[index], days_text: e.target.value };
+                          setForm({ ...form, overrides: rows });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        placeholder="night shift"
+                        value={row.note}
+                        disabled={!canEdit}
+                        onChange={(e) => {
+                          const rows = [...(form.overrides || [])];
+                          rows[index] = { ...rows[index], note: e.target.value };
+                          setForm({ ...form, overrides: rows });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      {canEdit && (
+                        <button
+                          className="btn secondary"
+                          type="button"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              overrides: (form.overrides || []).filter(
+                                (_: Row, at: number) => at !== index,
+                              ),
+                            })
+                          }
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {canEdit && (
+            <button
+              className="btn secondary"
+              type="button"
+              style={{ marginTop: 8 }}
+              onClick={() =>
+                setForm({
+                  ...form,
+                  overrides: [
+                    ...(form.overrides || []),
+                    {
+                      account: "",
+                      work_start_hour: 19,
+                      work_end_hour: 7,
+                      days_text: (form.weekend_days || []).join(","),
+                      note: "",
+                    },
+                  ],
+                })
+              }
+            >
+              <Plus size={14} />
+              Add a shift
+            </button>
+          )}
         </div>
         <label>
           <span>Accounts that are expected at night, one per line (backup jobs, night shift)</span>

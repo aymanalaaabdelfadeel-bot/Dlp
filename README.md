@@ -185,6 +185,11 @@ the time zone (`Africa/Cairo`) are settings, read in the hospital's clock rather
 A working day that crosses midnight is handled: 22:00-06:00 means exactly that. All weekend access
 counts, not only the hours outside the working day, because a closed hospital has no shift.
 
+Night staff do not work the hospital's hours. **Per-person shifts** give an account its own start
+and end (19:00-07:00 for a nurse, say) and, if it differs, its own weekend days: that account is then
+judged against its own shift, and work outside it still alerts. The allowlist stays for the cases
+that should never alert at all (`svc-veeam`).
+
 Three things keep it from becoming noise: a minimum file count (5 by default), a per-account
 cooldown (120 minutes), and two allowlists - accounts that are expected at night (`svc-veeam`) and
 machines where night work is normal (a backup host). The alert names the account, the server, the

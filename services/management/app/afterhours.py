@@ -5,9 +5,14 @@ it is exactly what the files look like on the way out. This watches the event st
 already send, in the hospital's own time zone, and says when an account works while the hospital is
 closed.
 
+Night staff do not work the hospital's hours, they work their own. A per-account override gives an
+account its real shift (and, if it differs, its own weekend), so a nurse on 19:00-07:00 is judged
+against 19:00-07:00 and activity outside that shift still alerts. Accounts without an override use
+the hospital-wide hours; the allowlists stay for the cases that should never alert at all.
+
 It is an alert, not a block. Night shifts, month-end close, backups and IT maintenance all produce
-after-hours access, which is why there is a minimum file count, a per-account cooldown, and two
-allowlists - accounts and machines - before anything is mailed.
+after-hours access, which is why there is a minimum file count, a per-account cooldown, the
+overrides, and two allowlists - accounts and machines - before anything is mailed.
 
 The alert travels the same two channels a burst does: console and email, plus WhatsApp when that is
 switched on.
@@ -77,7 +82,22 @@ def current():
         "updated_by": row["updated_by"],
         "day_names": list(DAY_NAMES),
         "window_minutes": WINDOW_MINUTES,
+        "overrides": overrides(),
     }
+
+
+def overrides():
+    """The accounts whose shift is not the hospital's."""
+    return [
+        {
+            "account": row["account"],
+            "work_start_hour": int(row["work_start_hour"]),
+            "work_end_hour": int(row["work_end_hour"]),
+            "weekend_days": _days(row["weekend_days"]),
+            "note": row["note"],
+        }
+        for row in db.q("SELECT * FROM afterhours_overrides ORDER BY account")
+    ]
 
 
 def normalize(payload):
@@ -112,6 +132,7 @@ def normalize(payload):
     weekend = payload.get("weekend_days", list(DEFAULT_WEEKEND))
     if not isinstance(weekend, list) or any(not isinstance(day, int) or not 0 <= day <= 6 for day in weekend):
         raise ValueError("Send the weekend days as weekday numbers, Monday = 0.")
+    cleaned_overrides = _clean_overrides(payload.get("overrides"))
     accounts = [str(item).strip()[:160] for item in payload.get("allow_accounts") or []][:MAX_ALLOW]
     machines = [str(item).strip()[:63] for item in payload.get("allow_machines") or []][:MAX_ALLOW]
     return {
@@ -125,7 +146,55 @@ def normalize(payload):
         "cooldown_minutes": cooldown,
         "allow_accounts": ",".join(item for item in accounts if item),
         "allow_machines": ",".join(item for item in machines if item),
+        "overrides": cleaned_overrides,
     }
+
+
+def _clean_overrides(values):
+    """One shift per account. An override replaces the hospital hours, it does not add to them."""
+    if values is None:
+        return None
+    if not isinstance(values, list):
+        raise ValueError("Send the per-account shifts as a list.")
+    if len(values) > 200:
+        raise ValueError("Keep at most 200 per-account shifts.")
+    cleaned = []
+    seen = set()
+    for raw in values:
+        if not isinstance(raw, dict):
+            raise ValueError("Each per-account shift is an object with an account and its hours.")
+        account = str(raw.get("account", "")).strip()[:160]
+        if not account:
+            raise ValueError("Every per-account shift needs an account name.")
+        if account.lower() in seen:
+            raise ValueError(f"'{account}' has two shifts; keep one.")
+        seen.add(account.lower())
+        try:
+            start = int(raw.get("work_start_hour", 19))
+            end = int(raw.get("work_end_hour", 7))
+        except (TypeError, ValueError):
+            raise ValueError(f"The shift for {account} needs whole hours.") from None
+        if not 0 <= start <= 23 or not 0 <= end <= 23:
+            raise ValueError(f"The shift for {account} must use hours 0-23.")
+        if start == end:
+            raise ValueError(f"The shift for {account} needs a start and an end that differ.")
+        days = raw.get("weekend_days")
+        if days is None:
+            days = list(DEFAULT_WEEKEND)
+        if not isinstance(days, list) or any(
+            not isinstance(day, int) or not 0 <= day <= 6 for day in days
+        ):
+            raise ValueError(f"Send the weekend days for {account} as weekday numbers, Monday = 0.")
+        cleaned.append(
+            {
+                "account": account,
+                "work_start_hour": start,
+                "work_end_hour": end,
+                "weekend_days": sorted(set(days)),
+                "note": str(raw.get("note", ""))[:120],
+            }
+        )
+    return cleaned
 
 
 def save(payload, actor):
@@ -143,12 +212,25 @@ def save(payload, actor):
                 values["allow_machines"], audit.now(), actor,
             ),
         )
+        if values["overrides"] is not None:
+            db.q("DELETE FROM afterhours_overrides")
+            for override in values["overrides"]:
+                db.q(
+                    "INSERT INTO afterhours_overrides (account,work_start_hour,work_end_hour,"
+                    "weekend_days,note,updated_at,updated_by) VALUES (?,?,?,?,?,?,?)",
+                    (
+                        override["account"], override["work_start_hour"], override["work_end_hour"],
+                        ",".join(str(day) for day in override["weekend_days"]), override["note"],
+                        audit.now(), actor,
+                    ),
+                )
         audit.log(
             actor, "afterhours.settings.save", "after-hours access",
             ("on" if values["enabled"] else "off")
             + f", work {values['work_start_hour']:02d}-{values['work_end_hour']:02d} "
             + values["timezone"]
-            + f", {values['min_files']} file(s)",
+            + f", {values['min_files']} file(s)"
+            + (f", {len(values['overrides'])} shift override(s)" if values["overrides"] else ""),
         )
     return current()
 
@@ -171,8 +253,25 @@ def local_moment(settings, stamp):
     return parsed.astimezone(_zone(settings["timezone"]))
 
 
-def outside_working_hours(settings, stamp):
-    """(is_outside, reason) for one timestamp, in the configured time zone."""
+def shift_for(settings, account):
+    """The hours that apply to one account: its own shift when it has one, else the hospital's."""
+    lowered = (account or "").lower()
+    for override in settings.get("overrides") or []:
+        if override["account"].lower() == lowered:
+            return {
+                "work_start_hour": override["work_start_hour"],
+                "work_end_hour": override["work_end_hour"],
+                "weekend_days": override["weekend_days"],
+                "weekend_all_day": settings["weekend_all_day"],
+                "timezone": settings["timezone"],
+            }
+    return settings
+
+
+def outside_working_hours(settings, stamp, account=None):
+    """(is_outside, reason) for one timestamp, in the configured time zone and that account's shift."""
+    if account:
+        settings = shift_for(settings, account)
     moment = local_moment(settings, stamp)
     if moment is None:
         return False, ""
@@ -235,7 +334,7 @@ def check_once(sender=None, transport=None):
         device, account = row["device"], row["win_user"]
         if not device or _allowed(settings, account, device):
             continue
-        outside, why = outside_working_hours(settings, row["ts"])
+        outside, why = outside_working_hours(settings, row["ts"], account)
         if not outside:
             continue
         bucket = buckets.setdefault(
@@ -308,6 +407,7 @@ def _folder(path):
 
 def _body(settings, device, account, files, bucket, reason):
     console = current_app.config.get("PUBLIC_CONSOLE_URL", "")
+    shift = shift_for(settings, account)
     first = local_moment(settings, bucket["first"])
     last = local_moment(settings, bucket["last"])
     window = ""
@@ -323,9 +423,10 @@ def _body(settings, device, account, files, bucket, reason):
             window,
             f"  Folder: {bucket['folder'] or '-'}",
             "",
-            f"Working hours are {settings['work_start_hour']:02d}:00-{settings['work_end_hour']:02d}:00 "
+            f"Working hours for this account are "
+            f"{shift['work_start_hour']:02d}:00-{shift['work_end_hour']:02d}:00 "
             f"({settings['timezone']}), and the weekend is "
-            + ", ".join(DAY_NAMES[day] for day in settings["weekend_days"]),
+            + ", ".join(DAY_NAMES[day] for day in shift["weekend_days"]),
             "",
             "Night shifts, month-end close, backups and IT maintenance all look like this, which is",
             "why the message names the account and the folder rather than deciding for you. If the",

@@ -180,3 +180,8 @@ CREATE TABLE IF NOT EXISTS sensitive_hits (
 CREATE TABLE IF NOT EXISTS sensitive_state (
   id {PK}, device VARCHAR(63) NOT NULL, account VARCHAR(160) NOT NULL,
   alerted_at VARCHAR(40) NOT NULL, detail VARCHAR(300) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS afterhours_overrides (
+  id {PK}, account VARCHAR(160) NOT NULL, work_start_hour INTEGER NOT NULL DEFAULT 19,
+  work_end_hour INTEGER NOT NULL DEFAULT 7, weekend_days VARCHAR(16) NOT NULL DEFAULT '4,5',
+  note VARCHAR(120) NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');

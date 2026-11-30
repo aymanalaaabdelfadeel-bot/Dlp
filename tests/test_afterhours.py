@@ -165,3 +165,58 @@ def test_the_console_saves_it(app, client):
     assert saved.status_code == 200, saved.json
     assert saved.json['settings']['min_files'] == 12
     assert saved.json['settings']['weekend_days'] == [5, 6]
+
+
+def test_a_night_shift_is_judged_against_its_own_hours(app):
+    settings = afterhours.current()
+    afterhours.save(
+        {
+            **settings,
+            'weekend_days': [],
+            'min_files': 1,
+            'overrides': [
+                {'account': 'NILEHOPE\\mona', 'work_start_hour': 19, 'work_end_hour': 7,
+                 'weekend_days': [], 'note': 'night shift'}
+            ],
+        },
+        'admin',
+    )
+    saved = afterhours.current()
+    assert saved['overrides'][0]['account'] == 'NILEHOPE\\mona'
+    assert afterhours.outside_working_hours(saved, WEDNESDAY_3AM) == (True, 'outside working hours')
+    assert afterhours.outside_working_hours(saved, WEDNESDAY_3AM, 'NILEHOPE\\mona')[0] is False
+    assert afterhours.outside_working_hours(saved, '2026-11-25T09:00:00Z', 'NILEHOPE\\mona')[0] is True
+
+
+def test_a_night_shift_working_its_own_hours_does_not_alert(app):
+    settings = quiet_hours_everywhere()
+    afterhours.save(
+        {**settings, 'overrides': [
+            {'account': 'NILEHOPE\\mona', 'work_start_hour': 0, 'work_end_hour': 23,
+             'weekend_days': [], 'note': 'always on'}
+        ]},
+        'admin',
+    )
+    add_events(8, when=recent_now(), user='NILEHOPE\\mona')
+    assert afterhours.check_once(sender=lambda *args: None)['detected'] == 0
+
+
+def test_an_override_needs_one_shift_per_account(app):
+    settings = afterhours.current()
+    with pytest.raises(ValueError, match='two shifts'):
+        afterhours.save(
+            {**settings, 'overrides': [
+                {'account': 'NILEHOPE\\mona', 'work_start_hour': 19, 'work_end_hour': 7},
+                {'account': 'nilehope\\MONA', 'work_start_hour': 20, 'work_end_hour': 8},
+            ]},
+            'admin',
+        )
+    with pytest.raises(ValueError, match='needs an account'):
+        afterhours.save({**settings, 'overrides': [{'account': '', 'work_start_hour': 19}]}, 'admin')
+    with pytest.raises(ValueError, match='differ'):
+        afterhours.save(
+            {**settings, 'overrides': [
+                {'account': 'NILEHOPE\\mona', 'work_start_hour': 7, 'work_end_hour': 7}
+            ]},
+            'admin',
+        )
