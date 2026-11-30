@@ -61,6 +61,9 @@ public sealed record RestoreRequest(string Id, string RelativePath, string Desti
 /// <summary>What became of one request, reported back to the console that queued it.</summary>
 public sealed record RestoreOutcome(string Id, string Status, string Message);
 
+/// <summary>What survives a restart: the requests already applied, and the results not yet reported.</summary>
+public sealed record RestoreJournal(List<string> Applied, List<RestoreOutcome> Results);
+
 /// <summary>Lab content recovery. Never claims pre-delete blocking or complete NTFS metadata recovery.</summary>
 public sealed class RecoveryEngine : IDisposable
 {
@@ -91,6 +94,9 @@ public sealed class RecoveryEngine : IDisposable
     private readonly object restoreLock = new();
     private readonly List<RestoreRequest> incomingRestores = [];
     private readonly HashSet<string> appliedRestores = new(StringComparer.Ordinal);
+    // Insertion order of the applied requests, so the journal can be trimmed without losing the newest.
+    private readonly List<string> appliedOrder = [];
+    private readonly string restoresPath;
     private readonly Dictionary<string, RestoreOutcome> restoreResults = new(StringComparer.Ordinal);
     private bool purgesDirty;
     public string Status { get; private set; } = "starting";
@@ -126,8 +132,24 @@ public sealed class RecoveryEngine : IDisposable
         instanceLock = new(Native(Path.Combine(state, "instance.lock")), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         manifest = Path.Combine(state, "manifest.json");
         purgesPath = Path.Combine(state, "purges.json");
+        restoresPath = Path.Combine(state, "restores.json");
         try
         {
+            if (File.Exists(Native(restoresPath)))
+            {
+                // A restart used to forget which requests it had already applied, so a request the
+                // console re-sent was run again: the destination existed by then and a successful
+                // restore was reported as a failure. The applied ids and the unreported results are
+                // reloaded here instead.
+                var journal = JsonSerializer.Deserialize<RestoreJournal>(File.ReadAllText(Native(restoresPath)), Json);
+                foreach (var id in journal?.Applied ?? [])
+                {
+                    if (string.IsNullOrWhiteSpace(id) || !appliedRestores.Add(id)) continue;
+                    appliedOrder.Add(id);
+                }
+                foreach (var result in journal?.Results ?? [])
+                    if (!string.IsNullOrWhiteSpace(result.Id)) restoreResults[result.Id] = result;
+            }
             if (File.Exists(Native(purgesPath)))
             {
                 foreach (var grant in JsonSerializer.Deserialize<List<PurgeGrant>>(File.ReadAllText(Native(purgesPath)), Json) ?? [])
@@ -320,12 +342,14 @@ public sealed class RecoveryEngine : IDisposable
     /// <summary>Results for the console. Drained once per heartbeat, so each one is reported once.</summary>
     public List<RestoreOutcome> DrainRestoreResults()
     {
+        List<RestoreOutcome> drained;
         lock (restoreLock)
         {
-            var drained = restoreResults.Values.OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
+            drained = restoreResults.Values.OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
             restoreResults.Clear();
-            return drained;
         }
+        if (drained.Count > 0) PersistRestores();
+        return drained;
     }
 
     private void ApplyQueuedRestores()
@@ -340,8 +364,10 @@ public sealed class RecoveryEngine : IDisposable
         {
             // A request resent on the next heartbeat before this one reported back is applied once.
             if (string.IsNullOrWhiteSpace(request.Id) || !appliedRestores.Add(request.Id)) continue;
+            appliedOrder.Add(request.Id);
             var outcome = RestoreOne(request);
             lock (restoreLock) restoreResults[request.Id] = outcome;
+            PersistRestores();
         }
     }
 
@@ -431,6 +457,19 @@ public sealed class RecoveryEngine : IDisposable
     {
         if (!purgesDirty) return;
         AtomicJson(purgesPath, purges.Values.OrderBy(p => p.Id, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>Applied request ids and unreported results, so a restart neither replays nor loses one.</summary>
+    private void PersistRestores()
+    {
+        List<string> applied; List<RestoreOutcome> results;
+        lock (restoreLock) results = restoreResults.Values.ToList();
+        applied = appliedOrder.Count > 1000 ? appliedOrder[^1000..] : [.. appliedOrder];
+        try { AtomicJson(restoresPath, new RestoreJournal(applied, results)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The next heartbeat or scan writes it again; the in-memory record still applies.
+        }
         purgesDirty = false;
     }
 

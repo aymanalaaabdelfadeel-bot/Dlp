@@ -119,6 +119,33 @@ Test("a self-service restore lands in its own folder, verified, and never over a
     var unknown = engine.DrainRestoreResults().Single();
     Assert(unknown.Status == "failed" && unknown.Message.Contains("no stored version"), "Unknown files must be refused: " + unknown.Message);
 });
+Test("a restore request survives a restart without replaying or losing its result", lab =>
+{
+    // F-10: the applied request ids lived only in memory, so after a restart the console re-sent a
+    // request the worker had already done, the destination existed, and a successful restore was
+    // reported as a failure.
+    var options = lab.Options with { AutoRestore = false };
+    File.WriteAllText(lab.File, "version one");
+    using (var first = new RecoveryEngine(options))
+    {
+        first.Scan();
+        File.Delete(lab.File);
+        first.Scan();
+        first.QueueRestoreRequests([new RestoreRequest("77", "sample.txt", "Restored/2026-11-30/sample.txt")]);
+        first.Scan();
+        // The worker stops here, before it reported the result.
+    }
+    var restored = Path.Combine(options.ProtectedRoot, "Restored", "2026-11-30", "sample.txt");
+    Assert(File.Exists(restored), "The restore must have happened before the restart.");
+    using var restarted = new RecoveryEngine(options);
+    restarted.QueueRestoreRequests([new RestoreRequest("77", "sample.txt", "Restored/2026-11-30/sample.txt")]);
+    restarted.Scan();
+    var outcomes = restarted.DrainRestoreResults();
+    Assert(outcomes.Count == 1 && outcomes[0].Id == "77" && outcomes[0].Status == "done",
+        "The stored result must be reported after the restart, not a second failure: "
+        + string.Join("; ", outcomes.Select(o => o.Id + " " + o.Status + " " + o.Message)));
+    Assert(File.ReadAllText(restored) == "version one", "The restored copy must be the stored version.");
+});
 Test("manifest and repeated-delete limit survive restart", lab =>
 {
     File.WriteAllText(lab.File, "original");
