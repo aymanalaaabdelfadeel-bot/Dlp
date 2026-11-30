@@ -15,7 +15,7 @@ touches the watcher's hot path.
 
 from flask import current_app
 
-from . import alerts, audit, db, response, signals
+from . import alerts, audit, db, response, signals, whatsapp
 
 DEFAULT_WINDOW_SECONDS = 60
 DEFAULT_THRESHOLD_FILES = 300
@@ -232,6 +232,18 @@ def check_once(sender=None):
             except Exception as exc:  # SMTP, DNS, TLS, auth: keep the alert, record the failure
                 notified = f"email failed: {str(exc)[:120]}"
                 audit.log("alerting", "alert.failed", device, str(exc)[:200])
+        # The phone leg: a burst at night reaches a phone, not an inbox.
+        wa_settings = whatsapp.current()
+        if wa_settings["enabled"] and wa_settings["notify_burst"]:
+            notified += whatsapp.note(
+                whatsapp.deliver(
+                    wa_settings,
+                    f"Burst of file activity on {device} - possible ransomware",
+                    detail,
+                    device=device,
+                    link=current_app.config.get("PUBLIC_CONSOLE_URL", ""),
+                )
+            )
         with db.transaction():
             db.q(
                 "INSERT INTO security_alerts (ts,kind,device,detail,file_count,event_count,notified) "

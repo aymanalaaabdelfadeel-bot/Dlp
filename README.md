@@ -139,6 +139,24 @@ decides when the console shows a machine offline, so the page and the mail never
 monitor agent heartbeats every 10 seconds so a 30-second threshold does not flap; the recovery worker
 heartbeats every 5 seconds.
 
+## WhatsApp alerts
+
+The burst alert and the standalone signals can also reach a phone. Settings -> **WhatsApp alerts**
+holds the switch, the numbers and the choice of provider; both providers ship off, and email keeps
+working whatever this does.
+
+- **Cloud API (Meta, official)** - a phone number id, an approved utility template with three body
+  parameters, and `FC_WHATSAPP_TOKEN` in the console's environment. Meta charges per conversation.
+- **Self-hosted gateway (unofficial)** - one JSON POST of `{to, message}` per number to an address on
+  the hospital network, optionally with `FC_WHATSAPP_GATEWAY_TOKEN`. No fee and no template approval,
+  but WhatsApp can ban the number without warning.
+
+The alert is recorded in the console first; the email leg and the WhatsApp leg report their own
+outcome, so a refused message never loses an alert (`console and email; WhatsApp failed: HTTP 401`).
+Every attempt is in `whatsapp_log` and the audit trail, and **Send a test message** proves the setup
+before an incident does. The full template text, the gateway contract and the ban risk are in
+[docs/WHATSAPP-ALERTS.md](docs/WHATSAPP-ALERTS.md).
+
 ## Ransomware-pattern burst detection
 
 FileGuard does not read file contents, so it cannot recognise an encrypted byte pattern. It does not

@@ -1570,6 +1570,328 @@ function SignalsPanel() {
   );
 }
 
+const WHATSAPP_DEFAULTS = {
+  enabled: false,
+  provider: "cloud_api",
+  numbers_text: "",
+  phone_number_id: "",
+  template_name: "fileguard_alert",
+  template_language: "ar",
+  api_version: "v21.0",
+  gateway_url: "",
+  notify_burst: true,
+  notify_signals: true,
+};
+
+/**
+ * WhatsApp: the second channel for the two alerts that cannot wait for an email.
+ *
+ * Two providers behind one switch. The Cloud API is Meta's official route: a business account, an
+ * approved utility template, a per-conversation fee. The gateway is a self-hosted sender on the
+ * hospital network: no fee, no template approval, and the real risk that WhatsApp bans the number.
+ */
+function WhatsAppPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>(WHATSAPP_DEFAULTS);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/whatsapp");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        provider: result.settings.provider,
+        numbers_text: (result.settings.recipients || []).join("\n"),
+        phone_number_id: result.settings.phone_number_id,
+        template_name: result.settings.template_name,
+        template_language: result.settings.template_language,
+        api_version: result.settings.api_version,
+        gateway_url: result.settings.gateway_url,
+        notify_burst: result.settings.notify_burst,
+        notify_signals: result.settings.notify_signals,
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/whatsapp", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: form.enabled,
+          provider: form.provider,
+          recipients: String(form.numbers_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+          phone_number_id: form.phone_number_id,
+          template_name: form.template_name,
+          template_language: form.template_language,
+          api_version: form.api_version,
+          gateway_url: form.gateway_url,
+          notify_burst: form.notify_burst,
+          notify_signals: form.notify_signals,
+        }),
+      });
+      setData((current: any) => ({
+        ...current,
+        settings: result.settings,
+        ready: result.ready,
+      }));
+      setNotice("WhatsApp settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function test() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/whatsapp/test", { method: "POST", body: "{}" });
+      setNotice(
+        `Test message sent to ${result.sent} number(s) through the ${result.provider === "cloud_api" ? "Cloud API" : "gateway"}.`,
+      );
+      setData((current: any) => ({ ...current, recent: result.recent }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const recent = data?.recent || [];
+  const ready = data?.ready;
+  const gateway = form.provider === "gateway";
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>WhatsApp alerts</h2>
+          <p>
+            The burst and signal alerts, sent to a phone as well as to email. Off until you
+            choose a provider and turn it on. Email alerts keep working either way.
+          </p>
+        </div>
+        <Send size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Send WhatsApp alerts</span>
+        </label>
+        <label>
+          <span>Provider</span>
+          <select
+            value={form.provider}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, provider: e.target.value })}
+          >
+            <option value="cloud_api">WhatsApp Cloud API (Meta, official)</option>
+            <option value="gateway">Self-hosted gateway (HTTP, unofficial)</option>
+          </select>
+        </label>
+        <label>
+          <span>Numbers, one per line, country code first</span>
+          <textarea
+            rows={3}
+            placeholder="201234567890"
+            value={form.numbers_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, numbers_text: e.target.value })}
+          />
+        </label>
+        {gateway ? (
+          <label>
+            <span>Gateway address</span>
+            <input
+              type="text"
+              placeholder="http://10.0.0.20:3000/send"
+              value={form.gateway_url}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, gateway_url: e.target.value })}
+            />
+          </label>
+        ) : (
+          <>
+            <label>
+              <span>Phone number id (Meta dashboard)</span>
+              <input
+                type="text"
+                value={form.phone_number_id}
+                disabled={!canEdit}
+                onChange={(e) => setForm({ ...form, phone_number_id: e.target.value })}
+              />
+            </label>
+            <div className="inline-row">
+              <label>
+                <span>Template name</span>
+                <input
+                  type="text"
+                  value={form.template_name}
+                  disabled={!canEdit}
+                  onChange={(e) => setForm({ ...form, template_name: e.target.value })}
+                />
+              </label>
+              <label>
+                <span>Template language</span>
+                <input
+                  type="text"
+                  value={form.template_language}
+                  disabled={!canEdit}
+                  onChange={(e) => setForm({ ...form, template_language: e.target.value })}
+                />
+              </label>
+              <label>
+                <span>API version</span>
+                <input
+                  type="text"
+                  value={form.api_version}
+                  disabled={!canEdit}
+                  onChange={(e) => setForm({ ...form, api_version: e.target.value })}
+                />
+              </label>
+            </div>
+          </>
+        )}
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.notify_burst)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, notify_burst: e.target.checked })}
+          />
+          <span>Send burst alerts (possible ransomware on a file server)</span>
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.notify_signals)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, notify_signals: e.target.checked })}
+          />
+          <span>
+            Send the signals that stand alone: shadow copies deleted, a known ransomware
+            extension, a decoy file opened
+          </span>
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save WhatsApp settings
+            </button>
+            <button
+              className="btn secondary"
+              type="button"
+              disabled={busy}
+              onClick={() => void test()}
+            >
+              <Send size={15} />
+              Send a test message
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        {ready && (
+          <p className={ready.ok ? "text-muted" : "form-error"} style={{ marginTop: 4 }}>
+            {ready.ok
+              ? "Ready: a message would go out with these settings."
+              : `Not sending yet: ${ready.reason}`}
+          </p>
+        )}
+        <p className="text-muted">
+          {gateway
+            ? "A self-hosted gateway is an unofficial WhatsApp connection: it needs no template approval and costs nothing per message, but WhatsApp can ban the number it runs on without warning. Use a spare number, never the hospital's main line. The gateway must accept a JSON POST of {to, message} and may ask for a bearer token."
+            : "The Cloud API needs a Meta business account, an approved utility template with three body parameters (what happened, server, console link), and FC_WHATSAPP_TOKEN set on the console host. Meta charges per 24-hour conversation."}{" "}
+          {data?.settings?.provider === "gateway"
+            ? data?.settings?.gateway_token_set
+              ? "A gateway token is set."
+              : "No gateway token is set (FC_WHATSAPP_GATEWAY_TOKEN); the request goes out unauthenticated."
+            : data?.settings?.token_set
+              ? "The Cloud API token is set."
+              : "No Cloud API token is set (FC_WHATSAPP_TOKEN)."}
+        </p>
+      </form>
+      {recent.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 16 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>TIME</th>
+                <th>WHAT</th>
+                <th>SERVER</th>
+                <th>TO</th>
+                <th>STATE</th>
+                <th>DETAIL</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((row: Row) => (
+                <tr key={row.id}>
+                  <td className="text-muted nowrap">{clock(row.ts)}</td>
+                  <td>{row.kind}</td>
+                  <td>{row.device || "—"}</td>
+                  <td className="nowrap">+{row.recipient}</td>
+                  <td>
+                    <span className={`badge ${row.state === "sent" ? "green" : "rose"}`}>
+                      {row.state}
+                    </span>
+                  </td>
+                  <td className="text-muted">{row.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ScanPanel() {
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
@@ -2257,6 +2579,8 @@ export default function Settings({ session }: { session: any }) {
       <ResponsePanel />
 
       <SignalsPanel />
+
+      <WhatsAppPanel />
 
       <CanaryPanel />
 

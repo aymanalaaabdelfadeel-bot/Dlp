@@ -611,6 +611,47 @@ def signals_save():
     return jsonify(settings=settings)
 
 
+@console.get("/whatsapp")
+@requires("approver")
+def whatsapp_get():
+    from . import whatsapp
+
+    settings = whatsapp.current()
+    ok, reason = whatsapp.configured(settings)
+    return jsonify(
+        settings=settings,
+        recent=whatsapp.recent(20),
+        ready={"ok": ok, "reason": reason},
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/whatsapp")
+@requires("approver")
+def whatsapp_save():
+    from . import whatsapp
+
+    try:
+        settings = whatsapp.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    ok, reason = whatsapp.configured(settings)
+    return jsonify(settings=settings, ready={"ok": ok, "reason": reason})
+
+
+@console.post("/whatsapp/test")
+@requires("approver")
+def whatsapp_test():
+    from . import whatsapp
+
+    try:
+        result = whatsapp.send_test(session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(result, recent=whatsapp.recent(20))
+
+
 @console.get("/usage-settings")
 @requires("approver")
 def usage_settings_get():

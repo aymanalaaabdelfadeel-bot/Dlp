@@ -3417,6 +3417,19 @@ td code {
   font-size: 12.5px;
   color: var(--muted);
 }
+/* A checkbox and its sentence sit on one line. The global label rule is a column flex, so
+   flex-direction has to be named here as well: display alone leaves the stack in place. */
+.settings-form label.inline-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+}
+.settings-form label.inline-check input {
+  width: auto;
+  margin: 0;
+  flex: none;
+}
 .settings-form input {
   padding: 9px 12px;
   border: 1px solid var(--border);
@@ -3482,6 +3495,7 @@ td code {
 }
 .inline-check {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 9px;
 }

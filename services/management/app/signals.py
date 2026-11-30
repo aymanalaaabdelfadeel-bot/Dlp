@@ -16,7 +16,9 @@ Two confidence classes:
 Everything here is a signal about files, never proof of intent; the wording says so.
 """
 
-from . import alerts, audit, db, response
+from flask import current_app
+
+from . import alerts, audit, db, response, whatsapp
 
 HIGH = ("shadow_copy_delete", "ransomware_extension", "canary_touch")
 WEIGHT = ("entropy", "suspicious_process")
@@ -272,6 +274,18 @@ def record(device, payload, sender=None, source="agent"):
         except Exception as exc:  # keep the alert even when the mail server refuses
             notified = f"email failed: {str(exc)[:120]}"
             audit.log("alerting", "alert.failed", device, str(exc)[:200])
+    # The phone leg: the same alert on a second channel. A failure here never loses the alert.
+    wa_settings = whatsapp.current()
+    if wa_settings["enabled"] and wa_settings["notify_signals"]:
+        notified += whatsapp.note(
+            whatsapp.deliver(
+                wa_settings,
+                title,
+                detail + (f". Account: {account}" if account else ""),
+                device=device,
+                link=current_app.config.get("PUBLIC_CONSOLE_URL", ""),
+            )
+        )
     with db.transaction():
         alert_id = db.q(
             "INSERT INTO security_alerts (ts,kind,device,detail,file_count,event_count,notified) "

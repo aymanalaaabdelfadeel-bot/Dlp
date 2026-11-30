@@ -127,3 +127,15 @@ CREATE TABLE IF NOT EXISTS upload_requests (
   status VARCHAR(16) NOT NULL DEFAULT 'pending', submitted_by VARCHAR(64) NOT NULL,
   created_at VARCHAR(40) NOT NULL, decided_by VARCHAR(64), decided_at VARCHAR(40));
 
+CREATE TABLE IF NOT EXISTS whatsapp_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, provider VARCHAR(16) NOT NULL DEFAULT 'cloud_api',
+  recipients TEXT NOT NULL DEFAULT '', phone_number_id VARCHAR(32) NOT NULL DEFAULT '',
+  template_name VARCHAR(64) NOT NULL DEFAULT 'fileguard_alert',
+  template_language VARCHAR(16) NOT NULL DEFAULT 'ar',
+  api_version VARCHAR(16) NOT NULL DEFAULT 'v21.0', gateway_url VARCHAR(400) NOT NULL DEFAULT '',
+  notify_burst INTEGER NOT NULL DEFAULT 1, notify_signals INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS whatsapp_log (
+  id {PK}, ts VARCHAR(40) NOT NULL, kind VARCHAR(24) NOT NULL, device VARCHAR(63) NOT NULL DEFAULT '',
+  recipient VARCHAR(32) NOT NULL DEFAULT '', state VARCHAR(12) NOT NULL DEFAULT '',
+  detail VARCHAR(300) NOT NULL DEFAULT '');
