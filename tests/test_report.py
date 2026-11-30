@@ -121,7 +121,8 @@ def test_the_report_is_only_sent_when_it_is_due(app, client):
     headers = sign_in(client)
     configure_smtp(client, headers)
     mailbox = Mailbox()
-    now = datetime.now(timezone.utc)
+    # A fixed clock, so this test does not depend on the hour it happens to run at.
+    now = datetime(2026, 11, 30, 3, 0, tzinfo=timezone.utc)
 
     assert report.send(mailbox, now=now) == {'sent': False, 'reason': 'not due'}
     assert mailbox.messages == []
@@ -178,6 +179,12 @@ def test_a_mail_failure_is_recorded_and_the_schedule_is_not_advanced(app, client
         report.send(Mailbox(fail=True), force=True)
     assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='report.failed'", one=True)['c'] == 1
     assert report.current()['last_sent_at'] == ''
+    # Move the slot off today, so the worker pass is genuinely not due whatever the hour is.
+    report.save(
+        {'enabled': True, 'weekday': (datetime.now(timezone.utc).weekday() + 3) % 7,
+         'hour': report.current()['hour'], 'top_n': report.current()['top_n']},
+        'admin',
+    )
     assert report.check_once(Mailbox(fail=True)) == {'sent': False, 'reason': 'not due'}
 
 

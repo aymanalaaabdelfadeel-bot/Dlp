@@ -1542,6 +1542,53 @@ def report_save():
     return jsonify(settings=report.save(body(), session["admin"]))
 
 
+@console.get("/attendance")
+@authenticated
+def attendance_get():
+    """The attendance feed: the folder, the last import, the IDs still waiting for a name."""
+    from . import attendance
+
+    return jsonify(
+        settings=attendance.current(),
+        mapping=attendance.mapping(),
+        unmapped=attendance.unmapped(50),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+    )
+
+
+@console.post("/attendance")
+@requires("approver")
+def attendance_save():
+    from . import attendance
+
+    return jsonify(settings=attendance.save(body(), session["admin"]))
+
+
+@console.post("/attendance/import")
+@requires("approver")
+def attendance_import_now():
+    from . import attendance
+
+    try:
+        return jsonify(result=attendance.import_folder())
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+
+
+@console.post("/attendance/map")
+@requires("approver")
+def attendance_map_clock():
+    from . import attendance
+
+    payload = body()
+    try:
+        return jsonify(mapped=attendance.map_clock(
+            payload.get("clock_id"), payload.get("account"), session["admin"]
+        ), mapping=attendance.mapping(), unmapped=attendance.unmapped(50))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+
+
 @console.get("/timeline")
 @authenticated
 def timeline_get():

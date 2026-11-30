@@ -277,6 +277,22 @@ CREATE TABLE IF NOT EXISTS sophos_events (
   threat VARCHAR(200) NOT NULL DEFAULT '', action VARCHAR(40) NOT NULL DEFAULT '',
   path VARCHAR(400) NOT NULL DEFAULT '', severity VARCHAR(20) NOT NULL DEFAULT '',
   received_at VARCHAR(40) NOT NULL);
+CREATE TABLE IF NOT EXISTS attendance_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, folder TEXT NOT NULL DEFAULT '',
+  pattern VARCHAR(200) NOT NULL DEFAULT '*.csv,*.txt', keep_days INTEGER NOT NULL DEFAULT 90,
+  last_import_at VARCHAR(40) NOT NULL DEFAULT '', last_result VARCHAR(300) NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS attendance_files (
+  id {PK}, mark VARCHAR(300) UNIQUE NOT NULL, file_name VARCHAR(300) NOT NULL,
+  imported_at VARCHAR(40) NOT NULL, punches INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS attendance_punches (
+  id {PK}, event_key VARCHAR(64) UNIQUE NOT NULL, clock_id VARCHAR(64) NOT NULL,
+  account VARCHAR(160) NOT NULL DEFAULT '', punched_at VARCHAR(40) NOT NULL,
+  direction VARCHAR(8) NOT NULL DEFAULT '', source_file VARCHAR(300) NOT NULL DEFAULT '',
+  imported_at VARCHAR(40) NOT NULL);
+CREATE TABLE IF NOT EXISTS attendance_map (
+  clock_id VARCHAR(64) PRIMARY KEY, account VARCHAR(160) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL, updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS snoop_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 1, window_minutes INTEGER NOT NULL DEFAULT 60,
   threshold_files INTEGER NOT NULL DEFAULT 20, cooldown_minutes INTEGER NOT NULL DEFAULT 240,
