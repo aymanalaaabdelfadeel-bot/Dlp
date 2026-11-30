@@ -13,5 +13,7 @@ COPY --from=builder --chown=nginx:nginx /frontend/dist /usr/share/nginx/html
 # is under /tmp. No entrypoint scripts run, because they expect to be root.
 USER nginx
 EXPOSE 8080
+# The base image also sets a CMD; clearing it stops docker appending a second nginx command line.
 ENTRYPOINT ["nginx", "-g", "daemon off;"]
+CMD []
 HEALTHCHECK --interval=15s --timeout=3s CMD wget -Y off -q -O /dev/null http://127.0.0.1:8080/frontend-health || exit 1

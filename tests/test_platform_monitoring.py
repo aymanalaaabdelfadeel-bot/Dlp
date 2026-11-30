@@ -117,10 +117,14 @@ def test_linux_folder_identity_scope_and_event_deduplication(app, client):
         "file": "/srv/shared/example.txt",
         "process": "linux-agent",
     }
-    for _ in range(2):
-        assert client.post(
-            "/api/agent/events", headers=one, json={"events": [event]}
-        ).json == {"stored": 1}
+    # The same event twice: the first is stored, the retry is recognised as a duplicate and
+    # stores nothing, which is what stops a dropped reply from doubling the record or the alerts.
+    assert client.post(
+        "/api/agent/events", headers=one, json={"events": [event]}
+    ).json == {"stored": 1}
+    assert client.post(
+        "/api/agent/events", headers=one, json={"events": [event]}
+    ).json == {"stored": 0}
     assert client.post(
         "/api/agent/events",
         headers=one,

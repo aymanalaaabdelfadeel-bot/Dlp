@@ -19,6 +19,10 @@ AUDIT_ROWS = 100_000
 @pytest.fixture(autouse=True)
 def application_context(app):
     """Direct database reads in this module run inside the app context, like the console does."""
+    # This module measures cost with hundreds of agents enrolling from one address; the per-address
+    # limiter is proved in test_bypass and would stop the volume here.
+    app.config['RATE_LIMIT_ENROLL'] = 0
+    app.config['RATE_LIMIT_LOGIN'] = 0
     with app.app_context():
         yield
 

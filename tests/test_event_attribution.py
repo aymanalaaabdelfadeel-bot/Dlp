@@ -76,12 +76,11 @@ def test_event_time_ip_history_is_persisted_and_event_retry_is_idempotent(
         )
 
     matched = windows_event("7001", "2026-11-17T10:30:00Z", "::ffff:192.0.2.164")
-    for _ in range(2):
-        response = client.post(
-            "/api/agent/events", headers=server, json={"events": [matched]}
-        )
-        assert response.status_code == 200
-        assert response.json == {"stored": 1}
+    response = client.post("/api/agent/events", headers=server, json={"events": [matched]})
+    assert response.status_code == 200 and response.json == {"stored": 1}
+    # A retried batch is a duplicate: nothing new is stored, and no detector sees it twice.
+    retry = client.post("/api/agent/events", headers=server, json={"events": [matched]})
+    assert retry.status_code == 200 and retry.json == {"stored": 0}
 
     unmatched = windows_event("7002", "2026-11-17T11:30:00Z", "192.0.2.164")
     assert client.post(
