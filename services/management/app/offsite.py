@@ -10,6 +10,8 @@ The key itself is never sent to the console and never stored here: the worker re
 on the file server. The console only names the path.
 """
 
+import os
+
 from . import audit, db
 
 MIN_INTERVAL, MAX_INTERVAL = 1, 1440
@@ -51,6 +53,18 @@ def _absolute(path):
     return (len(path) > 2 and path[1] == ":") or path.startswith("\\\\")
 
 
+def _forbidden_roots():
+    """Paths the off-site copy may never be placed inside, as this console knows them."""
+    roots = []
+    share = os.environ.get("HOSPITAL_SHARE_PATH", "").strip()
+    if share:
+        roots.append(share)
+    state = os.environ.get("FILEGUARD_STATE_ROOT", "").strip()
+    if state:
+        roots.append(state)
+    return roots
+
+
 def save(values, actor):
     _row()
     enabled = bool(values.get("enabled"))
@@ -65,6 +79,15 @@ def save(values, actor):
         raise ValueError("Set the key file on the file server before switching the copy on.")
     if destination and not _absolute(destination):
         raise ValueError("The destination must be an absolute path or a UNC share, for example E:\\FileGuardOffsite or \\\\nas01\\fileguard.")
+    if destination:
+        # The copy must not land inside the protected data or the agent's own state. Both would be
+        # captured back into the repository it copies from, doubling the data and, in the state case,
+        # copying the agent's own lock and manifest.
+        lowered = destination.replace("/", "\\").rstrip("\\").lower()
+        for forbidden in _forbidden_roots():
+            root = forbidden.replace("/", "\\").rstrip("\\").lower()
+            if root and (lowered == root or lowered.startswith(root + "\\")):
+                raise ValueError("The off-site destination cannot be inside " + forbidden + ".")
     if not MIN_INTERVAL <= interval <= MAX_INTERVAL:
         raise ValueError(f"The interval must be between {MIN_INTERVAL} and {MAX_INTERVAL} minutes.")
     if not 1 <= ceiling <= MAX_FILES_CEILING:

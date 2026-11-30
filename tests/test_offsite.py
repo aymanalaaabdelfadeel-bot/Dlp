@@ -138,3 +138,21 @@ def test_a_result_from_another_device_is_refused(app):
     queued = offsite.request_probe("ping", "\\\\nas01\\fileguard", "admin")
     with pytest.raises(ValueError):
         offsite.record_probe(queued["id"], "ok", "x", 99)
+
+
+def test_the_destination_cannot_be_inside_protected_data_or_the_agent_state(app, monkeypatch):
+    """F-06: a copy inside the protected share is captured back into the repository it copies."""
+    with app.app_context():
+        monkeypatch.setenv('HOSPITAL_SHARE_PATH', r'\\HOSP-FILESRV01\Records')
+        monkeypatch.setenv('FILEGUARD_STATE_ROOT', r'D:\FileGuard\state')
+        for bad in (r'\\HOSP-FILESRV01\Records\offsite',
+                    r'\\HOSP-FILESRV01\Records',
+                    r'D:\FileGuard\state\copy'):
+            with pytest.raises(ValueError, match='cannot be inside'):
+                offsite.save({'enabled': True, 'destination_root': bad, 'key_file': r'E:\key.bin',
+                              'interval_minutes': 60, 'max_files_per_run': 2000}, 'admin')
+        # A sibling path that merely shares a prefix is fine: Records-Archive is not Records.
+        saved = offsite.save({'enabled': True, 'destination_root': r'\\HOSP-FILESRV01\Records-Archive',
+                              'key_file': r'E:\key.bin', 'interval_minutes': 60,
+                              'max_files_per_run': 2000}, 'admin')
+        assert saved['destination_root'].endswith('Records-Archive')

@@ -48,17 +48,38 @@ public sealed class OffsiteCopier
     private readonly OffsiteOptions options;
     private readonly string source, destination;
 
-    public OffsiteCopier(OffsiteOptions options, string repositoryRoot)
+    public OffsiteCopier(OffsiteOptions options, string repositoryRoot, IEnumerable<string>? alsoForbidden = null)
     {
         this.options = options;
         source = Path.Combine(Path.GetFullPath(repositoryRoot), "objects");
         if (string.IsNullOrWhiteSpace(options.DestinationRoot)) throw new InvalidDataException("Off-site destination is not set.");
         if (string.IsNullOrWhiteSpace(options.KeyFile)) throw new InvalidDataException("Off-site key file is not set.");
         destination = Path.GetFullPath(options.DestinationRoot);
-        if (destination.Equals(Path.GetFullPath(repositoryRoot), PathComparison) || destination.StartsWith(Path.GetFullPath(repositoryRoot) + Path.DirectorySeparatorChar, PathComparison))
-            throw new InvalidDataException("The off-site destination cannot be inside the repository it copies.");
+        // The copy must not land in the repository, in the protected data, or in the agent's own state:
+        // a copy inside protected data is captured back into the repository, and a copy inside the
+        // repository is wiped with it. A reparse point on the way would do the same thing invisibly.
+        foreach (var forbidden in new[] { repositoryRoot }.Concat(alsoForbidden ?? []))
+        {
+            if (string.IsNullOrWhiteSpace(forbidden)) continue;
+            var root = Path.GetFullPath(forbidden).TrimEnd(Path.DirectorySeparatorChar);
+            if (destination.Equals(root, PathComparison)
+                || destination.StartsWith(root + Path.DirectorySeparatorChar, PathComparison))
+                throw new InvalidDataException("The off-site destination cannot be inside " + root + ".");
+        }
+        RejectReparsePoint(destination);
         if (options.IntervalMinutes < 1 || options.MaxFilesPerRun < 1)
             throw new InvalidDataException("Off-site interval and run ceiling must be at least 1.");
+    }
+
+    /// <summary>Refuses a destination that reaches its parent through a junction or symbolic link.</summary>
+    private static void RejectReparsePoint(string path)
+    {
+        for (var current = new DirectoryInfo(path); current is not null; current = current.Parent)
+        {
+            if (!current.Exists) continue;
+            if ((current.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("The off-site destination passes through a link or junction: " + current.FullName);
+        }
     }
 
     private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

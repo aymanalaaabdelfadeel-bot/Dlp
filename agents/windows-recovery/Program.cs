@@ -37,7 +37,7 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
         watcher.Deleted += (_, _) => Wake(); watcher.Renamed += (_, _) => Wake();
         watcher.EnableRaisingEvents = true;
         using var reporter = new Reporter(options, engine, logger);
-        var offsite = options.Offsite is { Enabled: true } settings ? new OffsiteCopier(settings, options.RepositoryRoot) : null;
+        var offsite = options.Offsite is { Enabled: true } settings ? new OffsiteCopier(settings, options.RepositoryRoot, [options.ProtectedRoot, options.StateRoot]) : null;
         var nextCopy = DateTime.MinValue;
         var offsiteVersion = -1L;
         using var reportStop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -66,7 +66,7 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
                     var remote = reporter.RemoteOffsite;
                     try
                     {
-                        offsite = remote is null ? null : new OffsiteCopier(remote, options.RepositoryRoot);
+                        offsite = remote is null ? null : new OffsiteCopier(remote, options.RepositoryRoot, [options.ProtectedRoot, options.StateRoot]);
                         if (offsite is null) engine.NoteOffsite("off in the console");
                         logger.LogInformation("Off-site copy {State}.", offsite is null ? "off" : $"on: {remote!.DestinationRoot} every {remote.IntervalMinutes} min");
                     }

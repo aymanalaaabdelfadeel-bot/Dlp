@@ -780,6 +780,38 @@ Test("a missing key file refuses the copy instead of writing it in the clear", l
     Assert(refused, "Without a key the copy must be refused.");
     Assert(!Directory.Exists(target) || Directory.GetFiles(target, "*.fgo").Length == 0, "No unencrypted or unkeyed copy may be written.");
 });
+Test("the off-site destination cannot be inside protected data or the agent state", lab =>
+{
+    // F-06: a copy inside the protected share is captured straight back into the repository it copies,
+    // and a copy inside the state folder sits beside the lock and the manifest.
+    var keyPath = Path.Combine(lab.Base, "offsite.key");
+    File.WriteAllBytes(keyPath, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    foreach (var bad in new[] { Path.Combine(lab.Options.ProtectedRoot, "offsite"), lab.Options.StateRoot, lab.Options.RepositoryRoot })
+    {
+        bool refused = false;
+        try
+        {
+            _ = new OffsiteCopier(new OffsiteOptions { Enabled = true, DestinationRoot = bad, KeyFile = keyPath },
+                lab.Options.RepositoryRoot, [lab.Options.ProtectedRoot, lab.Options.StateRoot]);
+        }
+        catch (InvalidDataException) { refused = true; }
+        Assert(refused, "A destination inside " + bad + " must be refused.");
+    }
+    if (!OperatingSystem.IsWindows())
+    {
+        // A junction or symbolic link would reach the same place without the path saying so.
+        var link = Path.Combine(lab.Base, "link-to-protected");
+        Directory.CreateSymbolicLink(link, lab.Options.ProtectedRoot);
+        bool refused = false;
+        try
+        {
+            _ = new OffsiteCopier(new OffsiteOptions { Enabled = true, DestinationRoot = link, KeyFile = keyPath },
+                lab.Options.RepositoryRoot, [lab.Options.ProtectedRoot, lab.Options.StateRoot]);
+        }
+        catch (InvalidDataException) { refused = true; }
+        Assert(refused, "A destination that is a link into protected data must be refused.");
+    }
+});
 Test("the off-site destination cannot be inside the repository", lab =>
 {
     var keyPath = Path.Combine(lab.Base, "offsite.key");
