@@ -269,6 +269,17 @@ CREATE TABLE IF NOT EXISTS restore_requests (
   status VARCHAR(24) NOT NULL DEFAULT 'pending', created_at VARCHAR(40) NOT NULL,
   decided_by VARCHAR(64), decided_at VARCHAR(40), completed_at VARCHAR(40),
   message TEXT NOT NULL DEFAULT '', kind VARCHAR(16) NOT NULL DEFAULT 'staff');
+CREATE TABLE IF NOT EXISTS veeam_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, base_url VARCHAR(300) NOT NULL DEFAULT '',
+  username VARCHAR(120) NOT NULL DEFAULT '', verify_tls INTEGER NOT NULL DEFAULT 1,
+  poll_minutes INTEGER NOT NULL DEFAULT 30,
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS veeam_jobs (
+  id {PK}, name VARCHAR(200) NOT NULL UNIQUE, type VARCHAR(60) NOT NULL DEFAULT '',
+  status VARCHAR(40) NOT NULL DEFAULT '', last_result VARCHAR(40) NOT NULL DEFAULT 'None',
+  last_run VARCHAR(40) NOT NULL DEFAULT '', duration_seconds INTEGER NOT NULL DEFAULT 0,
+  next_run VARCHAR(40) NOT NULL DEFAULT '', schedule TEXT NOT NULL DEFAULT '',
+  raw TEXT NOT NULL DEFAULT '', polled_at VARCHAR(40) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS verify_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 0, cadence_days INTEGER NOT NULL DEFAULT 90,
   folder VARCHAR(200) NOT NULL DEFAULT 'FileGuard-Verification',

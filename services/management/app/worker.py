@@ -14,6 +14,7 @@ from . import (
     management,
     report,
     snoop,
+    veeam,
     verify,
 )
 from .services import expire_grants, save_setting
@@ -46,6 +47,10 @@ while True:
                     management.check_once()
                 except Exception as exc:  # a mail problem must not stop the worker heartbeat
                     print("management summary error:", exc, flush=True)
+                try:
+                    veeam.poll_once()
+                except Exception as exc:  # an unreachable Veeam server must not stop the heartbeat
+                    print("veeam poll error:", exc, flush=True)
                 try:
                     verify.check_once()
                 except Exception as exc:  # a missing copy must not stop the worker heartbeat

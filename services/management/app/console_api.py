@@ -1459,6 +1459,56 @@ def worker_settings_save():
     return jsonify(settings=settings, agents=worker_settings.agent_state(settings["version"]))
 
 
+@console.get("/veeam")
+@authenticated
+def veeam_get():
+    """Veeam backup jobs: the connection settings, the job list and what the last poll said."""
+    from . import veeam
+
+    return jsonify(
+        settings=veeam.current(),
+        summary=veeam.summary(),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+        password_env=veeam.PASSWORD_ENV,
+    )
+
+
+@console.post("/veeam")
+@requires("approver")
+def veeam_save():
+    from . import veeam
+
+    try:
+        settings = veeam.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings, summary=veeam.summary())
+
+
+@console.post("/veeam/poll")
+@requires("approver")
+def veeam_poll():
+    """Ask the Veeam server now instead of waiting for the cadence."""
+    from . import veeam
+
+    result = veeam.poll_once(force=True)
+    return jsonify(ok=True, result=result, summary=veeam.summary())
+
+
+@console.post("/veeam/report")
+@requires("approver")
+def veeam_report():
+    """Paste a Veeam job-report email: the read path for a hospital without the REST API."""
+    from . import veeam
+
+    data = request.get_json(silent=True) or {}
+    try:
+        result = veeam.ingest_report(data.get("subject", ""), data.get("body", ""), session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(ok=True, result=result, summary=veeam.summary())
+
+
 @console.get("/verify")
 @authenticated
 def verify_get():
