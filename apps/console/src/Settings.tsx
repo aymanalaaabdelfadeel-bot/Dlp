@@ -3632,6 +3632,152 @@ function DrillPanel() {
 }
 
 /** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
+function OffsitePanel() {
+  const { t } = useLang();
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState({
+    enabled: false,
+    destination_root: "",
+    key_file: "",
+    interval_minutes: 60,
+    max_files_per_run: 2000,
+    verify_everything: false,
+  });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const value = await api("/offsite");
+      setData(value);
+      setForm({
+        enabled: Boolean(value.enabled),
+        destination_root: value.destination_root || "",
+        key_file: value.key_file || "",
+        interval_minutes: Number(value.interval_minutes || 60),
+        max_files_per_run: Number(value.max_files_per_run || 2000),
+        verify_everything: Boolean(value.verify_everything),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/offsite", { method: "POST", body: JSON.stringify(form) });
+      setNotice("Off-site copy settings saved. The file server picks them up on its next heartbeat.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Off-site copy")}</h2>
+          <p>
+            {t("A second, encrypted copy of the recovery repository on another machine, a NAS, or a drive that leaves the building. Every object is copied as its own encrypted file and checked against its hash before the run counts it. The key stays on the file server: this page names the file, never the key.")}
+          </p>
+        </div>
+        <HardDrive size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(notice)}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={form.enabled}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>{t("Keep an encrypted copy off this server")}</span>
+        </label>
+        <label>
+          <span>{t("Destination (absolute path or UNC share)")}</span>
+          <input
+            value={form.destination_root}
+            onChange={(e) => setForm({ ...form, destination_root: e.target.value })}
+            placeholder="E:\FileGuardOffsite"
+          />
+        </label>
+        <label>
+          <span>{t("Key file on the file server")}</span>
+          <input
+            value={form.key_file}
+            onChange={(e) => setForm({ ...form, key_file: e.target.value })}
+            placeholder="C:\ProgramData\NileHopeFileGuard\offsite.key"
+          />
+        </label>
+        <label>
+          <span>{t("Copy every (minutes)")}</span>
+          <input
+            type="number"
+            min={data?.min_interval || 1}
+            max={data?.max_interval || 1440}
+            value={form.interval_minutes}
+            onChange={(e) => setForm({ ...form, interval_minutes: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          <span>{t("Most objects in one run")}</span>
+          <input
+            type="number"
+            min={1}
+            value={form.max_files_per_run}
+            onChange={(e) => setForm({ ...form, max_files_per_run: Number(e.target.value) })}
+          />
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={form.verify_everything}
+            onChange={(e) => setForm({ ...form, verify_everything: e.target.checked })}
+          />
+          <span>{t("Re-check every object off site on each run (slower, worth it after a disk problem)")}</span>
+        </label>
+        <p className="text-muted">
+          {t("The result of the last copy appears beside the agent status: objects copied, already there, and anything that failed with its reason. A copy refused for a missing key or a destination inside the repository says so there rather than quietly doing nothing.")}
+        </p>
+        <div className="form-actions">
+          <button className="btn" type="submit" disabled={busy}>
+            <Save size={15} /> {t("Save off-site settings")}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 function LockdownPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -4768,6 +4914,8 @@ export default function Settings({ session }: { session: any }) {
       <SensitivePanel />
 
       <GaharPanel />
+
+      <OffsitePanel />
 
       <DrillPanel />
 
