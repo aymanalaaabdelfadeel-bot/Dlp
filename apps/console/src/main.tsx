@@ -3237,11 +3237,11 @@ function Usage() {
   return (
     <>
       <PageHeader
-        eyebrow={t("WHO KEEPS WHAT", "مين بيحتفظ بإيه")}
+        eyebrow={t("WHO KEEPS WHAT", "من يحتفظ بماذا")}
         title={t("Share usage", "استخدام المشاركات")}
         description={t(
           "Files and space per account, as the file server reported them. Totals only: FileGuard never copies the file list here.",
-          "عدد الملفات والمساحة لكل حساب كما أبلغها سيرفر الملفات. الإجماليات فقط، بدون نسخ قائمة الملفات.",
+          "عدد الملفات والمساحة لكل حساب كما أبلغها خادم الملفات. الإجماليات فقط، ولا تنسخ FileGuard قائمة الملفات هنا.",
         )}
       >
         <button className="btn secondary" onClick={load}>
@@ -3250,17 +3250,26 @@ function Usage() {
         </button>
       </PageHeader>
       {!s.scans?.length ? (
-        <Empty
-          title={t("No scan yet", "لا يوجد فحص بعد")}
-          description={t(
-            "The file server reports usage on its own schedule once the scanner is enabled. Until then this page stays empty rather than showing zeros that look like real numbers.",
-            "سيرفر الملفات بيبعت الاستخدام حسب جدوله لما الماسح يتفعّل. لحد ساعتها الصفحة فاضية بدل ما تعرض أصفار.",
-          )}
-          icon={PieChart}
-        />
+        <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
+          <Empty
+            title={t("No scan yet", "لا يوجد فحص بعد")}
+            description={t(
+              "The file server reports usage on its own schedule once the scanner is enabled. Until then this page stays empty rather than showing zeros that look like real numbers.",
+              "يرسل خادم الملفات الاستخدام حسب جدوله بعد تفعيل الماسح. حتى ذلك الحين تبقى هذه الصفحة فارغة بدل عرض أصفار تبدو أرقاماً حقيقية.",
+            )}
+            icon={PieChart}
+          />
+        </Paper>
       ) : (
         <>
-          <div className="metrics-grid">
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" },
+              gap: 2,
+              mb: 2,
+            }}
+          >
             {[
               {
                 label: t("Accounts", "الحسابات"),
@@ -3270,7 +3279,7 @@ function Usage() {
               {
                 label: t("Files counted", "الملفات المحسوبة"),
                 value: s.files,
-                note: t("From the newest scan per server", "من أحدث فحص لكل سيرفر"),
+                note: t("From the newest scan per server", "من أحدث فحص لكل خادم"),
               },
               {
                 label: t("Space used", "المساحة المستخدمة"),
@@ -3278,99 +3287,129 @@ function Usage() {
                 note: t("Across every counted file", "لكل الملفات المحسوبة"),
               },
             ].map((m) => (
-              <div className="metric-card" key={m.label}>
-                <div className="metric-label">{m.label}</div>
-                <div className="metric-value">
-                  {typeof m.value === "number"
-                    ? Number(m.value).toLocaleString()
-                    : m.value}
-                </div>
-                <p>{m.note}</p>
-              </div>
+              <Paper key={m.label} variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+                <Typography variant="overline" sx={{ display: "block", lineHeight: 1.3 }}>
+                  {m.label}
+                </Typography>
+                <Typography variant="h2" component="p" sx={{ lineHeight: 1.1 }}>
+                  {typeof m.value === "number" ? (
+                    Number(m.value).toLocaleString()
+                  ) : (
+                    <bdi dir="ltr">{m.value}</bdi>
+                  )}
+                </Typography>
+                <Typography variant="caption" sx={{ display: "block", mt: 0.5 }}>
+                  {m.note}
+                </Typography>
+              </Paper>
             ))}
-          </div>
-          <Panel
-            title={t("Busiest accounts by space", "أكثر الحسابات استخدامًا للمساحة")}
-            description={t(
-              "Top 20 accounts across the newest scan of every file server",
-              "أعلى ٢٠ حسابًا من أحدث فحص لكل سيرفر",
-            )}
-          >
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t("ACCOUNT", "الحساب")}</th>
-                    <th>{t("FILES", "الملفات")}</th>
-                    <th>{t("SPACE", "المساحة")}</th>
-                    <th>{t("SHARE OF THE BIGGEST", "نسبة أكبر حساب")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+          </Box>
+          <Paper variant="outlined" sx={{ p: 2, mb: 2, borderRadius: 3 }}>
+            <Typography variant="h3" component="h2">
+              {t("Busiest accounts by space", "أكثر الحسابات استخداماً للمساحة")}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              {t(
+                "Top 20 accounts across the newest scan of every file server",
+                "أعلى ٢٠ حساباً من أحدث فحص لكل خادم ملفات",
+              )}
+            </Typography>
+            <TableContainer>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>{t("ACCOUNT", "الحساب")}</TableCell>
+                    <TableCell>{t("FILES", "الملفات")}</TableCell>
+                    <TableCell>{t("SPACE", "المساحة")}</TableCell>
+                    <TableCell sx={{ width: "35%" }}>{t("SHARE OF THE BIGGEST", "نسبة أكبر حساب")}</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
                   {top.map((row: Row) => (
-                    <tr key={row.owner}>
-                      <td>
-                        <code className="audit-code">{row.owner}</code>
-                      </td>
-                      <td>{Number(row.files).toLocaleString()}</td>
-                      <td>{gigabytes(row.bytes)}</td>
-                      <td>
-                        <div className="usage-bar">
-                          <span
-                            style={{
+                    <TableRow key={row.owner} hover>
+                      <TableCell>
+                        <bdi dir="auto">{row.owner}</bdi>
+                      </TableCell>
+                      <TableCell>{Number(row.files).toLocaleString()}</TableCell>
+                      <TableCell>
+                        <bdi dir="ltr">{gigabytes(row.bytes)}</bdi>
+                      </TableCell>
+                      <TableCell>
+                        <Box
+                          sx={{
+                            height: 8,
+                            borderRadius: 4,
+                            bgcolor: "action.hover",
+                            overflow: "hidden",
+                          }}
+                        >
+                          <Box
+                            sx={{
+                              height: "100%",
+                              borderRadius: 4,
+                              bgcolor: "primary.main",
                               width: `${Math.max(2, (Number(row.bytes) / biggest) * 100)}%`,
                             }}
                           />
-                        </div>
-                      </td>
-                    </tr>
+                        </Box>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
-          <Panel
-            title={t("Scans", "الفحوص")}
-            description={t(
-              "One row per file server, newest scan each",
-              "صف لكل سيرفر، أحدث فحص",
-            )}
-          >
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t("SERVER", "السيرفر")}</th>
-                    <th>{t("ROOT", "المسار")}</th>
-                    <th>{t("FINISHED", "انتهى")}</th>
-                    <th>{t("ACCOUNTS", "الحسابات")}</th>
-                    <th>{t("FILES", "الملفات")}</th>
-                    <th>{t("SPACE", "المساحة")}</th>
-                  </tr>
-                </thead>
-                <tbody>
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Paper>
+          <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+            <Typography variant="h3" component="h2">
+              {t("Scans", "الفحوص")}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              {t("One row per file server, newest scan each", "صف لكل خادم ملفات، بأحدث فحص")}
+            </Typography>
+            <TableContainer>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>{t("SERVER", "الخادم")}</TableCell>
+                    <TableCell>{t("ROOT", "المسار")}</TableCell>
+                    <TableCell>{t("FINISHED", "انتهى")}</TableCell>
+                    <TableCell>{t("ACCOUNTS", "الحسابات")}</TableCell>
+                    <TableCell>{t("FILES", "الملفات")}</TableCell>
+                    <TableCell>{t("SPACE", "المساحة")}</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
                   {s.scans.map((scan: Row) => (
-                    <tr key={scan.id}>
-                      <td>{scan.device}</td>
-                      <td>
-                        <code className="audit-code">{scan.root}</code>
-                      </td>
-                      <td className="text-muted nowrap">{clock(scan.finished_at)}</td>
-                      <td>{Number(scan.owner_count).toLocaleString()}</td>
-                      <td>{Number(scan.file_count).toLocaleString()}</td>
-                      <td>{gigabytes(scan.byte_count)}</td>
-                    </tr>
+                    <TableRow key={scan.id} hover>
+                      <TableCell>
+                        <bdi dir="auto">{scan.device}</bdi>
+                      </TableCell>
+                      <TableCell sx={{ maxWidth: 260, wordBreak: "break-all" }}>
+                        <bdi dir="auto">{scan.root}</bdi>
+                      </TableCell>
+                      <TableCell sx={{ whiteSpace: "nowrap", color: "text.secondary" }}>
+                        {clock(scan.finished_at)}
+                      </TableCell>
+                      <TableCell>{Number(scan.owner_count).toLocaleString()}</TableCell>
+                      <TableCell>{Number(scan.file_count).toLocaleString()}</TableCell>
+                      <TableCell>
+                        <bdi dir="ltr">{gigabytes(scan.byte_count)}</bdi>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="table-footer">
+                </TableBody>
+              </Table>
+            </TableContainer>
+            <Typography
+              variant="caption"
+              sx={{ display: "block", mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}
+            >
               {t(
                 "A scan that could not read every folder says so in its errors column on the server; totals then cover what it could read.",
-                "الفحص اللي مقدرش يقرأ كل المجلدات بيظهر الخطأ على السيرفر، والإجمالي بيغطي اللي اقرأه.",
+                "الفحص الذي لم يستطع قراءة كل المجلدات يظهر خطؤه على الخادم، وتغطي الإجماليات ما استطاع قراءته.",
               )}
-            </div>
-          </Panel>
+            </Typography>
+          </Paper>
         </>
       )}
     </>
