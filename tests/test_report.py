@@ -358,3 +358,61 @@ def test_the_directory_events_are_in_the_csv_too(app, client):
     csv_bytes = report.detail_csv(report.summary()).decode('utf-8')
     assert 'directory events,,An account was added to a group,1,event 4728 / 1 alerted' in csv_bytes
     assert 'directory alerts,NILEHOPE\\helpdesk,event 4728,FileGuard Admins' in csv_bytes
+
+
+# --- the report in Arabic -----------------------------------------------------------
+
+
+def test_the_language_defaults_to_english_and_is_validated(app, client):
+    assert report.current()['language'] == 'en'
+    with pytest.raises(ValueError):
+        report.save({**report.current(), 'language': 'fr'}, 'admin')
+    saved = report.save({**report.current(), 'language': 'ar'}, 'admin')
+    assert saved['language'] == 'ar'
+
+
+def test_the_arabic_report_carries_the_same_numbers(app, client):
+    device = add_device()
+    add_recovery(device, 'version_captured', count=3, size=2 * 1024 * 1024)
+    add_recovery(device, 'restored', count=2)
+    data = report.summary()
+    text = report.body_ar(data)
+    assert 'تقرير FileGuard الأسبوعي' in text
+    assert 'نسخ محفوظة من الملفات المتغيّرة أو المحذوفة: 3' in text
+    assert 'استعادات تمّت وتأكّدت: 2' in text
+    assert 'المساحة التي تشغلها هذه النسخ: 6.0 MB' in text
+    assert 'ليست تأكيدًا لحذف' in text
+
+
+def test_the_arabic_report_speaks_about_the_directory_too(app, client):
+    from app import ad_alerts
+
+    ad_alerts.save({'enabled': True, 'watch': [4728]}, 'admin')
+    forward()
+    text = report.body_ar(report.summary())
+    assert 'الدليل (Active Directory)' in text
+    assert 'منها 1 أنتج تنبيهًا' in text
+
+
+def test_both_sends_english_first_then_arabic(app, client):
+    text = report.body_for(report.summary(), 'both')
+    assert text.index('FileGuard weekly report') < text.index('تقرير FileGuard الأسبوعي')
+
+
+def test_an_arabic_report_is_mailed_with_an_arabic_subject(app, client):
+    headers = sign_in(client)
+    configure_smtp(client, headers)
+    report.save({**report.current(), 'language': 'ar'}, 'admin')
+    mailbox = Mailbox()
+    assert report.send(mailbox, force=True)['sent'] is True
+    message = mailbox.messages[0]
+    assert message['subject'].startswith('تقرير FileGuard الأسبوعي')
+    assert 'ما تم حمايته' in message['body']
+
+
+def test_the_arabic_report_names_the_month_so_the_date_cannot_flip(app, client):
+    data = report.summary()
+    text = report.body_ar(data)
+    year, month, day = (int(part) for part in data['start'][:10].split('-'))
+    assert f"{day} {report.AR_MONTH_NAMES[month]} {year}" in text
+    assert f"من {day} {report.AR_MONTH_NAMES[month]} {year}" in text

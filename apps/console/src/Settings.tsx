@@ -430,11 +430,22 @@ const REPORT_DAYS = [
   "Sunday",
 ];
 
+const REPORT_LANGUAGES: [string, string][] = [
+  ["en", "English"],
+  ["ar", "Arabic"],
+  ["both", "English, then Arabic"],
+];
+
 /** The weekly email report: when it goes out, and the numbers it will carry. */
 function ReportPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
-  const [form, setForm] = useState<any>({ enabled: true, weekday: 0, hour: 8 });
+  const [form, setForm] = useState<any>({
+    enabled: true,
+    weekday: 0,
+    hour: 8,
+    language: "en",
+  });
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
@@ -448,6 +459,7 @@ function ReportPanel() {
         enabled: result.settings.enabled,
         weekday: result.settings.weekday,
         hour: result.settings.hour,
+        language: result.settings.language || "en",
       });
       setError("");
     } catch (e) {
@@ -496,6 +508,7 @@ function ReportPanel() {
 
   const canEdit = Boolean(data?.can_edit);
   const summary = data?.summary;
+  const arabic = data?.arabic;
   return (
     <section className="panel">
       <div className="panel-heading">
@@ -558,6 +571,20 @@ function ReportPanel() {
             onChange={(e) => setForm({ ...form, hour: Number(e.target.value) })}
           />
         </label>
+        <label>
+          <span>{t("Language of the email")}</span>
+          <select
+            value={form.language}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, language: e.target.value })}
+          >
+            {REPORT_LANGUAGES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {t(label)}
+              </option>
+            ))}
+          </select>
+        </label>
         {canEdit && (
           <div className="inline-row">
             <button className="btn" disabled={busy}>
@@ -608,6 +635,15 @@ function ReportPanel() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+      {arabic && (
+        <div className="report-preview" dir="rtl">
+          <h3>{t("The same report in Arabic")}</h3>
+          <p className="text-muted">
+            {t("Sent as-is when the language is Arabic, and after the English text when it is both.")}
+          </p>
+          <pre className="digest-text report-ar">{arabic}</pre>
         </div>
       )}
     </section>

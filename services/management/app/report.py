@@ -17,6 +17,7 @@ from . import alerts, audit, db, usage
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 DEFAULT_WEEKDAY, DEFAULT_HOUR = 0, 8  # Monday, 08:00
 DEFAULT_TOP_N = 10
+LANGUAGES = ("en", "ar", "both")
 MAX_OFFLINE_EVENTS = 10
 MAX_AD_EVENTS = 10
 
@@ -44,6 +45,7 @@ def current():
         "hour": int(row["hour"]),
         "weekday_name": DAYS[int(row["weekday"])],
         "top_n": int(row["top_n"]),
+        "language": (row["language"] if "language" in row.keys() else "") or "en",
         "last_sent_at": row["last_sent_at"],
         "updated_at": row["updated_at"],
         "updated_by": row["updated_by"],
@@ -68,7 +70,16 @@ def normalize(payload):
         raise ValueError("Pick a weekday from Monday to Sunday.")
     if not 0 <= hour <= 23:
         raise ValueError("Pick an hour from 0 to 23.")
-    return {"enabled": 1 if enabled else 0, "weekday": weekday, "hour": hour, "top_n": top_n}
+    language = str(payload.get("language") or "en").strip().lower()
+    if language not in LANGUAGES:
+        raise ValueError("Pick a report language: en, ar, or both.")
+    return {
+        "enabled": 1 if enabled else 0,
+        "weekday": weekday,
+        "hour": hour,
+        "top_n": top_n,
+        "language": language,
+    }
 
 
 def save(payload, actor):
@@ -76,14 +87,16 @@ def save(payload, actor):
     _row()
     with db.transaction():
         db.q(
-            "UPDATE report_settings SET enabled=?,weekday=?,hour=?,top_n=?,updated_at=?,updated_by=? WHERE id=1",
-            (values["enabled"], values["weekday"], values["hour"], values["top_n"], audit.now(), actor),
+            "UPDATE report_settings SET enabled=?,weekday=?,hour=?,top_n=?,language=?,updated_at=?,"
+            "updated_by=? WHERE id=1",
+            (values["enabled"], values["weekday"], values["hour"], values["top_n"], values["language"],
+             audit.now(), actor),
         )
         audit.log(
             actor, "report.settings.save", "weekly report",
             ("on" if values["enabled"] else "off")
             + f", {DAYS[values['weekday']]} at {values['hour']:02d}:00 server time"
-            + f", top {values['top_n']}",
+            + f", top {values['top_n']}, {values['language']}",
         )
     return current()
 
@@ -361,6 +374,153 @@ def body(data):
     return "\n".join(lines) + "\n"
 
 
+AR_DAY_NAMES = {
+    "Monday": "الاثنين",
+    "Tuesday": "الثلاثاء",
+    "Wednesday": "الأربعاء",
+    "Thursday": "الخميس",
+    "Friday": "الجمعة",
+    "Saturday": "السبت",
+    "Sunday": "الأحد",
+}
+
+
+AR_MONTH_NAMES = {
+    1: "يناير",
+    2: "فبراير",
+    3: "مارس",
+    4: "أبريل",
+    5: "مايو",
+    6: "يونيو",
+    7: "يوليو",
+    8: "أغسطس",
+    9: "سبتمبر",
+    10: "أكتوبر",
+    11: "نوفمبر",
+    12: "ديسمبر",
+}
+
+
+def _ar_date(value):
+    """`2026-11-23` as `23 نوفمبر 2026`.
+
+    A plain ISO date inside an Arabic line gets reordered by the text direction, so the reader can
+    see the wrong day. Naming the month takes the ambiguity out.
+    """
+    try:
+        year, month, day = (int(part) for part in str(value)[:10].split("-"))
+        return f"{day} {AR_MONTH_NAMES[month]} {year}"
+    except (ValueError, KeyError):
+        return str(value)
+
+
+def body_ar(data):
+    """The same report in Arabic, for the people who read Arabic and not English.
+
+    Not a word-for-word translation: the same numbers, the same claims, and the same refusal to
+    claim more than FileGuard saw.
+    """
+    console = current_app.config.get("PUBLIC_CONSOLE_URL", "")
+    lines = [
+        f"تقرير FileGuard الأسبوعي، من {_ar_date(data['start'])} إلى {_ar_date(data['end'])}",
+        "",
+        "ما تم حمايته",
+        f"  نسخ محفوظة من الملفات المتغيّرة أو المحذوفة: {data['protected_versions']}",
+        f"  المساحة التي تشغلها هذه النسخ: {_size(data['storage_bytes'])} في {data['storage_files']} ملفًا",
+        f"  تغييرات رصدها الوكلاء: {data['observed']}",
+        f"  فحوص وصول سُمح بها: {data['allowed']}",
+        "",
+        "ما تم استعادته",
+        f"  استعادات تمّت وتأكّدت: {data['restored']}",
+        f"  حذف تم بموافقة: {data['deleted_approved']}",
+        f"  مشكلات تحتاج نظرًا: {data['issues']}",
+        "",
+        "الأجهزة",
+        f"  المسجَّلة: {data['devices']}، والمتّصلة الآن: {data['online']}",
+        f"  إشعارات انقطاع أُرسلت هذا الأسبوع: {len(data['offline_events'])}",
+    ]
+    for event in data["offline_events"]:
+        lines.append(f"    {event['target']} - {event['outcome']}")
+    directory = data.get("directory") or {}
+    if directory:
+        lines += ["", "الدليل (Active Directory)"]
+        if not directory.get("watching"):
+            lines.append("  تنبيهات الدليل متوقفة: أحداث الوكلاء لا تُحفظ ولا يُبلَّغ عنها أحد.")
+        if directory.get("events"):
+            lines.append(
+                f"  أحداث سجل الأمان التي أرسلها الوكلاء: {directory['events']}، "
+                f"منها {directory['alerted']} أنتج تنبيهًا"
+            )
+            for slot in directory.get("by_id") or []:
+                lines.append(
+                    f"    {slot['title']} (الحدث {slot['event_id']}): {slot['total']}، "
+                    f"منها {slot['alerted']} تنبيهًا"
+                )
+        else:
+            lines.append(
+                "  لم يصل أي حدث من الدليل هذا الأسبوع. هذه أخبار جيدة فقط إذا كان الوكلاء "
+                "يقرأون سجل الأمان على متحكمات الدليل."
+            )
+        hygiene = directory.get("hygiene")
+        if hygiene:
+            lines.append(
+                f"  فحص نظافة الدليل: {hygiene['findings']} ملاحظة، "
+                f"{hygiene['high']} عالية، {hygiene['medium']} متوسطة، {hygiene['low']} منخفضة"
+            )
+            for item in directory.get("hygiene_items") or []:
+                lines.append(f"    [{item['severity']}] {item['title']}: {item['count']}")
+        elif directory.get("hygiene_error"):
+            lines.append(
+                f"  تعذّر تشغيل فحص نظافة الدليل: {directory['hygiene_error']}. "
+                "نتائج الدليل ناقصة من هذا التقرير، وليست نظيفة."
+            )
+    if data["top_owners"]:
+        lines += ["", f"أعلى {data['top_n']} أشخاص باستخدام المشاركات (ملفات وبايتات)"]
+        for row in data["top_owners"]:
+            lines.append(f"  {row['owner']}: {row['files']} ملفًا، {_size(row['bytes'])}")
+    daily = data.get("delete_daily") or []
+    if daily:
+        peak = max((row["value"] for row in daily), default=0)
+        lines += ["", "الملفات المحذوفة يوميًا (شكل الانفجار، لا المجموع فقط)"]
+        for row in daily:
+            lines.append(f"  {row['label']}  {row['value']:>5}  {_bar_text(row['value'], peak)}")
+        lines.append("  الخط المستوي عمل طبيعي؛ عمود واحد أعلى بكثير من الباقي يستحق النظر.")
+    if data["top_deletes"]:
+        peak = max((int(row["files"] or 0) for row in data["top_deletes"]), default=0)
+        lines += ["", f"أعلى {data['top_n']} أشخاص بنشاط الحذف"]
+        for row in data["top_deletes"]:
+            lines.append(
+                f"  {row['owner']}: {row['files']} ملفًا على {row['device']} "
+                f"(آخر ظهور {row['last_seen']}) {_bar_text(row['files'], peak)}"
+            )
+    if data["it_activity"]:
+        lines += ["", "ما فعله حسابات الكونسول"]
+        for row in data["it_activity"]:
+            lines.append(f"  {row['actor']}: {row['actions']} إجراء، آخرها {row['last_seen']}")
+    if data["burst_alerts"]:
+        lines += ["", "انفجارات نشاط الملفات"]
+        for alert in data["burst_alerts"]:
+            lines.append(f"  {alert['device']}: {alert['detail']}")
+    lines += [
+        "",
+        "تفصيل كل شخص (استخدام المشاركات، نشاط الحذف، إجراءات الكونسول) مرفق كملف CSV.",
+        "فحوص الوصول تصف صلاحيات جرى تقييمها، وليست تأكيدًا لحذف. نسخ الاستعادة تبقى مع الوكيل، "
+        "والكونسول يحتفظ ببياناتها الوصفية فقط.",
+        "",
+        f"الكونسول: {console}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def body_for(data, language="en"):
+    """The report in the language the console asked for. 'both' sends English first, then Arabic."""
+    if language == "ar":
+        return body_ar(data)
+    if language == "both":
+        return body(data) + "\n" + "-" * 60 + "\n\n" + body_ar(data)
+    return body(data)
+
+
 def detail_csv(data):
     """The per-person detail behind the summary, as one CSV: usage, deletes, console actions."""
     output = io.StringIO()
@@ -415,8 +575,13 @@ def send(sender=None, force=False, actor="reporting", now=None):
         return {"sent": False, "reason": "not due"}
     data = summary()
     start, end = data["start"], data["end"]
-    subject = f"[FileGuard] Weekly report {start} to {end}"
-    text = body(data)
+    language = settings.get("language", "en") if hasattr(settings, "get") else settings["language"]
+    subject = (
+        f"تقرير FileGuard الأسبوعي، من {_ar_date(start)} إلى {_ar_date(end)}"
+        if language == "ar"
+        else f"[FileGuard] Weekly report {start} to {end}"
+    )
+    text = body_for(data, language)
     attachment = (f"fileguard-weekly-detail-{start}.csv", detail_csv(data))
     try:
         if sender is None:

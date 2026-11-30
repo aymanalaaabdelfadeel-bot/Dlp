@@ -1525,9 +1525,11 @@ def report_get():
     """The weekly report: when it goes out, and a preview of the numbers it will carry."""
     from . import report
 
+    data = report.summary()
     return jsonify(
         settings=report.current(),
-        summary=report.summary(),
+        summary=data,
+        arabic=report.body_ar(data),
         can_edit=auth.permitted(g.account["role"], "approver"),
         alerts_ready=bool(alerts.current()["enabled"] and alerts.current()["smtp_host"]),
         environment=current_app.config["CONSOLE_ENVIRONMENT"],

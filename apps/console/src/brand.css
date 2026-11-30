@@ -417,6 +417,13 @@ textarea:focus {
   max-height: 340px;
   overflow: auto;
 }
+/* The weekly report in Arabic: shown whole in a font Arabic reads well in, not a mono scroll box. */
+.report-preview pre.report-ar {
+  max-height: none;
+  font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", "Geeza Pro", sans-serif;
+  font-size: 12.5px;
+  line-height: 1.8;
+}
 .settings-form .btn.send-digest {
   background: transparent;
   color: var(--brand-magenta);

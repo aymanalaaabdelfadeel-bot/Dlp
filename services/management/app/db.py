@@ -238,6 +238,7 @@ def migrate_monitoring():
         },
         "report_settings": {
             "top_n": "INTEGER NOT NULL DEFAULT 10",
+            "language": "VARCHAR(8) NOT NULL DEFAULT 'en'",
         },
         "device_commands": {
             "argument": "VARCHAR(160) NOT NULL DEFAULT ''",
