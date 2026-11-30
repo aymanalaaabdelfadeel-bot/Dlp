@@ -739,6 +739,44 @@ def afterhours_save():
     return jsonify(settings=settings)
 
 
+@console.get("/management")
+@requires("approver")
+def management_get():
+    from . import management
+
+    return jsonify(
+        settings=management.current(),
+        preview=management.summary(),
+        body=management.body(management.summary()),
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/management")
+@requires("approver")
+def management_save():
+    from . import management
+
+    try:
+        settings = management.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
+@console.post("/management/send")
+@requires("approver")
+def management_send():
+    """Send the management note now. It goes to the management recipients, not the IT list."""
+    from . import management
+
+    try:
+        return jsonify(management.send(force=True, actor=session["admin"]))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+
+
 @console.get("/2fa")
 @authenticated
 def twofa_get():

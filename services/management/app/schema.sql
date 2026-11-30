@@ -226,3 +226,8 @@ CREATE TABLE IF NOT EXISTS admin_2fa (
 CREATE TABLE IF NOT EXISTS admin_recovery_codes (
   id {PK}, admin_id INTEGER NOT NULL, code_hash VARCHAR(64) NOT NULL,
   used_at VARCHAR(40) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS management_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, weekday INTEGER NOT NULL DEFAULT 0,
+  hour INTEGER NOT NULL DEFAULT 8, recipients TEXT NOT NULL DEFAULT '',
+  last_sent_at VARCHAR(40) NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
