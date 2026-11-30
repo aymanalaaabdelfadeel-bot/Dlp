@@ -74,6 +74,29 @@ import {
   useNavigate,
 } from "react-router-dom";
 import "@fontsource-variable/inter";
+import "@fontsource/noto-kufi-arabic/400.css";
+import "@fontsource/noto-kufi-arabic/600.css";
+import "@fontsource/noto-kufi-arabic/700.css";
+import "@fontsource/noto-naskh-arabic/400.css";
+import "@fontsource/noto-naskh-arabic/600.css";
+import { DesignSystem } from "./design/DesignSystem";
+import Avatar from "@mui/material/Avatar";
+import Dialog from "@mui/material/Dialog";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
+import TextField from "@mui/material/TextField";
+import Box from "@mui/material/Box";
+import Chip from "@mui/material/Chip";
+import IconButton from "@mui/material/IconButton";
+import Paper from "@mui/material/Paper";
+import Stack from "@mui/material/Stack";
+import Table from "@mui/material/Table";
+import TableBody from "@mui/material/TableBody";
+import TableCell from "@mui/material/TableCell";
+import TableContainer from "@mui/material/TableContainer";
+import TableHead from "@mui/material/TableHead";
+import TableRow from "@mui/material/TableRow";
+import Typography from "@mui/material/Typography";
 import "./style.css";
 import "./brand.css";
 import { api, clock, relative, type Row } from "./api";
@@ -1531,6 +1554,18 @@ function Overview({ session }: { session: any }) {
     </>
   );
 }
+
+/** The four rollout groups, named for a person rather than for the database. */
+function ringLabel(value: string, t: (en: string, ar?: string) => string) {
+  const labels: Record<string, [string, string]> = {
+    pilot: ["Pilot", "التجريبية"],
+    ring20: ["First batch", "الدفعة الأولى"],
+    ring50: ["Second batch", "الدفعة الثانية"],
+    all: ["Everyone else", "بقية الأجهزة"],
+  };
+  const pair = labels[value] || [value, value];
+  return t(pair[0], pair[1]);
+}
 function Devices({ session }: { session: any }) {
   const { t } = useLang(),
     toast = useToast(),
@@ -1785,79 +1820,107 @@ function Devices({ session }: { session: any }) {
             </select>
           </div>
         </div>
-        <div className="table-scroll">
-          <table className="devices-table">
-            <thead>
-              <tr>
-                <th>{t("DEVICE", "الجهاز")}</th>
-                <th>{t("SYSTEM / USER", "النظام / المستخدم")}</th>
-                <th>{t("IP ADDRESS", "عنوان IP")}</th>
-                <th>{t("STATUS", "الحالة")}</th>
-                <th>{t("AGENT", "العميل")}</th>
-                <th>{t("RING", "المجموعة")}</th>
-                <th>{t("LAST SEEN", "آخر ظهور")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
+        <TableContainer
+          component={Paper}
+          variant="outlined"
+          sx={{ borderRadius: 3, overflow: "hidden" }}
+        >
+          <Table stickyHeader aria-label={t("Connected endpoints")}>
+            <TableHead>
+              <TableRow>
+                <TableCell>{t("DEVICE", "الجهاز")}</TableCell>
+                <TableCell>{t("SYSTEM / USER", "النظام / المستخدم")}</TableCell>
+                <TableCell>{t("IP ADDRESS", "عنوان IP")}</TableCell>
+                <TableCell>{t("STATUS", "الحالة")}</TableCell>
+                <TableCell>{t("AGENT", "العميل")}</TableCell>
+                <TableCell>{t("RING", "المجموعة")}</TableCell>
+                <TableCell>{t("LAST SEEN", "آخر ظهور")}</TableCell>
+                <TableCell align="center">{t("DETAILS", "التفاصيل")}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {rows.map((d: Row) => (
-                <tr key={d.id}>
-                  <td>
-                    <button
-                      className="device-cell"
-                      onClick={() => setSelected(d)}
-                    >
-                      <span
-                        className={`device-icon ${d.hostname.includes("FILE") ? "server" : ""}`}
+                <TableRow
+                  key={d.id}
+                  hover
+                  sx={{ cursor: "pointer" }}
+                  onClick={() => setSelected(d)}
+                >
+                  <TableCell>
+                    <Stack direction="row" spacing={1.25} alignItems="center">
+                      <Avatar
+                        variant="rounded"
+                        sx={{
+                          width: 32,
+                          height: 32,
+                          bgcolor: d.hostname.includes("FILE")
+                            ? "primary.light"
+                            : "grey.100",
+                          color: "primary.main",
+                        }}
                       >
                         {d.hostname.includes("FILE") ? (
-                          <Server size={18} />
+                          <Server size={17} />
                         ) : (
-                          <Monitor size={18} />
+                          <Monitor size={17} />
                         )}
-                      </span>
-                      <span>
-                        <b>{d.hostname}</b>
-                        <small>
+                      </Avatar>
+                      <Box>
+                        <Typography variant="h5">{d.hostname}</Typography>
+                        <Typography variant="caption">
                           {d.department || t("Unassigned", "غير محدد")}
                           {d.simulated && " · Synthetic"}
-                        </small>
-                      </span>
-                    </button>
-                  </td>
-                  <td>
-                    <div className="platform-cell">
+                        </Typography>
+                      </Box>
+                    </Stack>
+                  </TableCell>
+                  <TableCell>
+                    <Stack spacing={0.25}>
                       <OSBadge device={d} />
-                      <small>{d.win_user || "—"}</small>
-                    </div>
-                  </td>
-                  <td>
-                    <code>{d.ip || "—"}</code>
-                  </td>
-                  <td>
-                    <Status online={d.online} />
-                  </td>
-                  <td>
-                    <Badge>{d.agent_version || t("Awaiting data")}</Badge>
-                  </td>
-                  <td>
-                    <span className="ring-tag">{d.ring}</span>
-                  </td>
-                  <td className="text-muted">{relative(d.last_seen)}</td>
-                  <td>
-                    <button
-                      className="icon-btn"
+                      <Typography variant="caption">{d.win_user || "—"}</Typography>
+                    </Stack>
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2" sx={{ fontFamily: "monospace", direction: "ltr" }}>
+                      {d.ip || "—"}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={d.online ? t("Online", "متصل") : t("Offline", "غير متصل")}
+                      color={d.online ? "success" : "default"}
+                      variant={d.online ? "filled" : "outlined"}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2">
+                      {d.agent_version || t("Awaiting data", "بانتظار البيانات")}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Chip size="small" variant="outlined" label={ringLabel(d.ring, t)} />
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="caption">{relative(d.last_seen)}</Typography>
+                  </TableCell>
+                  <TableCell align="center">
+                    <IconButton
+                      size="small"
                       aria-label={`View ${d.hostname}`}
-                      onClick={() => setSelected(d)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setSelected(d);
+                      }}
                     >
-                      <MoreHorizontal size={20} />
-                    </button>
-                  </td>
-                </tr>
+                      <MoreHorizontal size={18} />
+                    </IconButton>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
         {!rows.length && (
           <Empty
             title={t("No matching endpoints", "لا توجد أجهزة مطابقة")}
@@ -1885,112 +1948,161 @@ function Devices({ session }: { session: any }) {
           </span>
         </div>
       </section>
-      {selected && (
-        <Modal
-          title={selected.hostname}
-          description={t(
-            "Endpoint details and control history",
-            "تفاصيل الجهاز وسجل التحكم",
-          )}
-          onClose={() => setSelected(null)}
-        >
-          <div className="device-detail-header">
-            <div className="detail-device-icon">
-              <Monitor size={28} />
-            </div>
-            <div>
-              <Status
-                online={
-                  data.items.find((d: Row) => d.id === selected.id)?.online ||
-                  false
-                }
-              />
-              {selected.simulated && (
-                <Badge tone="purple">{t("Synthetic lab device")}</Badge>
-              )}
-            </div>
-          </div>
-          <dl className="detail-grid">
-            {[
-              ["IP address", selected.ip],
-              ["MAC address", selected.mac],
-              ["Reported user", selected.win_user],
-              ["Department", selected.department],
-              ["Agent version", selected.agent_version],
-              ["Operating system", selected.os_version || selected.os_family],
-              ["Architecture", selected.architecture],
-              [
-                "CPU utilization",
-                selected.cpu_percent === null ||
-                selected.cpu_percent === undefined
-                  ? "Not reported"
-                  : `${Number(selected.cpu_percent).toFixed(1)}%`,
-              ],
-              [
-                "Memory usage",
-                formatCapacity(
-                  selected.memory_used_mb,
-                  selected.memory_total_mb,
-                ),
-              ],
-              [
-                "System volume",
-                formatCapacity(selected.disk_used_mb, selected.disk_total_mb),
-              ],
-              ["Uptime", uptime(selected.uptime_seconds)],
-              [
-                "Metrics sampled",
-                selected.telemetry_at
-                  ? relative(selected.telemetry_at)
-                  : "Not reported",
-              ],
-              [
-                "Last heartbeat",
-                selected.last_seen ? clock(selected.last_seen) : "Not yet seen",
-              ],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value || "—"}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="detail-section">
-            <OSBadge device={selected} />
-            <p className="helper" style={{ marginTop: 10 }}>
-              {selected.monitoring_message ||
-                t("Monitoring coverage has not been reported yet.")}
-            </p>
-            {selected.monitoring_status === "partial" && (
-              <Badge tone="orange">{t("Partial coverage")}</Badge>
-            )}
-          </div>
-          <div className="detail-section">
-            <label>
-              {t("Which rollout group is this device in?", "في أي مجموعة نشر يقع هذا الجهاز؟")}
-              <select
-                value={selected.ring}
-                onChange={(e) => void changeRing(e.target.value)}
+      <Dialog
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        fullWidth
+        maxWidth="md"
+        aria-labelledby="device-detail-title"
+      >
+        {selected && (
+          <>
+            <DialogTitle id="device-detail-title" sx={{ pb: 1 }}>
+              <Stack direction="row" spacing={1.5} alignItems="center">
+                <Avatar
+                  variant="rounded"
+                  sx={{ bgcolor: "primary.light", color: "primary.main", width: 40, height: 40 }}
+                >
+                  {selected.hostname.includes("FILE") ? (
+                    <Server size={22} />
+                  ) : (
+                    <Monitor size={22} />
+                  )}
+                </Avatar>
+                <Box sx={{ flex: 1 }}>
+                  <Typography variant="h2" component="div">
+                    {selected.hostname}
+                  </Typography>
+                  <Typography variant="caption">
+                    {t("Endpoint details and control history", "تفاصيل الجهاز وسجل التحكم")}
+                  </Typography>
+                </Box>
+                <Chip
+                  size="small"
+                  color={
+                    data.items.find((d: Row) => d.id === selected.id)?.online
+                      ? "success"
+                      : "default"
+                  }
+                  variant={
+                    data.items.find((d: Row) => d.id === selected.id)?.online
+                      ? "filled"
+                      : "outlined"
+                  }
+                  label={
+                    data.items.find((d: Row) => d.id === selected.id)?.online
+                      ? t("Online", "متصل")
+                      : t("Offline", "غير متصل")
+                  }
+                />
+                <IconButton aria-label={t("Close")} onClick={() => setSelected(null)}>
+                  <X size={18} />
+                </IconButton>
+              </Stack>
+            </DialogTitle>
+            <DialogContent dividers>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" },
+                  gap: 1.5,
+                  mb: 2.5,
+                }}
               >
                 {[
-                  ["pilot", t("Pilot: try changes here first", "التجريبية: تُجرَّب التغييرات هنا أولاً")],
-                  ["ring20", t("First batch: about a fifth of the fleet", "الدفعة الأولى: نحو خُمس الأجهزة")],
-                  ["ring50", t("Second batch: half the fleet", "الدفعة الثانية: نصف الأجهزة")],
-                  ["all", t("Everyone else", "بقية الأجهزة")],
-                ].map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
+                  [t("IP address", "عنوان IP"), selected.ip],
+                  [t("MAC address", "عنوان MAC"), selected.mac],
+                  [t("Reported user", "المستخدم المُبلَّغ"), selected.win_user],
+                  [t("Department", "القسم"), selected.department],
+                  [t("Agent version", "إصدار العميل"), selected.agent_version],
+                  [
+                    t("Operating system", "نظام التشغيل"),
+                    selected.os_version || selected.os_family,
+                  ],
+                  [t("Architecture", "المعمارية"), selected.architecture],
+                  [
+                    t("CPU utilization", "استخدام المعالج"),
+                    selected.cpu_percent === null || selected.cpu_percent === undefined
+                      ? t("Not reported", "لم يُبلَّغ")
+                      : `${Number(selected.cpu_percent).toFixed(1)}%`,
+                  ],
+                  [
+                    t("Memory usage", "استخدام الذاكرة"),
+                    formatCapacity(selected.memory_used_mb, selected.memory_total_mb),
+                  ],
+                  [
+                    t("System volume", "قرص النظام"),
+                    formatCapacity(selected.disk_used_mb, selected.disk_total_mb),
+                  ],
+                  [t("Uptime", "مدة التشغيل"), uptime(selected.uptime_seconds)],
+                  [
+                    t("Metrics sampled", "آخر قياس"),
+                    selected.telemetry_at ? relative(selected.telemetry_at) : t("Not reported", "لم يُبلَّغ"),
+                  ],
+                  [
+                    t("Last heartbeat", "آخر نبضة"),
+                    selected.last_seen ? clock(selected.last_seen) : t("Not yet seen", "لم يظهر بعد"),
+                  ],
+                ].map(([label, value]) => (
+                  <Paper key={String(label)} variant="outlined" sx={{ p: 1.25, borderRadius: 2 }}>
+                    <Typography variant="overline">{label}</Typography>
+                    <Typography variant="body1" sx={{ fontWeight: 600, wordBreak: "break-word" }}>
+                      {/* A value like "6.0 / 8.0 GB" is Latin inside an Arabic page: it must keep
+                          its own direction, or the numbers arrive in the wrong order. */}
+                      <bdi dir="auto">{value || "—"}</bdi>
+                    </Typography>
+                  </Paper>
                 ))}
-              </select>
-            </label>
-            <p className="helper">
-              {t(
-                "The group decides the order a change is rolled out in, and the fleet page counts who is online in each group. It does not change what the agent does by itself. Your change is saved immediately and recorded in the audit trail under your name.",
-                "المجموعة تحدد ترتيب نشر أي تغيير على الأجهزة، وصفحة الأجهزة تعرض عدد المتصل في كل مجموعة. هي لا تغيّر ما يفعله العميل بمفردها. تغييرك يُحفظ فوراً ويُسجل في سجل التدقيق باسمك.",
+              </Box>
+              {selected.simulated && (
+                <Chip size="small" label={t("Synthetic lab device", "جهاز تجريبي")} sx={{ mb: 2 }} />
               )}
-            </p>
-          </div>
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, mb: 2 }}>
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                  <OSBadge device={selected} />
+                  {selected.monitoring_status === "partial" && (
+                    <Chip size="small" color="warning" label={t("Partial coverage", "تغطية جزئية")} />
+                  )}
+                </Stack>
+                <Typography variant="body2" color="text.secondary">
+                  {/* The agent reports this sentence in English; inside an Arabic page it needs its
+                      own direction or its punctuation jumps to the wrong end. */}
+                  <bdi dir="auto">
+                    {selected.monitoring_message ||
+                      t("Monitoring coverage has not been reported yet.", "لم تُبلَّغ تغطية المراقبة بعد.")}
+                  </bdi>
+                </Typography>
+              </Paper>
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, mb: 2 }}>
+                <Typography variant="h3" component="h3" sx={{ mb: 1 }}>
+                  {t("Which rollout group is this device in?", "في أي مجموعة نشر يقع هذا الجهاز؟")}
+                </Typography>
+                <TextField
+                  select
+                  fullWidth
+                  value={selected.ring}
+                  onChange={(e) => void changeRing(e.target.value)}
+                  SelectProps={{ native: true }}
+                  inputProps={{ "aria-label": t("Rollout group", "مجموعة النشر") }}
+                >
+                  {[
+                    ["pilot", t("Pilot: try changes here first", "التجريبية: تُجرَّب التغييرات هنا أولاً")],
+                    ["ring20", t("First batch: about a fifth of the fleet", "الدفعة الأولى: نحو خُمس الأجهزة")],
+                    ["ring50", t("Second batch: half the fleet", "الدفعة الثانية: نصف الأجهزة")],
+                    ["all", t("Everyone else", "بقية الأجهزة")],
+                  ].map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </TextField>
+                <Typography variant="caption" sx={{ display: "block", mt: 1 }}>
+                  {t(
+                    "The group decides the order a change is rolled out in, and the fleet page counts who is online in each group. It does not change what the agent does by itself. Your change is saved immediately and recorded in the audit trail under your name.",
+                    "المجموعة تحدد ترتيب نشر أي تغيير على الأجهزة، وصفحة الأجهزة تعرض عدد المتصل في كل مجموعة. هي لا تغيّر ما يفعله العميل بمفردها. تغييرك يُحفظ فوراً ويُسجل في سجل التدقيق باسمك.",
+                  )}
+                </Typography>
+              </Paper>
           <div className="detail-section">
             <h3>
               <Terminal size={16} /> {t("Endpoint commands", "أوامر الأجهزة")}
@@ -2047,8 +2159,10 @@ function Devices({ session }: { session: any }) {
                 ))}
             </div>
           </div>
-        </Modal>
-      )}
+            </DialogContent>
+          </>
+        )}
+      </Dialog>
       {enroll && (
         <Modal
           title={t("Connect an endpoint", "ربط جهاز")}
@@ -3582,7 +3696,7 @@ function System() {
 function App() {
   const { t } = useLang();
   const [lang, setLang] = useState<Lang>(
-      (localStorage.getItem("nile-language") as Lang) || "en",
+      (localStorage.getItem("nile-language") as Lang) || "ar",
     ),
     [session, setSession] = useState<any>(null),
     [ready, setReady] = useState(false),
@@ -3645,6 +3759,7 @@ function App() {
         toggle: () => setLang(lang === "en" ? "ar" : "en"),
       }}
     >
+      <DesignSystem lang={(lang as "ar" | "en") || "ar"}>
       <ToastContext.Provider value={notify}>
         {!ready ? (
           <Loading />
@@ -3675,6 +3790,7 @@ function App() {
           </div>
         )}
       </ToastContext.Provider>
+      </DesignSystem>
     </Language.Provider>
   );
 }
