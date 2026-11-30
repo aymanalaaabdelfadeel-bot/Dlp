@@ -3636,6 +3636,156 @@ function DrillPanel() {
 }
 
 /** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
+function AdAlertsPanel() {
+  const { t } = useLang();
+  const [state, setState] = useState<any>(null);
+  const [events, setEvents] = useState<any[]>([]);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const value = await api("/ad/alerts");
+      setState(value.settings);
+      setEvents(value.events || []);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save(values: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      setState(await api("/ad/alerts", {
+        method: "POST",
+        body: JSON.stringify({ enabled: state?.enabled, watch: state?.watch, ...values }),
+      }));
+      setNotice("Directory alert settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const watched: number[] = state?.watch || [];
+  const known: Record<string, number[]> = state?.known || {};
+  const titles: Record<string, string> = {
+    privileged_group_change: "An account was added to a group",
+    account_created: "A directory account was created",
+    account_disabled_or_deleted: "An account was disabled, deleted or locked out",
+    password_reset: "A password was changed or reset",
+  };
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Directory alerts")}</h2>
+          <p>
+            {t("Some of the worst days start in the directory, not in the files: an account added to a group at two in the morning, an account created and used before anyone notices, an account disabled and quietly re-enabled, an administrator resetting someone else's password. The agent forwards those Windows Security log events and they arrive here as alerts.")}
+          </p>
+        </div>
+        <KeyRound size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(notice)}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save({});
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(state?.enabled)}
+            onChange={(e) => void save({ enabled: e.target.checked })}
+          />
+          <span>{t("Alert on directory changes")}</span>
+        </label>
+        {Object.keys(titles).map((kind) => (
+          <label className="inline-check" key={kind}>
+            <input
+              type="checkbox"
+              checked={(known[kind] || []).every((id) => watched.includes(id))}
+              onChange={(e) => {
+                const ids = known[kind] || [];
+                const next = e.target.checked
+                  ? Array.from(new Set([...watched, ...ids]))
+                  : watched.filter((id) => !ids.includes(id));
+                void save({ watch: next });
+              }}
+            />
+            <span>
+              {t(titles[kind])} <small className="muted">{(known[kind] || []).join(", ")}</small>
+            </span>
+          </label>
+        ))}
+        <button className="btn save-ad-alerts" disabled={busy}>
+          <Save size={15} /> {t("Save directory alert settings")}
+        </button>
+      </form>
+      {events.length > 0 && (
+        <div className="recovery-table-scroll">
+          <table className="recovery-table">
+            <thead>
+              <tr>
+                <th>{t("When")}</th>
+                <th>{t("Machine")}</th>
+                <th>{t("Event")}</th>
+                <th>{t("Who did it")}</th>
+                <th>{t("Who it was done to")}</th>
+                <th>{t("Alerted")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((row) => (
+                <tr key={row.id}>
+                  <td>{clock(row.ts)}</td>
+                  <td>
+                    <code>{row.host}</code>
+                  </td>
+                  <td>{row.event_id}</td>
+                  <td>{row.actor || "—"}</td>
+                  <td>{row.target || "—"}</td>
+                  <td>
+                    <span className={`badge ${row.alerted ? "orange" : "blue"}`}>
+                      {row.alerted ? t("Alerted") : t("Stored only")}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {events.length === 0 && (
+        <div className="recovery-empty">
+          {t("Nothing from the directory yet. Once the agent forwards Security log events, they appear here and the watched ones alert.")}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function AdHygienePanel() {
   const { t } = useLang();
   const [report, setReport] = useState<any>(null);
@@ -5489,6 +5639,8 @@ export default function Settings({ session }: { session: any }) {
       <SophosPanel />
 
       <AdHygienePanel />
+
+      <AdAlertsPanel />
 
       <RestorePanel />
 

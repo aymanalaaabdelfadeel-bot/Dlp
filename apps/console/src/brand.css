@@ -397,3 +397,7 @@ textarea:focus {
   gap: 3px;
   font-size: 12px;
 }
+
+.settings-form .btn.save-ad-alerts {
+  justify-self: start;
+}
