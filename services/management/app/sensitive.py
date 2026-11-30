@@ -210,12 +210,16 @@ def inspect_events(device, events):
 
 def _maybe_report(settings, device, account):
     cutoff = audit.since(settings["window_minutes"] * 60)
+    # Distinct files, not event rows: one file saved fifty times is one sensitive file, and counting
+    # rows let a single document trip the threshold.
     rows = db.q(
-        "SELECT pattern,COUNT(*) AS files FROM sensitive_hits WHERE device=? AND account=? AND ts>=? "
+        "SELECT pattern,COUNT(DISTINCT file) AS files FROM sensitive_hits WHERE device=? AND account=? AND ts>=? "
         "GROUP BY pattern ORDER BY files DESC",
         (device, account, cutoff),
     )
-    total = sum(int(row["files"]) for row in rows)
+    total = int(db.q(
+        "SELECT COUNT(DISTINCT file) AS files FROM sensitive_hits WHERE device=? AND account=? AND ts>=?",
+        (device, account, cutoff), one=True)["files"])
     if total < settings["min_files"]:
         return
     cooldown_cutoff = audit.since(settings["cooldown_minutes"] * 60)

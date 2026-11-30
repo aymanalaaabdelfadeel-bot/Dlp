@@ -69,6 +69,20 @@ def test_files_landing_on_a_known_drive_are_counted_and_reported(app):
     assert db.q("SELECT COUNT(*) AS c FROM removable_writes", one=True)['c'] == 6
 
 
+def test_one_file_copied_five_times_is_one_file(app):
+    """F-07: the threshold counted event rows, so one file written repeatedly looked like a copy."""
+    removable.connect('HOSP-FILESRV01', {'volume': 'E:', 'label': 'STICK', 'size_mb': 8000})
+    # Two different files, one of them written eight more times: two files, not ten events.
+    removable.inspect_events('HOSP-FILESRV01', write_events(2, volume='E:'))
+    repeated = [write_events(1, volume='E:')[0] for _ in range(8)]
+    removable.inspect_events('HOSP-FILESRV01', repeated)
+    assert db.q("SELECT COUNT(*) AS c FROM security_alerts WHERE kind='removable_write'", one=True)['c'] == 0
+    assert db.q("SELECT COUNT(*) AS c FROM removable_writes", one=True)['c'] == 10
+    # Five different files by one account are still a copy.
+    removable.inspect_events('HOSP-FILESRV01', write_events(5, volume='E:'))
+    assert db.q("SELECT COUNT(*) AS c FROM security_alerts WHERE kind='removable_write'", one=True)['c'] == 1
+
+
 def test_a_few_files_are_not_a_copy(app):
     removable.connect('HOSP-FILESRV01', {'volume': 'E:', 'label': 'KINGSTON', 'serial': '1A2B'})
     db.q("DELETE FROM security_alerts")

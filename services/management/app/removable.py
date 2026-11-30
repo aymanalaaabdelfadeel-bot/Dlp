@@ -202,14 +202,17 @@ def inspect_events(device, events):
 
 def _maybe_report_writes(settings, device, volume):
     cutoff = audit.since(settings["window_minutes"] * 60)
+    # Distinct files, not event rows: copying one file to the stick fifty times is one file copied.
     rows = db.q(
-        "SELECT account,COUNT(*) AS files FROM removable_writes WHERE device=? AND volume=? AND ts>=? "
+        "SELECT account,COUNT(DISTINCT file) AS files FROM removable_writes WHERE device=? AND volume=? AND ts>=? "
         "GROUP BY account ORDER BY files DESC",
         (device, volume, cutoff),
     )
     if not rows:
         return
-    total = sum(int(row["files"]) for row in rows)
+    total = int(db.q(
+        "SELECT COUNT(DISTINCT file) AS files FROM removable_writes WHERE device=? AND volume=? AND ts>=?",
+        (device, volume, cutoff), one=True)["files"])
     if total < settings["min_files"]:
         return
     cooldown_cutoff = audit.since(settings["cooldown_minutes"] * 60)

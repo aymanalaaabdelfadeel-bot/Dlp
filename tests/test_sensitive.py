@@ -55,6 +55,16 @@ def test_ten_patient_files_by_one_account_is_reported(app):
     assert db.q("SELECT COUNT(*) AS c FROM sensitive_hits", one=True)['c'] == 10
 
 
+def test_one_file_saved_fifty_times_is_one_file(app):
+    """F-07: the threshold counted event rows, so a single document saved repeatedly raised an alert."""
+    sensitive.inspect_events('HOSP-FILESRV01', events(50, name='patient-list.xlsx'))
+    assert db.q("SELECT COUNT(*) AS c FROM security_alerts", one=True)['c'] == 0
+    assert db.q("SELECT COUNT(*) AS c FROM sensitive_hits", one=True)['c'] == 50
+    # Ten different files by the same account are still a pattern.
+    sensitive.inspect_events('HOSP-FILESRV01', events(10))
+    assert db.q("SELECT COUNT(*) AS c FROM security_alerts", one=True)['c'] == 1
+
+
 def test_a_ward_round_stays_quiet(app):
     sensitive.inspect_events('HOSP-FILESRV01', events(4))
     assert db.q("SELECT COUNT(*) AS c FROM security_alerts", one=True)['c'] == 0
