@@ -1,0 +1,64 @@
+/*
+ * Bridge: the old stylesheet's variables, pointed at the design system's tokens.
+ *
+ * The pages not yet rebuilt on the components still read these variables. Mapping them here means the
+ * whole console takes the new palette, radii, shadows and Arabic type immediately, and each page can
+ * then be converted on its own without a half-styled console in between. No layout or behaviour is
+ * changed here; only values.
+ */
+:root {
+  --bg: #faf6f9;
+  --surface: #ffffff;
+  --surface-2: #fdfbfd;
+  --text: #241e28;
+  --muted: #7c7280;
+  --border: #ece0e7;
+  --green: #9a1a5f;
+  --green-light: #fbebf6;
+  --shadow: 0 1px 2px rgba(36, 30, 40, 0.06);
+  --topbar: #ffffffee;
+  --radius: 14px;
+  font-family: "Noto Naskh Arabic", "Inter Variable", Inter, system-ui, sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6,
+.page-header h1,
+.panel h2,
+.panel h3,
+th,
+.btn,
+.badge,
+.eyebrow,
+.nav-label,
+.nav-item,
+.ring-tag {
+  font-family: "Noto Kufi Arabic", "Inter Variable", Inter, system-ui, sans-serif;
+}
+
+body {
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.panel,
+.share-card,
+section.panel {
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(36, 30, 40, 0.06);
+}
+
+th {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: #7c7280;
+}
+
+td { font-size: 13px; }
+
+/* Latin runs inside an Arabic page keep their own order: IPs, capacities, paths. */
+code, .mono, .numeric, [dir="rtl"] .ip {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: "Inter Variable", ui-monospace, monospace;
+}

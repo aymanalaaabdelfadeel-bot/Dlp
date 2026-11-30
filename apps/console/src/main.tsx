@@ -99,6 +99,7 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import "./style.css";
 import "./brand.css";
+import "./design/bridge.css";
 import { api, clock, relative, type Row } from "./api";
 import Recovery from "./Recovery";
 import Restore from "./Restore";
@@ -1566,6 +1567,22 @@ function ringLabel(value: string, t: (en: string, ar?: string) => string) {
   const pair = labels[value] || [value, value];
   return t(pair[0], pair[1]);
 }
+
+/** The role sentence an agent reports is English; the console says the same thing in Arabic. */
+function monitoringText(message: string | null | undefined, t: (en: string, ar?: string) => string) {
+  const known: Record<string, string> = {
+    "Windows inventory and configured SMB audit scope.":
+      "جرد Windows ونطاق تدقيق SMB المهيأ.",
+    "Windows inventory, SMB audit scope and recovery copies.":
+      "جرد Windows وتدقيق SMB ونسخ الاستعادة.",
+    "Windows inventory and system health; no file restrictions are applied by monitoring.":
+      "جرد Windows وحالة النظام؛ المراقبة لا تطبّق أي قيود على الملفات.",
+    "Linux inventory, CPU, memory and disk.": "جرد Linux والمعالج والذاكرة والقرص.",
+  };
+  const text = (message || "").trim();
+  if (!text) return t("Monitoring coverage has not been reported yet.", "لم تُبلَّغ تغطية المراقبة بعد.");
+  return known[text] ?? text;
+}
 function Devices({ session }: { session: any }) {
   const { t } = useLang(),
     toast = useToast(),
@@ -2067,10 +2084,7 @@ function Devices({ session }: { session: any }) {
                 <Typography variant="body2" color="text.secondary">
                   {/* The agent reports this sentence in English; inside an Arabic page it needs its
                       own direction or its punctuation jumps to the wrong end. */}
-                  <bdi dir="auto">
-                    {selected.monitoring_message ||
-                      t("Monitoring coverage has not been reported yet.", "لم تُبلَّغ تغطية المراقبة بعد.")}
-                  </bdi>
+                  <bdi dir="auto">{monitoringText(selected.monitoring_message, t)}</bdi>
                 </Typography>
               </Paper>
               <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, mb: 2 }}>
@@ -2103,10 +2117,18 @@ function Devices({ session }: { session: any }) {
                   )}
                 </Typography>
               </Paper>
-          <div className="detail-section">
-            <h3>
-              <Terminal size={16} /> {t("Endpoint commands", "أوامر الأجهزة")}
-            </h3>
+          <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              sx={{ flexWrap: "wrap", gap: 1, mb: 1 }}
+            >
+              <Terminal size={16} />
+              <Typography variant="h3" component="h3" sx={{ flex: 1, minWidth: 0 }}>
+                {t("Endpoint commands", "أوامر الأجهزة")}
+              </Typography>
+            </Stack>
             {!session.remote_commands ? (
               <div className="notice">
                 <Eye size={17} />
@@ -2158,7 +2180,7 @@ function Devices({ session }: { session: any }) {
                   </div>
                 ))}
             </div>
-          </div>
+          </Paper>
             </DialogContent>
           </>
         )}
