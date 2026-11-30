@@ -544,4 +544,8 @@ export const ar: Record<string, string> = {
   "update on next heartbeat": "تحديث عند النبضة القادمة",
   "was created as": "أُنشئ بدور",
   "· the last active admin cannot be demoted or disabled": "· لا يمكن تخفيض أو تعطيل آخر مسؤول نشط",
+  "Protected versions": "إصدارات محمية",
+  "Verified restores": "عمليات استعادة مُتحقَّق منها",
+  "Stable copies reported by agents": "نسخ مستقرة بلّغ عنها الوكلاء",
+  "Content hash verified by the agent": "الوكيل يتحقق من بصمة المحتوى",
 };

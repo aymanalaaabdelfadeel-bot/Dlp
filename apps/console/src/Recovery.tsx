@@ -56,8 +56,8 @@ export default function Recovery() {
     {error && <div className="form-error" role="alert">{error}</div>}
     <div className="recovery-metrics">
       {[
-        { label: "Protected versions", value: data?.stats.versions, icon: FileClock, detail: "Stable copies reported by agents" },
-        { label: "Verified restores", value: data?.stats.restored, icon: CheckCircle2, detail: "Content hash verified by the agent" },
+        { label: t("Protected versions"), value: data?.stats.versions, icon: FileClock, detail: t("Stable copies reported by agents") },
+        { label: t("Verified restores"), value: data?.stats.restored, icon: CheckCircle2, detail: t("Content hash verified by the agent") },
         { label: t("Review events"), value: data?.stats.issues, icon: TriangleAlert, detail: t("Failures, conflicts, and paused scans") },
       ].map(metric => <div className="panel recovery-metric" key={metric.label}><metric.icon size={21} /><span>{metric.label}</span>
         <strong>{metric.value ?? "—"}</strong><small>{metric.detail}</small></div>)}
@@ -73,7 +73,7 @@ export default function Recovery() {
       <div className="recovery-table-scroll"><table className="recovery-table"><thead><tr><th>{t("File / agent")}</th><th>{t("State")}</th><th>{t("Approved by")}</th><th>{t("Window ends")}</th><th /></tr></thead>
         <tbody>{purges.items.map((grant: Row) => <tr key={grant.grant_key}>
           <td><code>{grant.relative_path}</code><small>{grant.device} · {grant.reason}</small></td>
-          <td><span className={`badge ${grant.state === "applied" ? "green" : grant.state === "approved" ? "blue" : "orange"}`}>{grant.state}</span>{grant.applied_at && <small className="recovery-message">{t("Applied")} {clock(grant.applied_at)}</small>}</td>
+          <td><span className={`badge ${grant.state === "applied" ? "green" : grant.state === "approved" ? "blue" : "orange"}`}>{t(grant.state, grant.state === "applied" ? "طُبّق" : grant.state === "approved" ? "معتمد" : "منتهٍ")}</span>{grant.applied_at && <small className="recovery-message">{t("Applied")} {clock(grant.applied_at)}</small>}</td>
           <td>{grant.actor}</td><td>{clock(grant.expires_at)}</td>
           <td>{grant.state === "approved" && <button className="btn secondary" onClick={() => revoke(grant.grant_key)} disabled={busy}>{t("Revoke")}</button>}</td>
         </tr>)}</tbody></table></div>
@@ -84,7 +84,7 @@ export default function Recovery() {
     </div>
       <div className="recovery-table-scroll"><table className="recovery-table"><thead><tr><th>{t("File / agent")}</th><th>{t("Outcome")}</th><th>{t("Integrity / version")}</th><th>{t("Time")}</th></tr></thead>
         <tbody>{data?.items.map((row: Row) => <tr key={row.id}><td><button className="recovery-file" onClick={() => setQuery(row.relative_path)}>{row.relative_path || t("Agent scan")}</button><small>{row.device}</small></td>
-          <td><span className={`badge ${row.kind === "restored" ? "green" : row.kind === "version_captured" ? "blue" : row.kind === "delete_approved" ? "purple" : "orange"}`}>{labels[row.kind] || row.kind}</span><small className="recovery-message">{row.message}</small></td>
+          <td><span className={`badge ${row.kind === "restored" ? "green" : row.kind === "version_captured" ? "blue" : row.kind === "delete_approved" ? "purple" : "orange"}`}>{t(labels[row.kind] || row.kind)}</span><small className="recovery-message">{row.message}</small></td>
           <td>{row.sha256 ? <><code title={row.sha256}>{t("SHA-256")} {row.sha256.slice(0, 12)}…</code><small title={row.version_id}>{row.bytes?.toLocaleString()} {t("bytes ·")} {row.version_id?.slice(0, 8)}</small></> : <span className="muted">{t("No version")}</span>}</td><td><span>{clock(row.ts)}</span></td></tr>)}</tbody>
       </table></div>
       {!data && !error && <div className="recovery-empty">{t("Loading recovery reports…")}</div>}
