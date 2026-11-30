@@ -1109,4 +1109,8 @@ export const ar: Record<string, string> = {
   "Invalid IP address": "عنوان IP غير صالح",
   "Invalid Windows Security event ID": "معرّف حدث أمان Windows غير صالح",
   "Invalid Windows event record ID": "معرّف سجل حدث Windows غير صالح",
+  "WhatsApp alerts are off.": "تنبيهات واتساب متوقفة.",
+  "Fill in the phone number id and the template name.": "املأ معرّف رقم الهاتف واسم القالب.",
+  "Set FC_WHATSAPP_TOKEN on the console host: the Cloud API token is not stored in the database.": "اضبط FC_WHATSAPP_TOKEN على خادم اللوحة: رمز Cloud API لا يُخزَّن في قاعدة البيانات.",
+  "Enter the gateway address.": "أدخل عنوان البوابة.",
 };
