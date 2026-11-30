@@ -26,6 +26,29 @@ Test("stable baseline, modification, deletion and hash-verified restore", lab =>
     Assert(File.ReadAllText(lab.File) == "version two", "Restore must use the latest stable copy.");
     Assert(RecoveryEngine.Hash(lab.File) == engine.Histories["sample.txt"].Versions[^1].Sha256, "Restored hash differs.");
 });
+Test("500 files deleted at once all come back, hash for hash", lab =>
+{
+    // The owner's own scenario: one pass deletes 500 records, and every one must return through
+    // recovery with the same bytes it had before. The count is printed so the report can quote it.
+    var folder = Path.Combine(lab.Options.ProtectedRoot, "records");
+    Directory.CreateDirectory(folder);
+    var files = new List<string>();
+    for (var index = 0; index < 500; index++)
+    {
+        var path = Path.Combine(folder, $"record-{index:0000}.pdf");
+        File.WriteAllBytes(path, Content(1000 + index));
+        files.Add(path);
+    }
+    var before = files.ToDictionary(path => path, path => RecoveryEngine.Hash(path));
+    using var engine = new RecoveryEngine(lab.Options);
+    engine.Scan();
+    foreach (var path in files) File.Delete(path);
+    engine.Scan();
+    var recovered = files.Count(path => File.Exists(path) && RecoveryEngine.Hash(path) == before[path]);
+    Console.WriteLine($"  recovered {recovered}/500 after a single 500-file delete");
+    Assert(recovered == 500, $"Only {recovered} of 500 files came back.");
+    Assert(lab.Events().Count(e => e.Kind == "restored") == 500, "Every restore must be recorded in the audit trail.");
+});
 Test("manifest and repeated-delete limit survive restart", lab =>
 {
     File.WriteAllText(lab.File, "original");

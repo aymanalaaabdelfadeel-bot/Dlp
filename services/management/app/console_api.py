@@ -729,6 +729,46 @@ def afterhours_save():
     return jsonify(settings=settings)
 
 
+@console.get("/drill")
+@requires("approver")
+def drill_get():
+    from . import drill
+
+    return jsonify(
+        settings=drill.current(),
+        last_run=drill.last_run(),
+        runs=drill.runs(5),
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/drill")
+@requires("approver")
+def drill_save():
+    from . import drill
+
+    try:
+        settings = drill.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
+@console.post("/drill/run")
+@requires("approver")
+def drill_run():
+    """One drill, now. It records what it did and touches no real file or account."""
+    from . import drill
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        run = drill.run(session["admin"], payload.get("file_count"))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(run=run)
+
+
 @console.get("/gahar")
 @requires("approver")
 def gahar_get():

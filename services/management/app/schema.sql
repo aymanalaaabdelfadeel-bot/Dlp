@@ -67,7 +67,8 @@ CREATE TABLE IF NOT EXISTS burst_settings (
 CREATE TABLE IF NOT EXISTS security_alerts (
   id {PK}, ts VARCHAR(40) NOT NULL, kind VARCHAR(24) NOT NULL, device VARCHAR(63) NOT NULL,
   detail TEXT NOT NULL, file_count INTEGER NOT NULL DEFAULT 0, event_count INTEGER NOT NULL DEFAULT 0,
-  notified TEXT NOT NULL DEFAULT '', acknowledged_by VARCHAR(64), acknowledged_at VARCHAR(40));
+  notified TEXT NOT NULL DEFAULT '', acknowledged_by VARCHAR(64), acknowledged_at VARCHAR(40),
+  drill INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS report_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 1, weekday INTEGER NOT NULL DEFAULT 0,
   hour INTEGER NOT NULL DEFAULT 8, top_n INTEGER NOT NULL DEFAULT 10,
@@ -116,7 +117,8 @@ CREATE TABLE IF NOT EXISTS security_responses (
   file_count INTEGER NOT NULL DEFAULT 0, event_count INTEGER NOT NULL DEFAULT 0,
   smb_state VARCHAR(24) NOT NULL DEFAULT 'not requested', smb_detail TEXT NOT NULL DEFAULT '',
   ad_state VARCHAR(24) NOT NULL DEFAULT 'not requested', ad_detail TEXT NOT NULL DEFAULT '',
-  command_id INTEGER, reenabled_by VARCHAR(64), reenabled_at VARCHAR(40));
+  command_id INTEGER, reenabled_by VARCHAR(64), reenabled_at VARCHAR(40),
+  drill INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS recovery_purges (
   id {PK}, grant_key VARCHAR(64) UNIQUE NOT NULL, ts VARCHAR(40) NOT NULL, device_id INTEGER NOT NULL,
   relative_path VARCHAR(4000) NOT NULL, reason VARCHAR(200) NOT NULL, actor VARCHAR(64) NOT NULL,
@@ -189,3 +191,18 @@ CREATE TABLE IF NOT EXISTS gahar_settings (
   id {PK}, hospital_name VARCHAR(120) NOT NULL DEFAULT 'Nile of Hope Hospital',
   policy_refs TEXT NOT NULL DEFAULT '', period_days INTEGER NOT NULL DEFAULT 30,
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS drill_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, file_count INTEGER NOT NULL DEFAULT 500,
+  account VARCHAR(160) NOT NULL DEFAULT 'NILEHOPE\fire-drill',
+  device VARCHAR(63) NOT NULL DEFAULT 'DRILL-DECOY-01',
+  send_email INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS drill_runs (
+  id {PK}, ts VARCHAR(40) NOT NULL, actor VARCHAR(64) NOT NULL,
+  file_count INTEGER NOT NULL DEFAULT 0, detected INTEGER NOT NULL DEFAULT 0,
+  alerted INTEGER NOT NULL DEFAULT 0, mailed VARCHAR(120) NOT NULL DEFAULT '',
+  responded INTEGER NOT NULL DEFAULT 0, cleaned INTEGER NOT NULL DEFAULT 0,
+  result VARCHAR(16) NOT NULL DEFAULT 'failed', detail VARCHAR(400) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS drill_steps (
+  id {PK}, run_id INTEGER NOT NULL, position INTEGER NOT NULL, name VARCHAR(40) NOT NULL,
+  state VARCHAR(12) NOT NULL DEFAULT 'pass', detail VARCHAR(400) NOT NULL DEFAULT '');

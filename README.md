@@ -349,6 +349,24 @@ being read as a formula. Every export is itself an entry in the trail (`audit.ex
 count and the filters used, so a copy of the record cannot leave quietly. Row caps are 5,000 by
 default and 50,000 at most.
 
+## Fire-drill mode
+
+A simulated ransomware burst against decoy file names, so the alarm chain is seen working instead of
+assumed. **Fire-drill mode** on the Settings page is off by default; switched on, **Run a drill now**
+deletes 500 decoy names on a drill machine (10-5,000, settable), runs the real burst detector, sends the
+real email marked `[DRILL]`, and lets the response chain reach its decision while recording only what it
+*would* have done. No session is cut, no account is disabled, no command is queued, and the synthetic
+events are removed before the run returns.
+
+Each drill reports its five steps (setup, detect, alert, respond, cleanup) with pass or fail and a line
+saying what happened; the run is `pass` only if all five passed. Runs are audited as `drill.run`, drill
+alerts carry `drill=1` and are excluded from every incident count, and the GAHAR pack's IMT.11 page
+reports drills as `passed/total`.
+
+What it proves and what it does not is in [docs/FIRE-DRILL.md](docs/FIRE-DRILL.md). The owner's own
+recovery scenario runs in the recovery lab: 500 files deleted in one pass, every one restored hash for
+hash, printed as `recovered 500/500` by `tests/recovery-engine`.
+
 ## GAHAR evidence pack
 
 The accreditation survey asks for evidence, not assurance. **GAHAR evidence pack** on the Settings

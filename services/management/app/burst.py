@@ -173,8 +173,13 @@ def _body(settings, alert):
     return "\n".join(lines) + "\n"
 
 
-def check_once(sender=None):
-    """One pass. Called from the management worker loop; tests call it directly."""
+def check_once(sender=None, drill=False, drill_device=None):
+    """One pass. Called from the management worker loop; tests call it directly.
+
+    `drill=True` runs the same detection, alert, mail and response code against the drill's own
+    machine only, so a fire drill exercises the real chain and nothing else. Every record it makes
+    carries drill=1, and the response stage records what it *would* have done instead of doing it.
+    """
     settings = current()
     if not settings["enabled"]:
         return {"detected": 0, "mailed": 0, "skipped": "burst detection is off"}
@@ -187,16 +192,18 @@ def check_once(sender=None):
     send = sender or alerts.deliver
     detected = mailed = 0
 
+    device_clause = " AND device=?" if drill and drill_device else ""
+    params = (cutoff,) + ((drill_device,) if device_clause else ()) + (settings["threshold_files"],)
     rows = db.q(
         "SELECT device, COUNT(DISTINCT file) AS files, COUNT(*) AS events FROM file_events "
-        "WHERE ts>=? AND result IN ('allowed','observed') GROUP BY device "
+        "WHERE ts>=? AND result IN ('allowed','observed')" + device_clause + " GROUP BY device "
         "HAVING COUNT(DISTINCT file)>=? ORDER BY files DESC",
-        (cutoff, settings["threshold_files"]),
+        params,
     )
     for row in rows:
         device = row["device"]
         last = _last_alert(device)
-        if last and last["ts"] >= cooldown_cutoff:
+        if not drill and last and last["ts"] >= cooldown_cutoff:
             continue  # already told someone about this machine, and the cooldown has not passed
         alert = {
             "device": device,
@@ -208,7 +215,9 @@ def check_once(sender=None):
         }
         # An allowlisted account or machine, or the nightly backup window, never alerts and is
         # never cut. The reason is written down so the silence is explainable later.
-        skip = response.allowlisted(response.current(), alert["user"], device)
+        # A drill is not suppressed by an allowlist or the backup window: those exist to keep a real
+        # backup or a known account quiet, and a drill has to prove the chain end to end.
+        skip = None if drill else response.allowlisted(response.current(), alert["user"], device)
         if skip:
             audit.log("alerting", "burst.suppressed", device, f"{alert['user']}: {skip}")
             continue
@@ -224,8 +233,11 @@ def check_once(sender=None):
             try:
                 send(
                     mail_settings,
-                    f"[FileGuard] Burst of file activity on {device} - possible ransomware",
-                    _body(settings, alert),
+                    ("[DRILL] " if drill else "")
+                    + f"[FileGuard] Burst of file activity on {device} - possible ransomware",
+                    ("THIS IS A FIRE DRILL. No real file and no real account was touched.\n\n"
+                     if drill else "")
+                    + _body(settings, alert),
                 )
                 notified = "console and email"
                 mailed += 1
@@ -244,13 +256,21 @@ def check_once(sender=None):
                     link=current_app.config.get("PUBLIC_CONSOLE_URL", ""),
                 )
             )
+        if drill:
+            detail = "DRILL: " + detail
         with db.transaction():
             db.q(
-                "INSERT INTO security_alerts (ts,kind,device,detail,file_count,event_count,notified) "
-                "VALUES (?,?,?,?,?,?,?)",
-                (audit.now(), "burst", device, detail, alert["files"], alert["events"], notified),
+                "INSERT INTO security_alerts (ts,kind,device,detail,file_count,event_count,notified,drill) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (audit.now(), "burst", device, detail, alert["files"], alert["events"], notified,
+                 1 if drill else 0),
             )
-            audit.log("alerting", "burst.detected", device, detail + f" ({notified})")
+            audit.log(
+                "drill" if drill else "alerting",
+                "drill.burst.detected" if drill else "burst.detected",
+                device,
+                detail + f" ({notified})",
+            )
         detected += 1
         alert_row = db.q(
             "SELECT id FROM security_alerts WHERE kind='burst' AND device=? ORDER BY id DESC LIMIT 1",
@@ -263,6 +283,7 @@ def check_once(sender=None):
             alert["trigger_file"],
             alert["files"],
             alert["events"],
+            drill=drill,
         )
     return {"detected": detected, "mailed": mailed}
 

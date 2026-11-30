@@ -249,6 +249,12 @@ def migrate_monitoring():
         "recovery_events": {
             "grant_id": "VARCHAR(64)",
         },
+        "security_alerts": {
+            "drill": "INTEGER NOT NULL DEFAULT 0",
+        },
+        "security_responses": {
+            "drill": "INTEGER NOT NULL DEFAULT 0",
+        },
         "file_events": {
             "event_key": "VARCHAR(64)",
             "source_event_id": "INTEGER",

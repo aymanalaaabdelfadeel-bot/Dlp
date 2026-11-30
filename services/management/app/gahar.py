@@ -11,7 +11,7 @@ standard asks in one line, and leaves the judgement where it belongs.
 
 from datetime import datetime, timezone
 
-from . import audit, db
+from . import audit, db, drill
 
 DEFAULT_DAYS = 30
 MIN_DAYS, MAX_DAYS = 1, 366
@@ -38,7 +38,8 @@ SOURCES = {
     "IMT.06": "Recovery repository (one version kept per changed file); ransomware signals; decoy files.",
     "IMT.07": "Recovery repository storage; console-approved deletions with approver, reason and expiry.",
     "IMT.08": "File event trail per file and per account, with server, time and action.",
-    "IMT.11": "Server heartbeat history and offline alerts recorded by the management console.",
+    "IMT.11": "Server heartbeat history and offline alerts recorded by the management console, "
+    "and the fire drills run against the alarm chain.",
     "IMT.12": "Restore history from the recovery repository; restore requests and their decisions.",
     "QPI.08": "Alert record and per-server activity, as also printed in the weekly report.",
     "QPI.10": "Security alert record with acknowledgement.",
@@ -185,6 +186,11 @@ def evidence(days=None):
     def count(table, where="", column="ts", params=()):
         return _count(table, since, where, params, column)
 
+    def alert_count(where=""):
+        """Alerts raised by real activity. A fire drill is evidence, not an incident."""
+        clause = f"{where} AND drill=0" if where else "drill=0"
+        return _count("security_alerts", since, clause)
+
     # IMT.05 - who reached the files, and what looked wrong.
     events = count("file_events")
     accounts = _one(
@@ -192,9 +198,9 @@ def evidence(days=None):
         "AND win_user IS NOT NULL AND win_user<>''",
         (since,),
     )
-    after_hours = count("security_alerts", "kind='afterhours'")
-    sensitive = count("security_alerts", "kind='sensitive_access'")
-    removable = count("security_alerts", "kind LIKE 'removable%'")
+    after_hours = alert_count("kind='afterhours'")
+    sensitive = alert_count("kind='sensitive_access'")
+    removable = alert_count("kind LIKE 'removable%'")
     by_account = [
         dict(row)
         for row in db.q(
@@ -207,10 +213,9 @@ def evidence(days=None):
     # IMT.06 - what was protected, and what tried to destroy it.
     versions = count("recovery_events", "kind='version_captured'")
     restored = count("recovery_events", "kind='restored'")
-    bursts = count("security_alerts", "kind='burst'")
-    signals = count(
-        "security_alerts",
-        "kind IN ('shadow_copy_delete','ransomware_extension','canary_touch')",
+    bursts = alert_count("kind='burst'")
+    signals = alert_count(
+        "kind IN ('shadow_copy_delete','ransomware_extension','canary_touch')"
     )
     decoys = _one("SELECT COUNT(*) AS c FROM canaries WHERE state='planted'")
     canary_rows = [
@@ -246,8 +251,9 @@ def evidence(days=None):
     # IMT.11 - did the monitoring itself stay awake.
     devices = _one("SELECT COUNT(*) AS c FROM devices")
     reporting = _one("SELECT COUNT(*) AS c FROM devices WHERE last_seen>=?", (audit.since(900),))
-    offline = count("security_alerts", "kind='offline'")
+    offline = alert_count("kind='offline'")
     recovered = count("audit", "action='alert.recovered'")
+    drills = drill.summary(days)
     heartbeat_rows = [
         dict(row)
         for row in db.q("SELECT hostname,last_seen FROM devices ORDER BY hostname LIMIT 20")
@@ -266,9 +272,9 @@ def evidence(days=None):
     restore_requests = count("requests", column="created_at")
 
     # QPI.08 / QPI.10 / QPI.11 - the incident record.
-    alerts = count("security_alerts")
+    alerts = alert_count()
     acknowledged = _one(
-        "SELECT COUNT(*) AS c FROM security_alerts WHERE ts>=? "
+        "SELECT COUNT(*) AS c FROM security_alerts WHERE ts>=? AND drill=0 "
         "AND acknowledged_by IS NOT NULL AND acknowledged_by<>''",
         (since,),
     )
@@ -276,7 +282,7 @@ def evidence(days=None):
         dict(row)
         for row in db.q(
             "SELECT ts,kind,device,detail,notified,acknowledged_by FROM security_alerts "
-            "WHERE ts>=? ORDER BY id DESC LIMIT 12",
+            "WHERE ts>=? AND drill=0 ORDER BY id DESC LIMIT 12",
             (since,),
         )
     ]
@@ -288,12 +294,12 @@ def evidence(days=None):
             (since,),
         )
     ]
-    responses = count("security_responses")
+    responses = count("security_responses", "drill=0")
     response_rows = [
         dict(row)
         for row in db.q(
             "SELECT ts,account,device,smb_state,ad_state FROM security_responses "
-            "WHERE ts>=? ORDER BY id DESC LIMIT 10",
+            "WHERE ts>=? AND drill=0 ORDER BY id DESC LIMIT 10",
             (since,),
         )
     ]
@@ -394,6 +400,7 @@ def evidence(days=None):
                     ("Machines registered", f"{devices:,}"),
                     ("Offline alerts", f"{offline:,}"),
                     ("Recoveries recorded", f"{recovered:,}"),
+                    ("Fire drills run", f"{drills['passed']}/{drills['total']} passed"),
                 ],
                 "table": (
                     "SERVER HEARTBEATS NOW",

@@ -2798,6 +2798,224 @@ function SensitivePanel() {
   );
 }
 
+/** Fire-drill mode: prove the alarm chain on decoy files, touching nothing real. */
+function DrillPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({
+    enabled: false,
+    file_count: 500,
+    account: "NILEHOPE\\fire-drill",
+    device: "DRILL-DECOY-01",
+    send_email: true,
+  });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/drill");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        file_count: result.settings.file_count,
+        account: result.settings.account,
+        device: result.settings.device,
+        send_email: result.settings.send_email,
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/drill", {
+        method: "POST",
+        body: JSON.stringify({ ...form, file_count: Number(form.file_count) }),
+      });
+      setNotice("Fire-drill settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runNow() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/drill/run", { method: "POST", body: JSON.stringify({}) });
+      setNotice(
+        result.run.result === "pass"
+          ? "Drill passed. The alert chain fired end to end on decoy files only."
+          : "Drill did not pass. The step that failed is marked below.",
+      );
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const last = data?.last_run;
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Fire-drill mode</h2>
+          <p>
+            A simulated ransomware burst against decoy file names on a drill machine. It runs the real
+            detection, the real alert, the real email and the real response decision, records what the
+            response would have done, and touches no real file or account.
+          </p>
+        </div>
+        <ShieldCheck size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Allow fire drills</span>
+        </label>
+        <div className="inline-row">
+          <label>
+            <span>Decoy files deleted in the drill</span>
+            <input
+              type="number"
+              min={10}
+              max={5000}
+              value={form.file_count}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, file_count: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Account named in the drill record</span>
+            <input
+              type="text"
+              value={form.account}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, account: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Drill machine (must start with DRILL)</span>
+            <input
+              type="text"
+              value={form.device}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, device: e.target.value })}
+            />
+          </label>
+        </div>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.send_email)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, send_email: e.target.checked })}
+          />
+          <span>Send the drill alert and response email, marked DRILL</span>
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save fire-drill settings
+            </button>
+            <button
+              className="btn secondary"
+              type="button"
+              disabled={busy || !form.enabled}
+              onClick={runNow}
+            >
+              <RotateCcw size={15} />
+              Run a drill now
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          The drill proves detection, alerting, the response decision and the audit trail. It does not
+          prove that a real machine reports events or that a real restore returns real bytes: those are
+          the isolated-machine simulation and the recovery lab.
+        </p>
+      </form>
+      {last && (
+        <div className="table-scroll" style={{ marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>STEP</th>
+                <th>RESULT</th>
+                <th>WHAT HAPPENED</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(last.steps || []).map((step: Row) => (
+                <tr key={step.id}>
+                  <td className="nowrap">{step.name}</td>
+                  <td className="nowrap">
+                    <span className={`badge ${step.state === "pass" ? "" : "muted"}`}>
+                      {String(step.state).toUpperCase()}
+                    </span>
+                  </td>
+                  <td className="text-muted">{step.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {last && (
+        <p className="text-muted" style={{ marginTop: 10 }}>
+          Last drill {clock(last.ts)} by {last.actor}: {last.file_count} decoy files, result{" "}
+          {last.result}.
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
 function GaharPanel() {
   const [data, setData] = useState<any>(null);
@@ -3680,6 +3898,8 @@ export default function Settings({ session }: { session: any }) {
       <SensitivePanel />
 
       <GaharPanel />
+
+      <DrillPanel />
 
       <CanaryPanel />
 

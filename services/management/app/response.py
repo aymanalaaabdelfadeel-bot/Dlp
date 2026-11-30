@@ -173,7 +173,7 @@ def _update(response_id, **fields):
     )
 
 
-def _email(settings, response, reasons):
+def _email(settings, response, reasons, drill=False):
     mail = alerts.current()
     if not (mail["enabled"] and mail["smtp_host"] and mail["recipients"]):
         return "email skipped: alerting is not configured"
@@ -200,10 +200,17 @@ def _email(settings, response, reasons):
         "",
         "Recovery copies of the deleted files are under Recovery in the same console.",
     ]
+    if drill:
+        lines = [
+            "THIS IS A FIRE DRILL. No account was touched and no session was cut.",
+            "What the response would have done is printed below.",
+            "",
+        ] + lines
     try:
         alerts.deliver(
             mail,
-            f"[FileGuard] {response['account']} cut off on {response['device']} - possible ransomware",
+            ("[DRILL] " if drill else "")
+            + f"[FileGuard] {response['account']} cut off on {response['device']} - possible ransomware",
             "\n".join(lines) + "\n",
         )
     except Exception as exc:  # a mail problem must not undo a cut that already happened
@@ -212,13 +219,17 @@ def _email(settings, response, reasons):
     return "email sent"
 
 
-def respond(alert_id, device, account, trigger_file, files, events, now=None, reason=None):
+def respond(alert_id, device, account, trigger_file, files, events, now=None, reason=None,
+            drill=False):
     """The automatic response to one confirmed burst, or to one high-confidence signal.
 
     Returns the recorded response or a skip note. `reason` replaces the burst wording for a signal
     that stands on its own: a deleted shadow copy is not a count of files.
     """
     settings = current()
+    if drill:
+        # A drill walks the same decision and the same record, and stops before anything real.
+        return _drill_respond(alert_id, device, account, trigger_file, files, events, settings)
     if not settings["auto_respond"]:
         audit.log("response", "response.skipped", device, "automatic response is off")
         return {"skipped": "automatic response is off"}
@@ -270,6 +281,33 @@ def respond(alert_id, device, account, trigger_file, files, events, now=None, re
     notified = _email(settings, response, reasons)
     audit.log(
         "response", "response.cut", f"{account} on {device}",
+        f"smb={smb_state}, ad={ad_state}, {notified}",
+    )
+    return {**response, "notified": notified}
+
+
+def _drill_respond(alert_id, device, account, trigger_file, files, events, settings):
+    """Record what the response would do, and do none of it."""
+    response_id = _record(alert_id, device, account, trigger_file, files, events)
+    db.q("UPDATE security_responses SET drill=1 WHERE id=?", (response_id,))
+    smb_state = "drill - would cut sessions" if settings["cut_smb"] else "drill - cutting is off"
+    ad_state = "drill - would disable account" if settings["disable_ad"] else "drill - disabling is off"
+    _update(
+        response_id,
+        smb_state=smb_state,
+        smb_detail="nothing was sent to the file server",
+        ad_state=ad_state,
+        ad_detail="the directory was not contacted",
+    )
+    response = dict(db.q("SELECT * FROM security_responses WHERE id=?", (response_id,), one=True))
+    reasons = [f"DRILL: {files} simulated decoy files in the detection window on {device}"]
+    if trigger_file:
+        reasons.append(f"the simulated last file was {trigger_file}")
+    notified = _email(settings, response, reasons, drill=True)
+    audit.log(
+        "drill",
+        "drill.response",
+        f"{account} on {device}",
         f"smb={smb_state}, ad={ad_state}, {notified}",
     )
     return {**response, "notified": notified}
