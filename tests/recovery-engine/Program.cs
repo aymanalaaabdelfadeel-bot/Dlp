@@ -155,6 +155,18 @@ Test("manifest and repeated-delete limit survive restart", lab =>
     Assert(!File.Exists(lab.File), "Repeated deletion should stop at the configured limit.");
     Assert(lab.Events().Any(e => e.Kind == "loop_suppressed"), "Suppression must be reported.");
 });
+Test("a crash during capture leaves a stray copy the next scan ignores", lab =>
+{
+    File.WriteAllText(lab.File, "original");
+    using (var first = new RecoveryEngine(lab.Options)) { first.Scan(); }
+    // The crash lands between writing the copy and saving the manifest, so a blob exists that no
+    // version points at. The next scan must carry on: nothing may be lost and nothing may be promoted.
+    File.WriteAllText(Path.Combine(lab.Options.RepositoryRoot, "objects", new string('a', 64) + ".blob"), "half-written copy");
+    using var restarted = new RecoveryEngine(lab.Options);
+    restarted.Scan();
+    File.Delete(lab.File); restarted.Scan();
+    Assert(File.ReadAllText(lab.File) == "original", "A stray copy must not disturb recovery: " + restarted.StatusMessage);
+});
 Test("corrupt repository object is never restored", lab =>
 {
     File.WriteAllText(lab.File, "valid");
@@ -610,6 +622,23 @@ Test("a real read error still degrades the agent", lab =>
     Assert(engine.Status == "degraded", "An unreadable file is a fault and must be visible.");
     var failure = lab.Events().Single(e => e.Kind == "scan_failed");
     Assert(failure.RelativePath == "sample.txt" && failure.Message.Contains("UnauthorizedAccessException"), "A fault keeps its own path and reason.");
+});
+Test("an unwritable repository reports the failure instead of claiming the file is protected", lab =>
+{
+    if (OperatingSystem.IsWindows()) { Console.WriteLine("  (permission test is POSIX-only)"); return; }
+    File.WriteAllText(lab.File, "content");
+    using var engine = new RecoveryEngine(lab.Options);
+    engine.Scan();
+    var objects = Path.Combine(lab.Options.RepositoryRoot, "objects");
+    File.SetUnixFileMode(objects, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+    try
+    {
+        File.WriteAllText(lab.File, "changed after the repository stopped accepting writes");
+        engine.Scan();
+    }
+    finally { File.SetUnixFileMode(objects, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+    Assert(engine.Status == "degraded", "A repository that cannot be written is a fault and must be visible.");
+    Assert(lab.Events().Any(e => e.Kind == "scan_failed"), "The failed capture must be reported: " + engine.StatusMessage);
 });
 Test("the extension allowlist captures only the listed types", lab =>
 {
