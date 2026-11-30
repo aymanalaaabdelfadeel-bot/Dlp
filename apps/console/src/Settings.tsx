@@ -21,6 +21,7 @@ import {
   Undo2,
   Activity,
   Route,
+  Building2,
 } from "lucide-react";
 import { api, clock, relative, type Row } from "./api";
 import { useLang } from "./lang";
@@ -3635,6 +3636,89 @@ function DrillPanel() {
 }
 
 /** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
+function AdHygienePanel() {
+  const { t } = useLang();
+  const [report, setReport] = useState<any>(null);
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  async function check() {
+    setBusy(true);
+    setError("");
+    try {
+      setReport(await api("/ad/hygiene"));
+    } catch (e) {
+      setReport(null);
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Directory hygiene")}</h2>
+          <p>
+            {t("FileGuard leans on the directory three ways: a group decides who may sign in, an account is what the response disables, and an owner is what the share scan attributes files to. This reads the directory and says where those three no longer line up. It only reads.")}
+          </p>
+        </div>
+        <Building2 size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="probe-row">
+        <button type="button" className="btn secondary" onClick={check} disabled={busy}>
+          <RefreshCw size={15} className={busy ? "spin" : ""} /> {t("Check the directory now")}
+        </button>
+        {report && (
+          <small>
+            {report.users} {t("accounts")} · {report.groups} {t("groups read")} ·{" "}
+            {t("checked")} {clock(report.summary.checked_at)}
+          </small>
+        )}
+      </div>
+      {report && report.summary.clean && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t("Nothing to fix: the groups the console trusts exist, and the accounts it holds are backed by the directory.")}
+        </div>
+      )}
+      {report && !report.summary.clean && (
+        <div className="hygiene-findings">
+          {report.items.map((item: any) => (
+            <div className="hygiene-finding" key={item.code}>
+              <div className="hygiene-head">
+                <span className={`badge ${item.severity === "high" ? "rose" : item.severity === "medium" ? "orange" : "blue"}`}>
+                  {t(item.severity === "high" ? "Act now" : item.severity === "medium" ? "Worth a look" : "Note")}
+                </span>
+                <b>{t(item.title)}</b>
+                <small>{item.count}</small>
+              </div>
+              <p>{t(item.detail)}</p>
+              <ul>
+                {item.items.map((entry: string) => (
+                  <li key={entry}>
+                    <code>{entry}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {!report && !error && (
+        <div className="recovery-empty">
+          {t("Run the check to see whether the groups and accounts FileGuard depends on still exist in the directory.")}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function SophosPanel() {
   const { t } = useLang();
   const [state, setState] = useState<any>(null);
@@ -5403,6 +5487,8 @@ export default function Settings({ session }: { session: any }) {
       <OffsitePanel />
 
       <SophosPanel />
+
+      <AdHygienePanel />
 
       <RestorePanel />
 

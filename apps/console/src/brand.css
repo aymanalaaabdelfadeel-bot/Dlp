@@ -360,3 +360,40 @@ textarea:focus {
 .sophos-summary {
   margin-top: 14px;
 }
+
+/* Directory hygiene: one block per finding, worst first. */
+.hygiene-findings {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+}
+.hygiene-finding {
+  border: 1px solid #ece4e8;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #fbf8f9;
+}
+.hygiene-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hygiene-head b {
+  font-size: 14px;
+}
+.hygiene-head small {
+  color: var(--ink-soft, #5b6472);
+}
+.hygiene-finding p {
+  margin: 8px 0 6px;
+  color: #4a4f57;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.hygiene-finding ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}

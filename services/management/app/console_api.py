@@ -340,6 +340,22 @@ def offsite_probe_list():
     return jsonify(items=offsite.probes())
 
 
+@console.get("/ad/hygiene")
+@requires("approver")
+def ad_hygiene_report():
+    from . import ad_auth
+    from . import ad_hygiene as report
+
+    try:
+        state = ad_auth.snapshot()
+    except ValueError as exc:
+        return jsonify(error=str(exc), configured=False), 400
+    found = report.findings(state, ad_auth.current()["group_map"],
+                            report.console_accounts(), report.seen_accounts())
+    return jsonify(configured=True, items=found, summary=report.summary(found),
+                   users=len(state["users"]), groups=len(state["groups"]))
+
+
 @console.get("/sophos/settings")
 @requires("approver")
 def sophos_settings_get():

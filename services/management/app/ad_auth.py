@@ -225,6 +225,57 @@ def _lookup(settings, username, password):
     return {"dn": dn, "display": display, "groups": groups}
 
 
+def snapshot():
+    """One read-only read of the users and groups the console depends on. Never writes.
+
+    Returns {"users": [{"sam", "display", "disabled", "groups"}], "groups": [cn, ...]}.
+    Raises ValueError when the directory is not configured, so the page can say why it is empty.
+    """
+    settings = current()
+    if not settings["enabled"] or not settings["server"]:
+        raise ValueError("Directory sign-in is not configured, so there is nothing to check.")
+    return _snapshot(settings)
+
+
+def _snapshot(settings):
+    from ldap3 import ALL, Connection, Server
+
+    use_ssl, tls, auto_bind = _connection_mode(settings)
+    server = Server(
+        settings["server"], port=settings["port"], use_ssl=use_ssl,
+        tls=tls, get_info=ALL, connect_timeout=8,
+    )
+    service = Connection(
+        server, user=settings["bind_dn"], password=os.environ.get("FC_LDAP_PASSWORD", ""),
+        auto_bind=auto_bind, read_only=True, receive_timeout=15,
+    )
+    users, groups = [], []
+    try:
+        service.search(
+            settings["base_dn"], "(objectClass=user)",
+            attributes=["sAMAccountName", "displayName", "userAccountControl", "memberOf"],
+            size_limit=20000,
+        )
+        for entry in service.entries:
+            sam = str(entry.sAMAccountName) if entry.sAMAccountName else ""
+            if not sam:
+                continue
+            control = int(entry.userAccountControl.value or 0)
+            users.append({
+                "sam": sam,
+                "display": str(entry.displayName) if entry.displayName else sam,
+                "disabled": bool(control & ACCOUNTDISABLE),
+                "groups": [str(group) for group in (entry.memberOf or [])],
+            })
+        service.search(
+            settings["base_dn"], "(objectClass=group)", attributes=["cn"], size_limit=20000,
+        )
+        groups = [str(entry.cn) for entry in service.entries if entry.cn]
+    finally:
+        service.unbind()
+    return {"users": users, "groups": groups}
+
+
 ACCOUNTDISABLE = 2  # the userAccountControl bit that disables an account
 
 
