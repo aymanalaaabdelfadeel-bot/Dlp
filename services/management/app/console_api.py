@@ -99,6 +99,11 @@ def session_info():
 
 @console.post("/login")
 def login():
+    from . import ratelimit
+
+    if not ratelimit.allow("console_login"):  # off unless RATE_LIMIT_CONSOLE_LOGIN is set
+        audit.log(None, "login", "-", "rate_limited", dedupe=60)
+        return jsonify(error="Too many sign-in attempts from this address. Try again in a few minutes."), 429
     data = body()
     username = str(data.get("username", "")).strip()[:64]
     password = str(data.get("password", ""))
