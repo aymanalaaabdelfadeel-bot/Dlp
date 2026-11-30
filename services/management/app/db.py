@@ -270,6 +270,7 @@ def migrate_monitoring():
             "drill": "INTEGER NOT NULL DEFAULT 0",
         },
         "response_settings": {
+            "backup_timezone": "VARCHAR(64) NOT NULL DEFAULT 'Africa/Cairo'",
             "armed": "INTEGER NOT NULL DEFAULT 0",
             "kill_switch": "INTEGER NOT NULL DEFAULT 0",
         },

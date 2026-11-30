@@ -17,12 +17,14 @@ is audited, and a person can re-enable an account from the console in one action
 
 import re
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import current_app
 
 from . import ad_auth, alerts, audit, db, services
 
 DEFAULT_BACKUP_START, DEFAULT_BACKUP_END = 20, 6
+DEFAULT_TIMEZONE = "Africa/Cairo"
 _ACCOUNT = re.compile(r"[A-Za-z0-9 ._$@\\-]{1,160}")
 _MACHINE = re.compile(r"[A-Za-z0-9._-]{1,63}")
 
@@ -34,10 +36,10 @@ def _row():
     try:
         db.q(
             "INSERT INTO response_settings (id,auto_respond,cut_smb,disable_ad,allow_accounts,"
-            "allow_machines,backup_window_enabled,backup_start_hour,backup_end_hour,armed,kill_switch,"
-            "updated_at,updated_by) "
-            "VALUES (1,1,1,1,'','',1,?,?,0,0,'','')",
-            (DEFAULT_BACKUP_START, DEFAULT_BACKUP_END),
+            "allow_machines,backup_window_enabled,backup_start_hour,backup_end_hour,backup_timezone,"
+            "armed,kill_switch,updated_at,updated_by) "
+            "VALUES (1,1,1,1,'','',1,?,?,?,0,0,'','')",
+            (DEFAULT_BACKUP_START, DEFAULT_BACKUP_END, DEFAULT_TIMEZONE),
         )
     except db.IntegrityError:
         pass
@@ -59,6 +61,7 @@ def current():
         "backup_window_enabled": bool(row["backup_window_enabled"]),
         "backup_start_hour": int(row["backup_start_hour"]),
         "backup_end_hour": int(row["backup_end_hour"]),
+        "backup_timezone": row["backup_timezone"] or DEFAULT_TIMEZONE,
         "armed": bool(row["armed"]),
         "kill_switch": bool(row["kill_switch"]),
         "updated_at": row["updated_at"],
@@ -95,12 +98,18 @@ def normalize(payload):
         raise ValueError("The backup window hours must be whole numbers.") from None
     if not 0 <= start <= 23 or not 0 <= end <= 23:
         raise ValueError("The backup window hours must be between 0 and 23.")
+    zone = str(payload.get("backup_timezone") or DEFAULT_TIMEZONE).strip()
+    try:
+        ZoneInfo(zone)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError("The backup window needs a valid IANA time zone, for example Africa/Cairo.") from None
     return {
         **flags,
         "allow_accounts": ",".join(accounts),
         "allow_machines": ",".join(machines),
         "backup_start_hour": start,
         "backup_end_hour": end,
+        "backup_timezone": zone,
     }
 
 
@@ -111,11 +120,11 @@ def save(payload, actor):
         db.q(
             "UPDATE response_settings SET auto_respond=?,cut_smb=?,disable_ad=?,allow_accounts=?,"
             "allow_machines=?,backup_window_enabled=?,backup_start_hour=?,backup_end_hour=?,"
-            "armed=?,kill_switch=?,updated_at=?,updated_by=? WHERE id=1",
+            "backup_timezone=?,armed=?,kill_switch=?,updated_at=?,updated_by=? WHERE id=1",
             (
                 values["auto_respond"], values["cut_smb"], values["disable_ad"],
                 values["allow_accounts"], values["allow_machines"], values["backup_window_enabled"],
-                values["backup_start_hour"], values["backup_end_hour"],
+                values["backup_start_hour"], values["backup_end_hour"], values["backup_timezone"],
                 values["armed"], values["kill_switch"], audit.now(), actor,
             ),
         )
@@ -135,10 +144,19 @@ def save(payload, actor):
 
 
 def _in_window(settings, now=None):
-    """True inside the nightly backup window, including one that runs past midnight."""
+    """True inside the nightly backup window, including one that runs past midnight.
+
+    The hours are wall-clock hours in the hospital's own time zone, not UTC: a window entered as
+    20:00-06:00 has to cover the Veeam job that runs at 20:00 in Cairo, which is 18:00 UTC in winter.
+    """
     if not settings["backup_window_enabled"]:
         return False
     now = now or datetime.now(timezone.utc)
+    try:
+        zone = ZoneInfo(settings.get("backup_timezone") or DEFAULT_TIMEZONE)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo(DEFAULT_TIMEZONE)
+    now = now.astimezone(zone)
     start, end = settings["backup_start_hour"], settings["backup_end_hour"]
     hour = now.hour
     if start == end:
@@ -159,7 +177,8 @@ def allowlisted(settings, account, device):
     if _in_window(settings):
         return (
             f"inside the backup window "
-            f"{settings['backup_start_hour']:02d}:00-{settings['backup_end_hour']:02d}:00 UTC"
+            f"{settings['backup_start_hour']:02d}:00-{settings['backup_end_hour']:02d}:00 "
+            f"{settings.get('backup_timezone') or DEFAULT_TIMEZONE}"
         )
     return None
 

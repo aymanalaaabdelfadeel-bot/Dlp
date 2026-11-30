@@ -737,6 +737,7 @@ const RESPONSE_DEFAULTS = {
   backup_window_enabled: true,
   backup_start_hour: 20,
   backup_end_hour: 6,
+  backup_timezone: "Africa/Cairo",
   armed: false,
   kill_switch: false,
 };
@@ -919,7 +920,7 @@ function ResponsePanel() {
           <span>{t("Quiet hours: no response inside the nightly backup window")}</span>
         </label>
         <label>
-          <span>{t("Backup window (server time, hours 0-23)")}</span>
+          <span>{t("Backup window (hours 0-23 in the time zone below)")}</span>
           <span className="inline-row">
             <input
               type="number"
@@ -942,6 +943,15 @@ function ResponsePanel() {
               }
             />
           </span>
+        </label>
+        <label>
+          <span>{t("Backup window time zone (IANA, for example Africa/Cairo)")}</span>
+          <input
+            type="text"
+            value={form.backup_timezone || ""}
+            disabled={!canEdit || !form.backup_window_enabled}
+            onChange={(e) => setForm({ ...form, backup_timezone: e.target.value })}
+          />
         </label>
         {canEdit && (
           <div className="inline-row">

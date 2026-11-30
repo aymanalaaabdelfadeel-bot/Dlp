@@ -858,4 +858,6 @@ export const ar: Record<string, string> = {
   "Job report read.": "تم قراءة تقرير الجوب.",
   "Emergency stop: no automatic response at all": "وقف طارئ: لا رد تلقائي إطلاقاً",
   "I have confirmed this installation may respond automatically": "أؤكد أن هذا التنصيب يمكنه الرد تلقائياً",
+  "Backup window (hours 0-23 in the time zone below)": "نافذة النسخ الاحتياطي (الساعات 0-23 بتوقيت المنطقة أدناه)",
+  "Backup window time zone (IANA, for example Africa/Cairo)": "المنطقة الزمنية لنافذة النسخ الاحتياطي (IANA، مثال Africa/Cairo)",
 };

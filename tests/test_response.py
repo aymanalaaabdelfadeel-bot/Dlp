@@ -209,10 +209,12 @@ def test_an_allowlisted_machine_is_never_cut(app, client, monkeypatch):
 def test_the_backup_window_suppresses_both_steps(app, client, monkeypatch):
     headers = sign_in(client)
     fake_directory(monkeypatch)
-    # A window that certainly contains the current hour, whatever time the suite runs at.
+    # A window that certainly contains the current hour, whatever time the suite runs at. The hours
+    # are wall-clock hours in the configured zone (Africa/Cairo by default), not UTC.
     from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
 
-    hour = datetime.now(timezone.utc).hour
+    hour = datetime.now(timezone.utc).astimezone(ZoneInfo('Africa/Cairo')).hour
     settings(
         client, headers,
         backup_window_enabled=True, backup_start_hour=hour, backup_end_hour=(hour + 1) % 24,
@@ -221,6 +223,27 @@ def test_the_backup_window_suppresses_both_steps(app, client, monkeypatch):
     add_events('HOSP-FILE01', 320)
     assert burst.check_once(Mailbox())['detected'] == 0
     assert response.list_responses() == []
+
+
+def test_the_backup_window_uses_the_hospitals_time_zone(app, client, monkeypatch):
+    """F-11: the window was read as raw UTC hours, so 20:00-06:00 started at 22:00 in Cairo."""
+    headers = sign_in(client)
+    fake_directory(monkeypatch)
+    saved = settings(client, headers, backup_window_enabled=True, backup_start_hour=20,
+                     backup_end_hour=6, backup_timezone='Africa/Cairo')
+    assert saved['backup_timezone'] == 'Africa/Cairo'
+    from datetime import datetime, timezone
+
+    # 19:00 UTC is 21:00 in Cairo: inside the window, and outside it if the hours were read as UTC.
+    inside = datetime(2026, 11, 30, 19, 0, tzinfo=timezone.utc)
+    assert response.allowlisted(response.current(), 'NILEHOPE\\ahmed', 'HOSP-FILE01') is None
+    response_settings = response.current()
+    assert response._in_window(response_settings, inside) is True
+    # 15:00 UTC is 17:00 in Cairo: outside the window.
+    assert response._in_window(response_settings, datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc)) is False
+    bad = client.post('/api/console/response',
+                      json={**response.current(), 'backup_timezone': 'Cairo time'}, headers=headers)
+    assert bad.status_code == 400 and 'IANA time zone' in bad.json['error']
 
 
 def test_switching_the_response_off_still_alerts(app, client, monkeypatch):
