@@ -11,7 +11,19 @@ byte[] Content(int seed) { var bytes = new byte[1024]; new Random(seed).NextByte
 void Test(string name, Action<Lab> check)
 {
     using var lab = new Lab();
-    check(lab); Console.WriteLine("PASS: " + name); passed++;
+    try
+    {
+        check(lab);
+    }
+    catch (Exception failure)
+    {
+        // GitHub will not hand back the log of a failed job, so the failing scenario names itself in
+        // an annotation that is readable through the API. Without this a red lab only says "exit 1".
+        Console.WriteLine($"::error title=Recovery lab: {name}::{failure.GetType().Name}: {failure.Message}");
+        Console.WriteLine("FAIL: " + name);
+        throw;
+    }
+    Console.WriteLine("PASS: " + name); passed++;
 }
 void Assert(bool condition, string detail) { if (!condition) throw new Exception(detail); }
 
