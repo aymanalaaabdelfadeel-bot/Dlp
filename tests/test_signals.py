@@ -191,3 +191,23 @@ def test_a_capture_without_an_entropy_sample_creates_no_signal(app):
         with app.test_request_context(json=payload):
             recovery.ingest(device, payload)
         assert db.q("SELECT COUNT(*) AS c FROM signal_events", one=True)['c'] == 0
+
+def test_a_signal_from_an_unenrolled_host_alerts_and_queues_nothing(app):
+    with app.app_context():
+        mail_ready()
+        box = Mailbox()
+        from app import response
+        response.save({'auto_respond': True, 'cut_smb': True, 'disable_ad': False,
+                       'allow_accounts': '', 'allow_machines': '', 'backup_window_enabled': False,
+                       'backup_start_hour': 20, 'backup_end_hour': 6}, 'admin')
+        app.config['ENABLE_REMOTE_COMMANDS'] = True
+        result = signals.record(
+            'HOSP-NOT-ENROLLED',
+            {'kind': 'shadow_copy_delete', 'account': 'NILEHOPE\\ahmed', 'detail': 'vssadmin delete'},
+            sender=box,
+        )
+        assert result['alerted'] is True, 'the alert must go out whatever the enrollment state is'
+        assert len(box.messages) == 1
+        row = db.q("SELECT * FROM security_responses ORDER BY id DESC", one=True)
+        assert row['smb_state'] == 'skipped' and 'not enrolled' in row['smb_detail']
+        assert db.q("SELECT COUNT(*) AS c FROM device_commands", one=True)['c'] == 0

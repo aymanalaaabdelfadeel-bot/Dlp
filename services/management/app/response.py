@@ -256,13 +256,19 @@ def respond(alert_id, device, account, trigger_file, files, events, now=None, re
 
     if settings["cut_smb"]:
         device_row = db.q("SELECT id FROM devices WHERE hostname=?", (device,), one=True)
-        try:
-            command_id = services.queue_device_command(
-                device_row["id"], "cut_smb_user", actor="response", argument=account
-            )
-            smb_state, smb_detail = "queued", "the file server closes the sessions on its next heartbeat"
-        except ValueError as exc:
-            smb_state, smb_detail = "failed", str(exc)
+        if device_row is None:
+            # A signal can arrive from a host that has not enrolled yet, or that was removed.
+            # The alert still goes out; a command for a device the console cannot reach would
+            # only sit in the queue and read as if something had been cut.
+            smb_state, smb_detail = "skipped", "the device is not enrolled, so no command was queued"
+        else:
+            try:
+                command_id = services.queue_device_command(
+                    device_row["id"], "cut_smb_user", actor="response", argument=account
+                )
+                smb_state, smb_detail = "queued", "the file server closes the sessions on its next heartbeat"
+            except ValueError as exc:
+                smb_state, smb_detail = "failed", str(exc)
     else:
         smb_detail = "cutting sessions is switched off in the settings"
 
