@@ -1,6 +1,7 @@
 using FileGuard.Recovery;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 
 int passed = 0;
@@ -466,6 +467,60 @@ Test("outbox: a permanently rejected event is parked and later events still flow
     listener.Close();
 });
 
+Test("a network interruption mid-request keeps the event queued", lab =>
+{
+    // The server accepts the connection, reads the request and then resets it without answering. That is
+    // not a 503 and not a 400: the request is half done, and the event must not count as delivered.
+    Directory.CreateDirectory(Path.Combine(lab.Options.StateRoot, "outbox"));
+    var outbox = Path.Combine(lab.Options.StateRoot, "outbox");
+    var payload = JsonSerializer.Serialize(new RecoveryEvent("interrupt0001", DateTime.UtcNow.ToString("O"), "version_captured", "x.txt", null, null, null, "m"), RecoveryEngine.Json);
+    File.WriteAllText(Path.Combine(outbox, "01-one.json"), payload);
+    using var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+    var serve = Task.Run(() =>
+    {
+        try
+        {
+            using var socket = listener.AcceptSocket();
+            socket.Receive(new byte[1024]);
+            socket.LingerState = new LingerOption(true, 0); // reset the connection mid-request
+        }
+        catch { }
+    });
+    using var http = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:" + port + "/"), Timeout = TimeSpan.FromSeconds(10) };
+    bool failed = false;
+    try { OutboxFlusher.FlushAsync(http, lab.Options.StateRoot, default).GetAwaiter().GetResult(); }
+    catch (Exception error) { failed = error is HttpRequestException or IOException or SocketException or TaskCanceledException; }
+    Assert(failed, "A connection cut mid-request must surface as a failure, not as a delivery.");
+    Assert(File.Exists(Path.Combine(outbox, "01-one.json")), "The event must still be in the outbox after an interrupted request.");
+    Assert(!Directory.Exists(Path.Combine(lab.Options.StateRoot, "outbox-rejected")), "An interruption is not a rejection; nothing may be parked.");
+    listener.Stop();
+    _ = serve;
+});
+Test("a file locked by another program keeps its last good copy and restores it afterwards", lab =>
+{
+    // His scenario: a restore while the source file is locked. On Windows a program holding the file
+    // without sharing it makes the new content unreadable; the engine must keep the copy it already
+    // has, say that it could not read the file, and still restore the newest version once the lock is
+    // gone. This cannot be simulated on POSIX, where an open handle does not deny a read.
+    if (!OperatingSystem.IsWindows()) { Console.WriteLine("  (Windows file locking only)"); return; }
+    File.WriteAllText(lab.File, "version one");
+    using var engine = new RecoveryEngine(lab.Options);
+    engine.Scan();
+    File.WriteAllText(lab.File, "version two");
+    using (new FileStream(lab.File, FileMode.Open, FileAccess.Read, FileShare.None))
+    {
+        engine.Scan();
+    }
+    Assert(engine.Histories["sample.txt"].Versions.Count == 1, "The copy taken before the lock must survive an unreadable scan.");
+    Assert(lab.Events().Any(e => e.Kind == "scan_failed" && e.RelativePath == "sample.txt"), "An unreadable file must be reported, not skipped silently.");
+    engine.Scan();
+    Assert(engine.Histories["sample.txt"].Versions.Count == 2, "Once the lock is gone the new version is captured.");
+    File.Delete(lab.File);
+    engine.Scan();
+    Assert(File.ReadAllText(lab.File) == "version two", "The restore must bring back the newest version, not the locked one.");
+});
 Test("an unchanged scan stays linear in file count and reports its cost", lab =>
 {
     const int count = 10000;
