@@ -9,7 +9,7 @@ filters that were used, so an export cannot be quiet.
 import csv
 import io
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from . import audit, db
 
@@ -57,8 +57,10 @@ def rows(filters_):
         where.append("ts >= ?")
         params.append(filters_["from"].isoformat() + "T00:00:00Z")
     if filters_["to"]:
+        # Exclusive bound at the next midnight, not "T23:59:59": an event at 23:59:59.5 on the last
+        # day is inside the range, and a string bound of 23:59:59 silently dropped it from the report.
         where.append("ts < ?")
-        params.append((filters_["to"].isoformat() + "T23:59:59Z"))
+        params.append(((filters_["to"] + timedelta(days=1)).isoformat() + "T00:00:00Z"))
     if filters_["actor"]:
         where.append("actor LIKE ?")
         params.append(f"%{filters_['actor']}%")

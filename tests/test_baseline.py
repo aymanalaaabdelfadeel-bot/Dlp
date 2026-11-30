@@ -136,3 +136,21 @@ def test_the_console_shows_the_profiles_and_saves_the_settings(app, client):
         '/api/console/baseline', json={'multiplier': 1}, headers={'X-CSRF-Token': token}
     )
     assert bad.status_code == 400
+
+
+def test_the_last_second_of_the_day_is_learned_too(app):
+    """Same bound as the audit export: a day ends at the next midnight, not at T23:59:59."""
+    yesterday = day(1)
+    for stamp in (yesterday + "T00:00:00Z", yesterday + "T23:59:59.999Z"):
+        db.q(
+            "INSERT INTO file_events (ts,win_user,device,action,file,result) VALUES (?,?,?,?,?,?)",
+            (stamp, "NILEHOPE\\ahmed", "HOSP-FILESRV01", "ReadData",
+             f"D:\\Shares\\Patients\\late-{stamp[-9:-1]}.pdf", "allowed"),
+        )
+    baseline.rollup()
+    learned = db.q(
+        "SELECT files,events FROM baseline_days WHERE account=? AND day=?",
+        ("NILEHOPE\\ahmed", yesterday), one=True,
+    )
+    assert learned is not None
+    assert learned["events"] == 2, 'both the first and the last instant of the day belong to the day'

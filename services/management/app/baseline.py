@@ -109,6 +109,11 @@ def save(payload, actor):
     return current()
 
 
+def _next_day(day):
+    """The midnight after a day: the end of a day is exclusive, so nothing in its last second is lost."""
+    return (date.fromisoformat(day) + timedelta(days=1)).isoformat() + "T00:00:00Z"
+
+
 def _day(offset=0):
     return (datetime.now(timezone.utc) - timedelta(days=offset)).strftime("%Y-%m-%d")
 
@@ -126,7 +131,7 @@ def rollup(day=None):
         "SELECT win_user AS account, COUNT(DISTINCT file) AS files, COUNT(*) AS events "
         "FROM file_events WHERE ts>=? AND ts<? AND win_user IS NOT NULL AND win_user<>'' "
         "AND result IN ('allowed','observed') GROUP BY win_user",
-        (day + "T00:00:00Z", day + "T23:59:59Z"),
+        (day + "T00:00:00Z", _next_day(day)),
     )
     with db.transaction():
         for row in rows:

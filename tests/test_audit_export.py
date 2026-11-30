@@ -195,3 +195,17 @@ def test_the_register_groups_the_entries_by_day(app):
     # The charts argument is still accepted and changes nothing: the summary counts the records.
     body = audit_export.pdf_bytes(rows, '2026-11-23', '2026-11-30', charts)
     assert body.startswith(b'%PDF')
+
+
+def test_the_end_date_includes_the_whole_last_day(app):
+    """His finding: a bound of T23:59:59 dropped every event in the last second of the last day."""
+    add_entry('admin', 'login', '-', ts='2026-11-30T00:00:00Z')
+    add_entry('admin', 'login', '-', ts='2026-11-30T23:59:59Z')
+    add_entry('admin', 'login', '-', ts='2026-11-30T23:59:59.999Z')
+    add_entry('admin', 'login', '-', ts='2026-12-01T00:00:00Z')  # the next day: outside the range
+    rows = audit_export.rows(audit_export.filters({'from': '2026-11-30', 'to': '2026-11-30'}))
+    seen = [row['ts'] for row in rows]
+    assert '2026-11-30T00:00:00Z' in seen
+    assert '2026-11-30T23:59:59Z' in seen
+    assert '2026-11-30T23:59:59.999Z' in seen, 'an event in the last fraction of the last day must be in the report'
+    assert '2026-12-01T00:00:00Z' not in seen
