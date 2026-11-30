@@ -78,16 +78,20 @@ jobs:
           # The same shape as compose: read-only root, tmpfs /tmp, no capabilities.
           docker run -d --name console --read-only --tmpfs /tmp --cap-drop ALL \
             --security-opt no-new-privileges:true -p 8080:8080 fileguard-console:ci
+          trap 'docker logs console || true; docker rm -f console || true' EXIT
+          ready=no
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/frontend-health >/dev/null 2>&1; then break; fi
+            if curl -fsS http://127.0.0.1:8080/frontend-health >/dev/null 2>&1; then ready=yes; break; fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:8080/frontend-health
-          # The console page the operator sees, served by the proxy running as nginx, not root.
-          curl -fsS http://127.0.0.1:8080/ | grep -qi '<div id="root"'
-          echo "console proxy serves the login page as a non-root user"
-          docker logs console | tail -20
-          docker rm -f console
+          if [ "$ready" != yes ]; then echo "the proxy never answered its health check"; exit 1; fi
+          curl -fsS http://127.0.0.1:8080/frontend-health; echo
+          # The page the operator sees, served by the proxy running as nginx, not root.
+          page=$(curl -fsS http://127.0.0.1:8080/)
+          case "$page" in
+            *'id="root"'*) echo "the proxy serves the console page as a non-root user" ;;
+            *) echo "the proxy answered but did not serve the console page:"; printf '%s\n' "$page" | head -20; exit 1 ;;
+          esac
       - name: Smoke the backend image starts with no root filesystem writes
         run: |
           set -euo pipefail
