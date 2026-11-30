@@ -349,6 +349,25 @@ being read as a formula. Every export is itself an entry in the trail (`audit.ex
 count and the filters used, so a copy of the record cannot leave quietly. Row caps are 5,000 by
 default and 50,000 at most.
 
+## Behavioural baseline per account
+
+The burst threshold asks how many files is too many for anyone. **Behavioural baseline per account**
+asks the sharper question: how many is too many for *this* account. A radiologist at 900 files is a
+Tuesday; the receptionist at 900 files is not.
+
+Each account's own daily volume is learned from finished days only, over a window of 3-90 days
+(14 by default). A day alerts when it reaches both the file floor (200 by default) and the sensitivity
+times the account's median day (8x by default). The comparison is a median, so one already-unusual day
+does not raise the bar for the next, and an account with fewer than three learned days stays quiet
+rather than alerting on a history too short to mean anything. One alert per account per day.
+
+It sits beside the fixed threshold, never instead of it: a burst on a machine still raises the burst
+alert, and the baseline alert says which account and how far above its own normal it went. The console
+shows today against each account's usual day, sorted by how far out it is, so an unusual day is visible
+before it becomes an alert. Settings: on/off, learning window, sensitivity, file floor. Alerts are
+`kind=baseline_deviation`, written to the audit trail as `baseline.detected`, and the settings save as
+`baseline.settings.save`.
+
 ## Fire-drill mode
 
 A simulated ransomware burst against decoy file names, so the alarm chain is seen working instead of

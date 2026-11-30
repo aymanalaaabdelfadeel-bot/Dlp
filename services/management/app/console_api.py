@@ -729,6 +729,32 @@ def afterhours_save():
     return jsonify(settings=settings)
 
 
+@console.get("/baseline")
+@requires("approver")
+def baseline_get():
+    from . import baseline
+
+    return jsonify(
+        settings=baseline.current(),
+        profiles=baseline.profiles(10),
+        recent=baseline.recent(10),
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/baseline")
+@requires("approver")
+def baseline_save():
+    from . import baseline
+
+    try:
+        settings = baseline.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
 @console.get("/drill")
 @requires("approver")
 def drill_get():

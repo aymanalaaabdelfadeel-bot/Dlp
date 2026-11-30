@@ -117,9 +117,11 @@ def test_daytime_work_is_never_reported(app):
     afterhours.save({**settings, 'enabled': True, 'weekend_days': [], 'min_files': 1}, 'admin')
     moment = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     local_hour = afterhours.local_moment(afterhours.current(), moment).hour
+    # The window spans the hour on either side: the events are stamped a minute back, so a test that
+    # happens to run just after the hour must not fall outside its own working day.
     afterhours.save(
-        {**afterhours.current(), 'work_start_hour': local_hour,
-         'work_end_hour': (local_hour + 1) % 24},
+        {**afterhours.current(), 'work_start_hour': (local_hour - 1) % 24,
+         'work_end_hour': (local_hour + 2) % 24},
         'admin',
     )
     add_events(20, when=recent_now())

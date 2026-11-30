@@ -2798,6 +2798,217 @@ function SensitivePanel() {
   );
 }
 
+/** Per-account behavioural baseline: the fixed threshold's sharper companion. */
+function BaselinePanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({
+    enabled: true,
+    learning_days: 14,
+    multiplier: 8,
+    min_files: 200,
+  });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/baseline");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        learning_days: result.settings.learning_days,
+        multiplier: result.settings.multiplier,
+        min_files: result.settings.min_files,
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/baseline", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: form.enabled,
+          learning_days: Number(form.learning_days),
+          multiplier: Number(form.multiplier),
+          min_files: Number(form.min_files),
+        }),
+      });
+      setNotice("Baseline settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const profiles = data?.profiles || [];
+  const recent = data?.recent || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Behavioural baseline per account</h2>
+          <p>
+            What a normal day looks like for each account, learned from its own history, so a day that
+            is far outside it raises its own alert. It sits beside the fixed burst threshold: the
+            threshold asks how many files is too many for anyone, this asks how many is too many for
+            this account.
+          </p>
+        </div>
+        <UserCheck size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Compare each account with its own normal day</span>
+        </label>
+        <div className="inline-row">
+          <label>
+            <span>Learn from the last (days)</span>
+            <input
+              type="number"
+              min={3}
+              max={90}
+              value={form.learning_days}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, learning_days: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Alert at (times the usual day)</span>
+            <input
+              type="number"
+              min={2}
+              max={50}
+              step={0.5}
+              value={form.multiplier}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, multiplier: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Never alert below (files in a day)</span>
+            <input
+              type="number"
+              min={20}
+              max={200000}
+              value={form.min_files}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, min_files: e.target.value })}
+            />
+          </label>
+        </div>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save baseline settings
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          Only finished days are learned, and an account with fewer than three learned days stays quiet
+          instead of alerting on a history that is too short. The comparison uses the median, so one
+          already-unusual day does not raise the bar for the next.
+        </p>
+      </form>
+      {profiles.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>ACCOUNT</th>
+                <th>TODAY</th>
+                <th>USUAL DAY</th>
+                <th>TIMES</th>
+                <th>LEARNED FROM</th>
+              </tr>
+            </thead>
+            <tbody>
+              {profiles.map((row: Row) => (
+                <tr key={row.account}>
+                  <td>{row.account}</td>
+                  <td className="nowrap">{row.today}</td>
+                  <td className="text-muted nowrap">{row.usual}</td>
+                  <td className="nowrap">
+                    <span className={`badge ${Number(row.times) >= Number(form.multiplier) ? "" : "muted"}`}>
+                      {row.times}x
+                    </span>
+                  </td>
+                  <td className="text-muted nowrap">{row.days} days</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {recent.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>WHEN</th>
+                <th>WHAT WAS SEEN</th>
+                <th>NOTIFIED</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((row: Row) => (
+                <tr key={row.id}>
+                  <td className="text-muted nowrap">{clock(row.ts)}</td>
+                  <td>{row.detail}</td>
+                  <td className="text-muted">{row.notified}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Fire-drill mode: prove the alarm chain on decoy files, touching nothing real. */
 function DrillPanel() {
   const [data, setData] = useState<any>(null);
@@ -3900,6 +4111,8 @@ export default function Settings({ session }: { session: any }) {
       <GaharPanel />
 
       <DrillPanel />
+
+      <BaselinePanel />
 
       <CanaryPanel />
 
