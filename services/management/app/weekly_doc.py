@@ -124,8 +124,12 @@ def _page_two(data):
         for row in (data.get("it_activity") or [])
     ]
     alerts = [
-        [_when(row.get("ts")), str(row.get("device") or "—"), str(row.get("detail") or ""),
-         str(row.get("file_count") or "")]
+        [
+            _when(row.get("ts")),
+            str(row.get("device") or "—"),
+            printdoc.latin(row.get("detail") or ""),
+            str(row.get("file_count") or ""),
+        ]
         for row in (data.get("burst_alerts") or [])
     ]
     owners = [

@@ -141,8 +141,7 @@ def html(payload):
     <div class="top"><span>{esc(payload.get('hospital') or '')}</span>
       <span>{'تجربة على ملفات طعم — ليست حادثاً حقيقياً' if drill else 'حادث حقيقي'}</span></div>
     <h1>تقرير حادث أمني</h1>
-    <div class="sub">يُقدَّم إلى إدارة الجودة لفتح تقرير OVR · طُبع من سجل FileGuard في
-      {esc(payload.get('generated') or '')} UTC</div>
+    <div class="sub">يُقدَّم إلى إدارة الجودة لفتح تقرير OVR · طُبع من سجل FileGuard</div>
   </div>
   <div class="body">
     <div class="facts">{facts_html}

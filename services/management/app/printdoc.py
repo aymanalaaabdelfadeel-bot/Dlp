@@ -122,6 +122,15 @@ def is_number(value):
     return bool(text) and text.replace(".", "", 1).isdigit()
 
 
+def latin(value):
+    """Text that is not Arabic keeps its own direction, so a number inside an English phrase stays
+    where the phrase put it instead of being pushed to the other end of the line."""
+    text = str(value if value is not None else "")
+    if all(ord(character) < 128 for character in text):
+        return Raw(f"<span class='ltr' style='display:inline-block'>{esc(text)}</span>")
+    return esc(text)
+
+
 def num(value):
     if not is_number(value):
         return esc(value)
