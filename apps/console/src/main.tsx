@@ -111,6 +111,7 @@ import Uploads from "./Uploads";
 import Users from "./Users";
 import Settings, { PasswordGate } from "./Settings";
 import { AUDIT_ACTION } from "./auditActions";
+import DateField from "./DateField";
 import { Language, translate, useLang, type Lang } from "./lang";
 
 const ToastContext = createContext<(message: string, bad?: boolean) => void>(
@@ -3561,6 +3562,10 @@ function Audit({ session }: { session: any }) {
     action: "",
   });
   const canExport = ["approver", "admin"].includes(session?.role);
+  // An export with an unreadable date is refused rather than run on a range the person did not ask
+  // for, so the two buttons stay shut until both dates can be read.
+  const [datesOk, setDatesOk] = useState({ from: true, to: true });
+  const datesReadable = datesOk.from && datesOk.to;
   function exportUrl(format: "csv" | "pdf") {
     const params = new URLSearchParams();
     if (exportForm.from) params.set("from", exportForm.from);
@@ -3657,21 +3662,21 @@ function Audit({ session }: { session: any }) {
               gap: 1.5,
             }}
           >
-            <TextField
-              type="date"
-              size="small"
+            <DateField
               label={t("From", "من")}
               value={exportForm.from}
-              onChange={(e) => setExportForm({ ...exportForm, from: e.target.value })}
-              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(iso, ok) => {
+                setExportForm((form) => ({ ...form, from: iso }));
+                setDatesOk((state) => ({ ...state, from: ok }));
+              }}
             />
-            <TextField
-              type="date"
-              size="small"
+            <DateField
               label={t("To", "إلى")}
               value={exportForm.to}
-              onChange={(e) => setExportForm({ ...exportForm, to: e.target.value })}
-              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(iso, ok) => {
+                setExportForm((form) => ({ ...form, to: iso }));
+                setDatesOk((state) => ({ ...state, to: ok }));
+              }}
             />
             <TextField
               size="small"
@@ -3691,12 +3696,25 @@ function Audit({ session }: { session: any }) {
             />
           </Box>
           <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: "wrap", gap: 1 }}>
-            <Button variant="outlined" href={exportUrl("csv")} download startIcon={<Download size={15} />}>
-              {t("Download CSV", "تنزيل CSV")}
-            </Button>
-            <Button variant="outlined" href={exportUrl("pdf")} download startIcon={<Download size={15} />}>
-              {t("Download PDF", "تنزيل PDF")}
-            </Button>
+            {datesReadable ? (
+              <>
+                <Button variant="outlined" href={exportUrl("csv")} download startIcon={<Download size={15} />}>
+                  {t("Download CSV", "تنزيل CSV")}
+                </Button>
+                <Button variant="outlined" href={exportUrl("pdf")} download startIcon={<Download size={15} />}>
+                  {t("Download PDF", "تنزيل PDF")}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outlined" disabled startIcon={<Download size={15} />}>
+                  {t("Download CSV", "تنزيل CSV")}
+                </Button>
+                <Button variant="outlined" disabled startIcon={<Download size={15} />}>
+                  {t("Download PDF", "تنزيل PDF")}
+                </Button>
+              </>
+            )}
           </Stack>
           <Typography variant="caption" sx={{ display: "block", mt: 1.5 }}>
             {t(
