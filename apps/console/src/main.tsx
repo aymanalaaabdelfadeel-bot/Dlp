@@ -1244,26 +1244,48 @@ function Overview({ session }: { session: any }) {
           <ArrowRight size={16} />
         </NavLink>
       </div>
-      <div className="metrics-grid">
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(4, 1fr)" },
+          gap: 2,
+          mb: 2,
+        }}
+      >
         {metrics.map((m) => (
-          <div className="metric-card" key={m.label}>
-            <div className="metric-label">
-              {m.label}
-              <span className={`metric-icon ${m.tone}`}>
-                <m.icon size={18} />
-              </span>
-            </div>
-            <div className="metric-value">
-              {Number(m.value).toLocaleString()}
-              <span>{m.extra}</span>
-            </div>
-            <p>
-              <span className={`tiny-dot ${m.tone}`} />
-              {m.note}
-            </p>
-          </div>
+          <Paper key={m.label} variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+            <Stack direction="row" alignItems="flex-start" spacing={1} sx={{ mb: 1 }}>
+              <Typography variant="overline" sx={{ flex: 1, lineHeight: 1.6 }}>
+                {m.label}
+              </Typography>
+              <Avatar
+                variant="rounded"
+                sx={{ width: 30, height: 30, bgcolor: "primary.light", color: "primary.main" }}
+              >
+                <m.icon size={16} />
+              </Avatar>
+            </Stack>
+            <Typography
+              variant="h1"
+              component="div"
+              sx={{ fontSize: 30, lineHeight: 1.2, fontFamily: '"Noto Kufi Arabic", Inter, sans-serif' }}
+            >
+              <bdi dir="auto">{Number(m.value).toLocaleString()}</bdi>
+            </Typography>
+            <Typography variant="caption" sx={{ display: "block", mt: 0.5 }}>
+              {m.extra}
+            </Typography>
+            <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 1.25 }}>
+              <Box
+                sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: "primary.main", flexShrink: 0 }}
+              />
+              <Typography variant="body2" color="text.secondary">
+                {m.note}
+              </Typography>
+            </Stack>
+          </Paper>
         ))}
-      </div>
+      </Box>
       {data.health && (
         <Panel
           title={t("Server health", "حالة الخادم")}
