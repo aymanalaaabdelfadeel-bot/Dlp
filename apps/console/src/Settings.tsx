@@ -16,6 +16,8 @@ import {
   UserCheck,
   X,
   PieChart,
+  FileText,
+  Download,
 } from "lucide-react";
 import { api, clock, relative, type Row } from "./api";
 
@@ -2796,6 +2798,191 @@ function SensitivePanel() {
   );
 }
 
+/** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
+function GaharPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({ hospital_name: "", refs_text: "", period_days: 30 });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/gahar");
+      setData(result);
+      setForm({
+        hospital_name: result.settings.hospital_name,
+        refs_text: (result.settings.policy_refs || []).join("\n"),
+        period_days: result.settings.period_days,
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/gahar", {
+        method: "POST",
+        body: JSON.stringify({
+          hospital_name: form.hospital_name,
+          policy_refs: String(form.refs_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+          period_days: Number(form.period_days),
+        }),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setNotice("GAHAR pack settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const preview = data?.preview;
+  const sections = preview?.sections || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>GAHAR evidence pack</h2>
+          <p>
+            One PDF for the accreditation survey: what FileGuard recorded in the period, standard by
+            standard, with the hospital's policy reference on each page. It shows the record; it does
+            not claim a standard is met.
+          </p>
+        </div>
+        <FileText size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <div className="inline-row">
+          <label>
+            <span>Hospital name as it appears on the pack</span>
+            <input
+              type="text"
+              value={form.hospital_name}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, hospital_name: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Period the pack covers (days)</span>
+            <input
+              type="number"
+              min={1}
+              max={366}
+              value={form.period_days}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, period_days: e.target.value })}
+            />
+          </label>
+        </div>
+        <label>
+          <span>Policy references, one per line as STANDARD=your reference (optional)</span>
+          <textarea
+            rows={4}
+            placeholder={"IMT.05=QM-07\nIMT.06=QM-11\nQPI.10=IC-02"}
+            value={form.refs_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, refs_text: e.target.value })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save GAHAR pack settings
+            </button>
+            <a className="btn secondary" href={`/api/console/gahar/pdf?days=${form.period_days}`} download>
+              <Download size={15} />
+              Download the pack (PDF)
+            </a>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          The standards in the pack: {sections.map((s: any) => s.standard).join(", ") || "loading"}. A
+          policy reference is optional; without one the page says so rather than inventing a number.
+        </p>
+      </form>
+      {sections.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>STANDARD</th>
+                <th>WHAT IT ASKS</th>
+                <th>WHAT WILL BE PRINTED</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sections.map((section: any) => (
+                <tr key={section.standard}>
+                  <td className="nowrap">
+                    <strong>{section.standard}</strong>
+                    <div className="text-muted">{section.ref || "no policy ref"}</div>
+                  </td>
+                  <td className="text-muted">{section.asks}</td>
+                  <td>
+                    {section.metrics
+                      .slice(0, 3)
+                      .map((m: any) => `${m[0]}: ${m[1]}`)
+                      .join(" · ")}
+                    {section.metrics.length > 3 && ` · +${section.metrics.length - 3} more`}
+                    <div className="text-muted">
+                      {section.table_title.toLowerCase()} ({section.row_count})
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {preview && (
+        <p className="text-muted" style={{ marginTop: 10 }}>
+          The next pack covers {String(preview.since).slice(0, 10)} to{" "}
+          {String(preview.generated).slice(0, 10)}, for {preview.hospital}.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function ScanPanel() {
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
@@ -3491,6 +3678,8 @@ export default function Settings({ session }: { session: any }) {
       <RemovablePanel />
 
       <SensitivePanel />
+
+      <GaharPanel />
 
       <CanaryPanel />
 

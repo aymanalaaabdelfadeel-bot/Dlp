@@ -349,6 +349,32 @@ being read as a formula. Every export is itself an entry in the trail (`audit.ex
 count and the filters used, so a copy of the record cannot leave quietly. Row caps are 5,000 by
 default and 50,000 at most.
 
+## GAHAR evidence pack
+
+The accreditation survey asks for evidence, not assurance. **GAHAR evidence pack** on the Settings
+page produces one PDF per period, laid out standard by standard in the order of the GAHAR handbook
+(2025 v3): IMT.05, IMT.06, IMT.07, IMT.08, IMT.11, IMT.12, QPI.08, QPI.10, QPI.11.
+
+Each page names the standard, quotes what it asks for, prints the numbers FileGuard recorded in the
+period, the table behind them, and the line saying where those numbers come from. Nine section pages
+plus a cover and a closing page that lists the sources, what the pack does not show (policies and
+signatures, the hospital's authorised-access list, clinical systems, and the compliance judgement
+itself) and a box for the quality manager to sign.
+
+The hospital name and the period (1-366 days, 30 by default) are settings. A policy reference per
+standard is optional, written as `IMT.05=QM-07` lines; where one is entered the page cites it, and
+where it is not the page says so rather than inventing a number. The page above the button previews
+what the next pack will print for each standard, so nothing has to be downloaded to be checked.
+
+It counts what already exists: file events and accounts seen, after-hours, sensitive-name and
+removable-media alerts, recovery versions and restores, approved deletions with their approver and
+reason, decoy files, server heartbeats, alert acknowledgements and automatic responses. It does not
+claim a standard is met. Generating the pack is written to the audit trail as `gahar.pack.export`
+with the period and the size, and saving the settings as `gahar.settings.save`.
+
+The mapping behind it, including the gaps a surveyor will still ask about, is in
+[docs/GAHAR-MAPPING.md](docs/GAHAR-MAPPING.md).
+
 ## What a user without rights cannot do, and what none of this stops
 
 Proven by tests (`tests/test_bypass.py`, and the instance-lock and link scenarios in

@@ -729,6 +729,66 @@ def afterhours_save():
     return jsonify(settings=settings)
 
 
+@console.get("/gahar")
+@requires("approver")
+def gahar_get():
+    from . import gahar
+
+    try:
+        data = gahar.evidence(request.args.get("days"))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(
+        settings=gahar.current(),
+        preview={
+            "hospital": data["hospital"],
+            "days": data["days"],
+            "since": data["since"],
+            "generated": data["generated"],
+            "sections": [
+                {
+                    "standard": section["standard"],
+                    "asks": section["asks"],
+                    "ref": section["ref"],
+                    "metrics": section["metrics"],
+                    "table_title": section["table"][0],
+                    "row_count": len(section["table"][2]),
+                }
+                for section in data["sections"]
+            ],
+        },
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/gahar")
+@requires("approver")
+def gahar_save():
+    from . import gahar
+
+    try:
+        settings = gahar.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
+@console.get("/gahar/pdf")
+@requires("approver")
+def gahar_pdf():
+    """The pack itself. Generating one is recorded in the audit trail, with the period it covers."""
+    from . import gahar_pdf as pack
+
+    try:
+        body, filename, _data = pack.render(session["admin"], request.args.get("days"))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return Response(
+        body, mimetype="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
+
+
 @console.get("/usage-settings")
 @requires("approver")
 def usage_settings_get():

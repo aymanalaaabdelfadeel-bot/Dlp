@@ -185,3 +185,7 @@ CREATE TABLE IF NOT EXISTS afterhours_overrides (
   work_end_hour INTEGER NOT NULL DEFAULT 7, weekend_days VARCHAR(16) NOT NULL DEFAULT '4,5',
   note VARCHAR(120) NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS gahar_settings (
+  id {PK}, hospital_name VARCHAR(120) NOT NULL DEFAULT 'Nile of Hope Hospital',
+  policy_refs TEXT NOT NULL DEFAULT '', period_days INTEGER NOT NULL DEFAULT 30,
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
