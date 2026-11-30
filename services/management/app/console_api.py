@@ -1738,6 +1738,24 @@ def report_get():
     )
 
 
+@console.get("/report/pdf")
+@requires("approver")
+def report_pdf():
+    """The weekly report as a document, for filing or printing. Taking one is audited."""
+    from . import audit, gahar, report, weekly_doc
+
+    data = report.summary()
+    data["hospital"] = gahar.current().get("hospital_name") or "Nile of Hope Hospital"
+    body = weekly_doc.build(data)
+    audit.log(session["admin"], "report.export", f"weekly report {data['start']}..{data['end']}",
+              f"{len(body)} bytes")
+    filename = f"fileguard-weekly-{data['start']}_{data['end']}.pdf"
+    return Response(
+        body, mimetype="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @console.post("/report")
 @requires("approver")
 def report_save():

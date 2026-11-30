@@ -475,3 +475,13 @@ def test_the_report_names_failed_copies_restores_and_silent_machines(app):
     arabic = report.body_ar(data)
     assert 'نسخ تعذّر أخذها: 1' in arabic
     assert 'استعادات فشلت: 1' in arabic
+
+
+def test_the_weekly_report_can_be_taken_as_a_document(app, client):
+    """The email is unchanged; this is the copy that can be filed or printed."""
+    headers = sign_in(client, 'admin')
+    pdf = client.get('/api/console/report/pdf', headers=headers)
+    assert pdf.status_code == 200
+    assert pdf.data.startswith(b'%PDF')
+    assert 'attachment; filename="fileguard-weekly-' in pdf.headers['Content-Disposition']
+    assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='report.export'", one=True)['c'] == 1
