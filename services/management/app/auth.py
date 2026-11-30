@@ -66,8 +66,11 @@ def set_password(username, password, must_change=0):
 
 
 def locked(username):
-    """True after 5 failed logins for this username in the last 15 minutes."""
-    r = q("SELECT COUNT(*) AS c FROM audit WHERE action='login' AND outcome='failed' "
+    """True after 5 failed logins for this username in the last 15 minutes.
+
+    A wrong second-factor code counts like a wrong password: otherwise anyone holding a password could
+    guess the six-digit code without limit."""
+    r = q("SELECT COUNT(*) AS c FROM audit WHERE action='login' AND outcome IN ('failed','twofa_failed') "
           "AND target=? AND ts >= ?", (username, audit.since(900)), one=True)
     return r["c"] >= 5
 
