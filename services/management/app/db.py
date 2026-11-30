@@ -242,6 +242,9 @@ def migrate_monitoring():
         "afterhours_settings": {
             "attendance_grace_minutes": "INTEGER NOT NULL DEFAULT 15",
         },
+        "restore_requests": {
+            "kind": "VARCHAR(16) NOT NULL DEFAULT 'staff'",
+        },
         "report_settings": {
             "top_n": "INTEGER NOT NULL DEFAULT 10",
             "language": "VARCHAR(8) NOT NULL DEFAULT 'en'",

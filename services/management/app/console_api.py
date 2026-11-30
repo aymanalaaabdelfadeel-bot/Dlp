@@ -1459,6 +1459,44 @@ def worker_settings_save():
     return jsonify(settings=settings, agents=worker_settings.agent_state(settings["version"]))
 
 
+@console.get("/verify")
+@authenticated
+def verify_get():
+    """Scheduled restore verification: the calendar, the last result and the log behind it."""
+    from . import verify
+
+    return jsonify(
+        settings=verify.current(),
+        log=verify.log(20),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+    )
+
+
+@console.post("/verify")
+@requires("approver")
+def verify_save():
+    from . import verify
+
+    try:
+        settings = verify.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings, log=verify.log(20))
+
+
+@console.post("/verify/run")
+@requires("approver")
+def verify_run():
+    """Ask for a verification now instead of waiting for the calendar."""
+    from . import verify
+
+    try:
+        request_id = verify.queue(session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(ok=True, request_id=request_id, settings=verify.current(), log=verify.log(20))
+
+
 @console.get("/retention")
 @authenticated
 def retention_get():

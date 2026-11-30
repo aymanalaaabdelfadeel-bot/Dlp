@@ -268,7 +268,11 @@ CREATE TABLE IF NOT EXISTS restore_requests (
   relative_path VARCHAR(4000) NOT NULL, destination VARCHAR(4000) NOT NULL,
   status VARCHAR(24) NOT NULL DEFAULT 'pending', created_at VARCHAR(40) NOT NULL,
   decided_by VARCHAR(64), decided_at VARCHAR(40), completed_at VARCHAR(40),
-  message TEXT NOT NULL DEFAULT '');
+  message TEXT NOT NULL DEFAULT '', kind VARCHAR(16) NOT NULL DEFAULT 'staff');
+CREATE TABLE IF NOT EXISTS verify_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, cadence_days INTEGER NOT NULL DEFAULT 90,
+  folder VARCHAR(200) NOT NULL DEFAULT 'FileGuard-Verification',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS offsite_probes (
   id {PK}, kind VARCHAR(16) NOT NULL, destination VARCHAR(400) NOT NULL, target VARCHAR(200) NOT NULL,
   device_id INTEGER NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', output TEXT NOT NULL DEFAULT '',

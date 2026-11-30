@@ -306,15 +306,24 @@ def request_restore(account, paths, actor=None):
 
 
 def pending_for_device(device_id):
-    """Requests the file server should perform now. The worker de-duplicates by request id."""
+    """Requests the file server should perform now. The worker de-duplicates by request id.
+
+    A scheduled restore verification rides this same list, so it reaches the worker even when
+    staff self-service is switched off: it is the hospital's own evidence, not a person's request.
+    """
     row = _row()
     if not row["enabled"]:
-        return []
-    rows = db.q(
-        "SELECT id,relative_path,destination FROM restore_requests "
-        "WHERE device_id=? AND status='pending' ORDER BY id LIMIT 20",
-        (device_id,),
-    )
+        rows = db.q(
+            "SELECT id,relative_path,destination FROM restore_requests "
+            "WHERE device_id=? AND status='pending' AND kind='verification' ORDER BY id LIMIT 20",
+            (device_id,),
+        )
+    else:
+        rows = db.q(
+            "SELECT id,relative_path,destination FROM restore_requests "
+            "WHERE device_id=? AND status='pending' ORDER BY id LIMIT 20",
+            (device_id,),
+        )
     return [
         {"id": int(r["id"]), "relativePath": r["relative_path"], "destination": r["destination"]}
         for r in rows

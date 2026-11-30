@@ -14,6 +14,7 @@ from . import (
     management,
     report,
     snoop,
+    verify,
 )
 from .services import expire_grants, save_setting
 
@@ -45,6 +46,10 @@ while True:
                     management.check_once()
                 except Exception as exc:  # a mail problem must not stop the worker heartbeat
                     print("management summary error:", exc, flush=True)
+                try:
+                    verify.check_once()
+                except Exception as exc:  # a missing copy must not stop the worker heartbeat
+                    print("restore verification error:", exc, flush=True)
                 try:
                     attendance.import_once()
                 except Exception as exc:  # an unreachable export folder must not stop the heartbeat

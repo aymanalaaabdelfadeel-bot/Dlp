@@ -312,7 +312,16 @@ def evidence(days=None):
         for row in db.q("SELECT hostname,last_seen FROM devices ORDER BY hostname LIMIT 20")
     ]
 
-    # IMT.12 - the backup path, proven by restores.
+    # IMT.12 - the backup path, proven by restores and by the scheduled verification.
+    from . import verify as verification
+
+    verifications = verification.summary(days)
+    verification_runs = db.q(
+        "SELECT r.created_at, r.completed_at, r.status, r.relative_path, d.hostname "
+        "FROM restore_requests r LEFT JOIN devices d ON d.id=r.device_id "
+        "WHERE r.kind='verification' AND r.created_at>=? ORDER BY r.id DESC LIMIT 12",
+        (since,),
+    )
     restore_rows = [
         dict(row)
         for row in db.q(
@@ -367,6 +376,14 @@ def evidence(days=None):
     tests = {
         "kinds": [
             {
+                "name": "Restore verification",
+                "what": "One stored copy is brought back to a verification folder on the file server "
+                "and the result is recorded here; a copy nobody has restored is a promise, not evidence.",
+                "runs": verifications["runs"],
+                "passed": verifications["passed"],
+                "last": verifications["last_when"] or "not run",
+            },
+            {
                 "name": "Alarm chain (fire drill)",
                 "what": "Detection at the threshold, the alert, the mail and the response decision, run "
                 "against decoy files on a drill machine so no real file or account is touched.",
@@ -384,6 +401,16 @@ def evidence(days=None):
                 "result": row["result"],
             }
             for row in drill_rows
+        ]
+        + [
+            {
+                "when": str(row["completed_at"] or row["created_at"])[:16].replace("T", " "),
+                "who": row["hostname"] or "-",
+                "what": "Restore verification",
+                "scope": str(row["relative_path"])[-44:],
+                "result": row["status"],
+            }
+            for row in verification_runs
         ],
     }
 
@@ -536,7 +563,7 @@ def evidence(days=None):
                     ("Restores that failed", f"{failed_restores:,}"),
                     ("Copies that failed", f"{failed_copies:,}"),
                     ("Machines silent now", f"{silent_devices:,}"),
-                    ("Versions kept", f"{versions:,}"),
+                    ("Restore verifications", f"{verifications['passed']:,}/{verifications['runs']:,}"),
                 ],
                 "table": (
                     f"RECENT RESTORES ({restore_requests} requests in the period)",

@@ -279,7 +279,8 @@ def test_imt10_and_the_test_summary_page(app):
     assert metrics['Tests run'] == '1'
     assert metrics['Passed'] == '1/1'
     assert section['ref'] == 'EHA-IMT-10'
-    assert data['tests']['kinds'][0]['runs'] == 1
+    kinds = {kind['name']: kind for kind in data['tests']['kinds']}
+    assert kinds['Alarm chain (fire drill)']['runs'] == 1
     assert data['tests']['runs'][0]['result'] == 'pass'
     body = gahar_pdf.build(data)
     assert b'Test summary' in body
@@ -289,6 +290,8 @@ def test_imt10_and_the_test_summary_page(app):
 
 def test_the_test_summary_page_says_not_run_rather_than_nothing(app):
     data = gahar.evidence()
-    assert data['tests']['kinds'][0]['runs'] == 0
+    kinds = {kind['name']: kind for kind in data['tests']['kinds']}
+    assert kinds['Alarm chain (fire drill)']['runs'] == 0
+    assert kinds['Restore verification']['runs'] == 0
     body = gahar_pdf.build(data)
     assert b'not run' in body

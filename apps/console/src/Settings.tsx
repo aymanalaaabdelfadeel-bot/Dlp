@@ -5517,6 +5517,189 @@ function LockdownPanel() {
   );
 }
 
+function VerifyPanel() {
+  const { t } = useLang();
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({ enabled: false, cadence_days: 90, folder: "FileGuard-Verification" });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/verify");
+      setData(result);
+      setForm({
+        enabled: Boolean(result.settings.enabled),
+        cadence_days: result.settings.cadence_days,
+        folder: result.settings.folder,
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/verify", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: Boolean(form.enabled),
+          cadence_days: Number(form.cadence_days),
+          folder: form.folder,
+        }),
+      });
+      setNotice("Restore verification settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runNow() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/verify/run", { method: "POST", body: JSON.stringify({}) });
+      setNotice("Verification requested. The file server picks it up on its next heartbeat.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const settings = data?.settings;
+  const log = data?.log || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Scheduled restore verification")}</h2>
+          <p>
+            {t("A copy nobody has restored is a promise, not evidence. On the cadence below the console asks the file server to bring one stored copy back into a verification folder, and records what came back. This is the log EHA-IMT-12 asks for.")}
+          </p>
+        </div>
+        <RotateCcw size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>{t("Verify a restore on a schedule")}</span>
+        </label>
+        <div className="field-row">
+          <label>
+            <span>{t("Every (days)")}</span>
+            <input
+              type="number"
+              min={settings?.min_days ?? 7}
+              max={settings?.max_days ?? 365}
+              value={form.cadence_days}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, cadence_days: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>{t("Folder beside the original to restore into")}</span>
+            <input
+              value={form.folder}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, folder: e.target.value })}
+            />
+          </label>
+        </div>
+        <p className="hint">
+          {t("Last run:")} {settings?.last_run ? relative(settings.last_run) : t("never")}
+          {settings?.last_result ? ` (${settings.last_result})` : ""} · {t("Next due:")}{" "}
+          {settings?.next_due || t("switched off")}
+          {settings?.waiting ? ` · ${t("one waiting for the file server")}` : ""}
+        </p>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              {t("Save verification settings")}
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={runNow}>
+              <RotateCcw size={15} />
+              {t("Verify a restore now")}
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              {t("Reload")}
+            </button>
+          </div>
+        )}
+      </form>
+      <h3 className="burst-alerts-title">{t("Verification log")}</h3>
+      {log.length ? (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>{t("QUEUED")}</th>
+                <th>{t("FINISHED")}</th>
+                <th>{t("SERVER")}</th>
+                <th>{t("FILE")}</th>
+                <th>{t("RESULT")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {log.map((row: any) => (
+                <tr key={row.id}>
+                  <td className="text-muted">{row.queued_at}</td>
+                  <td className="text-muted">{row.finished_at || "-"}</td>
+                  <td>{row.server}</td>
+                  <td className="text-muted">{row.path}</td>
+                  <td>{row.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="hint">{t("No verification has run yet.")}</p>
+      )}
+    </section>
+  );
+}
+
 function RetentionPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -6525,6 +6708,8 @@ export default function Settings({ session }: { session: any }) {
       <GaharPanel />
 
       <RetentionPanel />
+
+      <VerifyPanel />
 
       <OffsitePanel />
 

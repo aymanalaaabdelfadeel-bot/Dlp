@@ -254,14 +254,19 @@ def ad_events(dev):
 @api.post("/restore-result")
 @agent_required
 def restore_result(dev):
-    """The file server reports what happened to one self-service restore."""
+    """The file server reports what happened to one restore, staff or verification."""
     from .selfrestore import record_result
+    from .verify import record_result as record_verification
 
     b = _body()
     request_id = b.get("request_id")
     if type(request_id) is not int or request_id < 1:
         raise ValueError("A restore result needs the request ID it belongs to.")
-    return jsonify(record_result(request_id, str(b.get("status", "")), str(b.get("message", "")), dev["id"]))
+    status = str(b.get("status", ""))
+    message = str(b.get("message", ""))
+    result = record_result(request_id, status, message, dev["id"])
+    record_verification(request_id, status, message)
+    return jsonify(result)
 
 
 @api.post("/command-result")
