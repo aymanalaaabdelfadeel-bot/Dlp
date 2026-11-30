@@ -299,3 +299,36 @@ textarea:focus {
 .restore-note {
   margin-top: 12px;
 }
+
+/* Connectivity tests under the off-site panel: the buttons, and what the file server printed. */
+.probe-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 0 4px;
+}
+.probe-row small {
+  color: var(--ink-soft, #5b6472);
+  max-width: 640px;
+}
+.probe-results {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+}
+.probe-result {
+  border: 1px solid #ece4e8;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fbf8f9;
+}
+.probe-result pre {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: #4a4f57;
+}

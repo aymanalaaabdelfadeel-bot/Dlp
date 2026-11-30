@@ -640,4 +640,12 @@ export const ar: Record<string, string> = {
   "Restore settings saved. Each person sees their new folders on their next visit.": "حُفظت إعدادات الاستعادة. يرى كل شخص مجلداته الجديدة في زيارته القادمة.",
   "The console never touches the file. A restore is queued for the file server, which performs it on its next heartbeat and reports back whether the copy verified. Every request is in the audit trail under the person's own name.": "لا تلمس الواجهة الملف نفسه. يُدرَج طلب الاستعادة لخادم الملفات الذي ينفذه عند نبضته القادمة ويبلغ إن تحققت النسخة. وكل طلب في سجل التدقيق باسم صاحبه.",
   "Restore": "استعادة",
+  "Ping the destination": "اختبار الوصول إلى الوجهة (Ping)",
+  "Traceroute to it": "تتبّع المسار إليها (Traceroute)",
+  "Runs on the file server, the machine that does the copying, and answers here. A local path such as E: has no host to test; a UNC share does.": "يعمل على خادم الملفات، وهو الجهاز الذي ينفذ النسخ، وتظهر النتيجة هنا. المسار المحلي مثل E: لا مضيف لاختباره، أما مشاركة UNC فلها مضيف.",
+  "Ping": "Ping",
+  "Traceroute": "Traceroute",
+  "Reachable": "يمكن الوصول",
+  "Running on the file server…": "قيد التنفيذ على خادم الملفات…",
+  "No answer": "لا استجابة",
 };

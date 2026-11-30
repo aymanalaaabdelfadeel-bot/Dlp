@@ -263,3 +263,7 @@ CREATE TABLE IF NOT EXISTS restore_requests (
   status VARCHAR(24) NOT NULL DEFAULT 'pending', created_at VARCHAR(40) NOT NULL,
   decided_by VARCHAR(64), decided_at VARCHAR(40), completed_at VARCHAR(40),
   message TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS offsite_probes (
+  id {PK}, kind VARCHAR(16) NOT NULL, destination VARCHAR(400) NOT NULL, target VARCHAR(200) NOT NULL,
+  device_id INTEGER NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', output TEXT NOT NULL DEFAULT '',
+  requested_at VARCHAR(40) NOT NULL, requested_by VARCHAR(64) NOT NULL DEFAULT '', finished_at VARCHAR(40));

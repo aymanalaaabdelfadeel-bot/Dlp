@@ -93,3 +93,88 @@ def for_agent():
         "maxFilesPerRun": int(row["max_files_per_run"]),
         "verifyEverything": bool(row["verify_everything"]),
     }
+
+# ---------- connectivity tests ----------
+#
+# Ping and traceroute answer one question before the copy is switched on: can this file server
+# reach the destination at all? They run on the file server, not here, because that is the machine
+# that will do the copying: a console that can reach the NAS says nothing about the worker.
+# The console queues the test on the heartbeat it already receives, and shows what came back.
+
+PROBE_KINDS = ("ping", "traceroute")
+PROBE_RECENT = 10
+
+
+def probe_target(destination):
+    """The host part of a destination, or None when it is a local path with no host to test."""
+    text = str(destination or "").strip()
+    if text.startswith("\\\\"):
+        host = text.lstrip("\\").split("\\")[0].split("/")[0]
+        return host or None
+    return None
+
+
+def _recovery_device():
+    """The file server that holds the off-site copy: the one that reported most recently."""
+    row = db.q(
+        "SELECT device_id, host_name FROM recovery_agents ORDER BY reported_at DESC LIMIT 1", one=True
+    )
+    if not row:
+        raise ValueError("No recovery agent has reported yet, so there is no file server to test from.")
+    return row
+
+
+def request_probe(kind, destination, actor):
+    if kind not in PROBE_KINDS:
+        raise ValueError("A connectivity test is either ping or traceroute.")
+    host = probe_target(destination)
+    if not host:
+        raise ValueError(
+            "That destination is a local path on the file server, so there is no host to test. "
+            "Use a UNC share such as \\\\nas01\\fileguard to test a network destination."
+        )
+    if len(host) > 200 or not all(c.isalnum() or c in ".-_" for c in host):
+        raise ValueError("That share name does not contain a usable host name.")
+    device = _recovery_device()
+    identifier = db.q(
+        "INSERT INTO offsite_probes (kind,destination,target,device_id,status,output,requested_at,"
+        "requested_by) VALUES (?,?,?,?,'pending','',?,?) RETURNING id",
+        (kind, str(destination)[:400], host, device["device_id"], audit.now(), actor),
+        one=True,
+    )["id"]
+    audit.log(actor, "offsite.probe", f"{kind} {host}", f"queued for {device['host_name']}")
+    return {"id": identifier, "kind": kind, "target": host, "device": device["host_name"],
+            "status": "pending"}
+
+
+def pending_probes(device_id):
+    rows = db.q(
+        "SELECT id,kind,target FROM offsite_probes WHERE device_id=? AND status='pending' "
+        "ORDER BY id LIMIT 4",
+        (device_id,),
+    )
+    return [{"id": int(r["id"]), "kind": r["kind"], "target": r["target"]} for r in rows]
+
+
+def record_probe(probe_id, status, output, device_id=None):
+    if status not in ("ok", "failed"):
+        raise ValueError("A connectivity test is either ok or failed.")
+    row = db.q("SELECT * FROM offsite_probes WHERE id=?", (probe_id,), one=True)
+    if not row:
+        raise ValueError("Unknown connectivity test.")
+    if device_id is not None and int(row["device_id"]) != int(device_id):
+        raise ValueError("That test belongs to another device.")
+    if row["status"] != "pending":
+        return {"ok": True, "ignored": True}
+    db.q(
+        "UPDATE offsite_probes SET status=?,output=?,finished_at=? WHERE id=?",
+        (status, str(output or "")[:4000], audit.now(), probe_id),
+    )
+    audit.log(row["requested_by"], "offsite.probe.result", f"{row['kind']} {row['target']}", status)
+    return {"ok": True}
+
+
+def probes():
+    rows = db.q("SELECT * FROM offsite_probes ORDER BY id DESC LIMIT ?", (PROBE_RECENT,))
+    return [dict(row) for row in rows]
+

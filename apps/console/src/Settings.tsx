@@ -19,6 +19,8 @@ import {
   FileText,
   Download,
   Undo2,
+  Activity,
+  Route,
 } from "lucide-react";
 import { api, clock, relative, type Row } from "./api";
 import { useLang } from "./lang";
@@ -3875,11 +3877,16 @@ function OffsitePanel() {
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
+  const [probes, setProbes] = useState<any[]>([]),
+    [probeNotice, setProbeNotice] = useState("");
 
   const load = useCallback(async () => {
     setBusy(true);
     try {
       const value = await api("/offsite");
+      api("/offsite/probes")
+        .then((list) => setProbes(list.items || []))
+        .catch(() => setProbes([]));
       setData(value);
       setForm({
         enabled: Boolean(value.enabled),
@@ -3899,6 +3906,30 @@ function OffsitePanel() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function runProbe(kind: "ping" | "traceroute") {
+    setProbeNotice("");
+    setError("");
+    try {
+      const queued = await api("/offsite/probe", {
+        method: "POST",
+        body: JSON.stringify({ kind, destination: form.destination_root }),
+      });
+      setProbeNotice(
+        `${kind === "ping" ? "Ping" : "Traceroute"} queued for ${queued.device}: ${queued.target}. The result appears here when the file server runs it.`,
+      );
+      let waited = 0;
+      const timer = setInterval(async () => {
+        waited += 1;
+        const list = await api("/offsite/probes").catch(() => null);
+        if (list) setProbes(list.items || []);
+        const answer = (list?.items || []).find((row: any) => row.id === queued.id);
+        if ((answer && answer.status !== "pending") || waited > 20) clearInterval(timer);
+      }, 3000);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
 
   async function save() {
     setBusy(true);
@@ -4003,6 +4034,54 @@ function OffsitePanel() {
           </button>
         </div>
       </form>
+      <div className="probe-row">
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={busy || !form.destination_root.trim()}
+          onClick={() => void runProbe("ping")}
+        >
+          <Activity size={15} /> {t("Ping the destination")}
+        </button>
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={busy || !form.destination_root.trim()}
+          onClick={() => void runProbe("traceroute")}
+        >
+          <Route size={15} /> {t("Traceroute to it")}
+        </button>
+        <small>
+          {t("Runs on the file server, the machine that does the copying, and answers here. A local path such as E: has no host to test; a UNC share does.")}
+        </small>
+      </div>
+      {probeNotice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(probeNotice)}
+        </div>
+      )}
+      {probes.length > 0 && (
+        <div className="probe-results">
+          {probes.slice(0, 3).map((probe) => (
+            <div className="probe-result" key={probe.id}>
+              <div>
+                <b>{probe.kind === "ping" ? t("Ping") : t("Traceroute")}</b>{" "}
+                <code>{probe.target}</code>{" "}
+                <span
+                  className={`badge ${probe.status === "ok" ? "green" : probe.status === "pending" ? "blue" : "orange"}`}
+                >
+                  {probe.status === "ok"
+                    ? t("Reachable")
+                    : probe.status === "pending"
+                      ? t("Running on the file server…")
+                      : t("No answer")}
+                </span>
+              </div>
+              {probe.output && <pre>{probe.output}</pre>}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

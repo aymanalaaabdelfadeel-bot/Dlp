@@ -221,10 +221,25 @@ def heartbeat(dev):
     if reported_version is not None:
         record_applied(dev["id"], reported_version)
     from .offsite import for_agent as offsite_for_agent
+    from .offsite import pending_probes
     from .selfrestore import pending_for_device
 
     return jsonify(ok=True, command=pending_cmd, approved_purges=approved, settings=for_agent(),
-                   offsite=offsite_for_agent(), restore_requests=pending_for_device(dev["id"]))
+                   offsite=offsite_for_agent(), restore_requests=pending_for_device(dev["id"]),
+                   offsite_probes=pending_probes(dev["id"]))
+
+
+@api.post("/probe-result")
+@agent_required
+def probe_result(dev):
+    """The file server reports what a ping or traceroute actually printed."""
+    from .offsite import record_probe
+
+    b = _body()
+    probe_id = b.get("probe_id")
+    if type(probe_id) is not int or probe_id < 1:
+        raise ValueError("A connectivity result needs the test ID it belongs to.")
+    return jsonify(record_probe(probe_id, str(b.get("status", "")), str(b.get("output", "")), dev["id"]))
 
 
 @api.post("/restore-result")

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -215,6 +216,29 @@ sealed class Reporter : IDisposable
             // Settings page, so the worker takes it from the same heartbeat. The key stays on this host.
             if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("offsite", out var offsiteReply))
                 ApplyRemoteOffsite(offsiteReply);
+            // Ping and traceroute run here, not in the console: this is the machine that will do the
+            // copying, so this is the machine whose route to the destination matters.
+            if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("offsite_probes", out var probes) && probes.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in probes.EnumerateArray())
+                {
+                    int probeId = item.TryGetProperty("id", out var p) && p.TryGetInt32(out var number) ? number : 0;
+                    string? kind = item.TryGetProperty("kind", out var k) ? k.GetString() : null;
+                    string? target = item.TryGetProperty("target", out var t) ? t.GetString() : null;
+                    if (probeId < 1 || string.IsNullOrWhiteSpace(kind) || string.IsNullOrWhiteSpace(target)) continue;
+                    var (state, output) = RunProbe(kind!, target!);
+                    logger.LogInformation("Connectivity test {Kind} to {Target}: {State}.", kind, target, state);
+                    try
+                    {
+                        using var posted = await http.PostAsJsonAsync("api/agent/probe-result",
+                            new { probe_id = probeId, status = state, output }, cancel);
+                        if (!posted.IsSuccessStatusCode)
+                            logger.LogWarning("Connectivity result {Id} was not recorded: HTTP {Status}", probeId, (int)posted.StatusCode);
+                    }
+                    catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+                    { logger.LogWarning("Connectivity result {Id} could not be delivered: {Reason}", probeId, e.Message); }
+                }
+            }
             // The console owns the file-type allowlist; it arrives on the same reply and applies
             // to the next scan. A rejected list leaves the current policy in force.
             if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("settings", out var settings)
@@ -256,6 +280,42 @@ sealed class Reporter : IDisposable
             }
         }
     }
+    /// <summary>A bounded ping or traceroute. The target is a host name, never a command line.</summary>
+    private static (string Status, string Output) RunProbe(string kind, string target)
+    {
+        if (target.Length > 200 || !target.All(c => char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_'))
+            return ("failed", "The share name does not contain a usable host name.");
+        string file;
+        string[] arguments;
+        if (kind == "ping") { file = "ping"; arguments = OperatingSystem.IsWindows() ? ["-n", "3", "-w", "2000", target] : ["-c", "3", "-W", "2", target]; }
+        else if (kind == "traceroute") { file = OperatingSystem.IsWindows() ? "tracert" : "traceroute"; arguments = OperatingSystem.IsWindows() ? ["-d", "-h", "6", "-w", "500", target] : ["-d", "-m", "6", "-w", "2", target]; }
+        else return ("failed", "Unknown connectivity test.");
+        try
+        {
+            var info = new ProcessStartInfo(file)
+            {
+                RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true
+            };
+            foreach (var argument in arguments) info.ArgumentList.Add(argument);
+            using var process = Process.Start(info);
+            if (process is null) return ("failed", "The command could not be started on this host.");
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(20000))
+            {
+                try { process.Kill(true); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                return ("failed", "The test did not finish within 20 seconds.");
+            }
+            var text = (output.GetAwaiter().GetResult() + error.GetAwaiter().GetResult()).Trim();
+            if (text.Length == 0) return (process.ExitCode == 0 ? "ok" : "failed", "The command printed nothing.");
+            return (process.ExitCode == 0 ? "ok" : "failed", text);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return ("failed", "The test could not run on this host: " + e.Message);
+        }
+    }
+
     private static List<string> Extensions(JsonElement settings, string name)
     {
         var values = new List<string>();

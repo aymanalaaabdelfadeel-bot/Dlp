@@ -322,6 +322,24 @@ def recovery_purge_revoke(grant_key):
     return revoke_purge(grant_key, session["admin"])
 
 
+@console.post("/offsite/probe")
+@requires("approver")
+def offsite_probe():
+    from . import offsite
+
+    data = body()
+    return jsonify(offsite.request_probe(str(data.get("kind", "")), str(data.get("destination", "")),
+                                        session["admin"])), 201
+
+
+@console.get("/offsite/probes")
+@authenticated
+def offsite_probe_list():
+    from . import offsite
+
+    return jsonify(items=offsite.probes())
+
+
 @console.get("/restore")
 @authenticated
 def restore_mine():
