@@ -13,6 +13,25 @@ param(
   [string]$LogDir=''
 )
 $ErrorActionPreference = 'Stop'
+$Dir = if ($StateDir) { $StateDir } else { Join-Path $env:ProgramData 'FileControl' }
+$KeyFile = Join-Path $Dir 'key.txt'
+$CursorFile = Join-Path $Dir 'event-record.txt'
+$CorrelationFile = Join-Path $Dir 'event-correlation.json'
+$ResultFile = Join-Path $Dir 'pending-result.json'
+$UsbFile = Join-Path $Dir 'usb-before.json'
+$LogDir = if ($LogDir) { $LogDir } else { $Dir }
+$SettingsFile = if ($SettingsFile) { $SettingsFile } else { Join-Path $Dir 'agent-config.json' }
+$LogFile = Join-Path $LogDir 'agent.log'
+# The settings file is what a person edits, so it wins over the command line. Changing the role here
+# and restarting the task is enough; nothing has to be reinstalled.
+if (Test-Path $SettingsFile) {
+  try {
+    $saved = Get-Content $SettingsFile -Raw | ConvertFrom-Json
+    if ($saved.ServerUrl) { $Server = ([string]$saved.ServerUrl).TrimEnd('/') }
+    if (@('workstation', 'fileserver') -contains [string]$saved.Role) { $Role = [string]$saved.Role }
+    if (@('pilot', 'ring20', 'ring50', 'all') -contains [string]$saved.Ring) { $Ring = [string]$saved.Ring }
+  } catch { }
+}
 $Server = $Server.TrimEnd('/')
 $uri = [uri]$Server
 if ($uri.Scheme -ne 'https' -and -not ($AllowInsecureLocalhost -and $uri.IsLoopback)) {
@@ -23,15 +42,6 @@ if ($DirectConnection -and $PSVersionTable.PSVersion.Major -lt 6) {
   # Process-local setting for this explicit internal-console connection only.
   [Net.WebRequest]::DefaultWebProxy = $null
 }
-$Dir = if ($StateDir) { $StateDir } else { Join-Path $env:ProgramData 'FileControl' }
-$KeyFile = Join-Path $Dir 'key.txt'
-$CursorFile = Join-Path $Dir 'event-record.txt'
-$CorrelationFile = Join-Path $Dir 'event-correlation.json'
-$ResultFile = Join-Path $Dir 'pending-result.json'
-$UsbFile = Join-Path $Dir 'usb-before.json'
-$LogDir = if ($LogDir) { $LogDir } else { $Dir }
-$SettingsFile = if ($SettingsFile) { $SettingsFile } else { Join-Path $Dir 'agent-config.json' }
-$LogFile = Join-Path $LogDir 'agent.log'
 $UsageStateFile = Join-Path $Dir 'usage-state.json'
 $ShadowStateFile = Join-Path $Dir 'shadow-state.json'
 $RemovableStateFile = Join-Path $Dir 'removable-state.json'
