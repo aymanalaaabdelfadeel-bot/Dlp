@@ -1124,6 +1124,244 @@ function space(bytes: number) {
 }
 
 /** When the file server counts files per account, and what it skips while walking. */
+const SIGNAL_DEFAULTS = {
+  shadow_copy: true,
+  extensions: true,
+  entropy: true,
+  processes: true,
+  extension_text: "",
+  process_text: "",
+  entropy_threshold: 7.5,
+};
+
+/** The signals that do not need a count threshold, and the two lists behind them. */
+function SignalsPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>(SIGNAL_DEFAULTS);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/signals");
+      setData(result);
+      setForm({
+        shadow_copy: result.settings.shadow_copy,
+        extensions: result.settings.extensions,
+        entropy: result.settings.entropy,
+        processes: result.settings.processes,
+        extension_text: (result.settings.extension_list || []).join("\n"),
+        process_text: (result.settings.process_list || []).join("\n"),
+        entropy_threshold: result.settings.entropy_threshold,
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/signals", {
+        method: "POST",
+        body: JSON.stringify({
+          shadow_copy: form.shadow_copy,
+          extensions: form.extensions,
+          entropy: form.entropy,
+          processes: form.processes,
+          extension_list: String(form.extension_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+          process_list: String(form.process_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+          entropy_threshold: Number(form.entropy_threshold),
+        }),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setNotice("Signal settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const recent = data?.recent || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Ransomware signals</h2>
+          <p>
+            Things that mean something without waiting for a count. A deleted shadow copy or a
+            file renamed to a known ransomware extension alerts on its own; random content and a
+            listed process name only add weight to a burst.
+          </p>
+        </div>
+        <ShieldAlert size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.shadow_copy)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, shadow_copy: e.target.checked })}
+          />
+          <span>
+            Shadow copy deleted or resized: alert immediately (a restore point is what a wipe
+            removes first)
+          </span>
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.extensions)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, extensions: e.target.checked })}
+          />
+          <span>
+            File renamed to a known ransomware extension: alert immediately, one file is enough
+          </span>
+        </label>
+        <label>
+          <span>Known ransomware extensions, one per line</span>
+          <textarea
+            rows={5}
+            value={form.extension_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, extension_text: e.target.value })}
+          />
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.entropy)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, entropy: e.target.checked })}
+          />
+          <span>
+            Content turned random (high entropy): adds confidence to a burst, never alerts alone
+          </span>
+        </label>
+        <label>
+          <span>Entropy threshold, bits per byte (5.0-8.0, 7.5 is a good start)</span>
+          <input
+            type="number"
+            step="0.1"
+            min={5}
+            max={8}
+            value={form.entropy_threshold}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({ ...form, entropy_threshold: Number(e.target.value) })
+            }
+          />
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.processes)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, processes: e.target.checked })}
+          />
+          <span>
+            A listed process name doing the writes: adds confidence only, because a name is easy
+            to copy
+          </span>
+        </label>
+        <label>
+          <span>Suspicious process names, one per line</span>
+          <textarea
+            rows={4}
+            value={form.process_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, process_text: e.target.value })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save signals
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          High-confidence signals go out the same way a burst does: console, email and the audit
+          trail. Entropy is measured on a sample of changed files, so it catches bulk encryption
+          rather than a careful attacker working slowly, and a process name can be spoofed, which
+          is why neither of those alerts on its own.
+        </p>
+      </form>
+      {recent.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 16 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>WHEN</th>
+                <th>SERVER</th>
+                <th>SIGNAL</th>
+                <th>ACCOUNT</th>
+                <th>FILE</th>
+                <th>ALERTED</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((row: Row) => (
+                <tr key={row.id}>
+                  <td className="text-muted nowrap">{clock(row.ts)}</td>
+                  <td>{row.device}</td>
+                  <td>
+                    <code className="audit-code">{row.kind}</code>
+                  </td>
+                  <td>{row.account || "—"}</td>
+                  <td className="audit-target">{row.file || "—"}</td>
+                  <td>{row.alert_id ? "yes" : "confidence only"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ScanPanel() {
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
@@ -1809,6 +2047,8 @@ export default function Settings({ session }: { session: any }) {
       <BurstPanel />
 
       <ResponsePanel />
+
+      <SignalsPanel />
 
       <ScanPanel />
 

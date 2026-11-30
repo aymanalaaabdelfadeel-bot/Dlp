@@ -159,6 +159,27 @@ migration or a backup job, so the first step is to check the account, not to act
 are acknowledged in the console by an approver or administrator (`burst.acknowledge`); acknowledged
 alerts leave the open list and stay in the audit trail.
 
+## Ransomware signals without a count threshold
+
+A burst needs hundreds of files before it is believed. Some things are damning on their own, and the
+Settings page has a block for each:
+
+| Signal | Where it is detected | What it does |
+| --- | --- | --- |
+| Shadow copy deleted or resized | On the file server: the command line of a running `vssadmin`/`wmic` delete, and the shadow copy count dropping between checks | Alerts immediately, one occurrence |
+| File renamed to a known ransomware extension | On the console, from the paths the agent already reports | Alerts immediately, one file |
+| Content turned random (entropy) | On the file server, on a sample of changed files | Adds confidence to a burst, never alerts alone |
+| A listed process name doing the writes | On the console, from the process the agent already reports | Adds confidence to a burst, never alerts alone |
+
+The two lists (extensions, process names) and the entropy threshold are editable. A high-confidence
+signal goes out the same way a burst does: console, email, audit trail (`signal.detected`), and the
+response chain when the account is known. The same file is not emailed twice within the hour.
+
+Two limits, stated rather than hidden: entropy is measured on a sample, so it catches bulk encryption
+and not a careful attacker working slowly; and a process name can be copied by any attacker, which is
+exactly why that signal never alerts on its own. Command-line matching is used for shadow copies
+instead of reading event text, so a non-English Windows does not lose the signal.
+
 ## Automatic ransomware response
 
 A confirmed burst is a machine destroying files, so waiting for someone to read an email costs the

@@ -27,6 +27,7 @@ $ResultFile = Join-Path $Dir 'pending-result.json'
 $UsbFile = Join-Path $Dir 'usb-before.json'
 $LogFile = Join-Path $Dir 'agent.log'
 $UsageStateFile = Join-Path $Dir 'usage-state.json'
+$ShadowStateFile = Join-Path $Dir 'shadow-state.json'
 $UsageTaskFile = Join-Path $Dir 'usage-task.json'
 $Device = $env:COMPUTERNAME
 $script:Folders = @()
@@ -139,6 +140,47 @@ function Parse-Utc($value) {
   } catch { return $null }
 }
 
+function Send-Signal($kind, $detail, $file) {
+  # One signal at a time: the console decides whether it is high confidence or only weight.
+  try {
+    Send '/api/agent/signal' @{ kind=$kind; detail=$detail; file=$file } | Out-Null
+    Write-AgentLog "signal sent: $kind - $detail"
+  } catch {
+    Write-AgentLog "signal failed ($kind): $($_.Exception.Message)"
+  }
+}
+
+function Check-ShadowCopies {
+  # Two routes, because a wipe usually tries both: the command that deletes shadow copies, and the
+  # count itself going down. Command matching is used instead of event text so a non-English
+  # Windows does not silently lose the signal.
+  try {
+    $hit = Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+      $_.CommandLine -and (
+        $_.CommandLine -match '(?i)vssadmin(\.exe)?\s+delete\s+shadows' -or
+        $_.CommandLine -match '(?i)wmic\s+shadowcopy\s+(where\s+.*\s+)?delete' -or
+        $_.CommandLine -match '(?i)vssadmin(\.exe)?\s+resize\s+shadowstorage'
+      )
+    } | Select-Object -First 1
+    if ($hit) {
+      Send-Signal 'shadow_copy_delete' ("command running: " + $hit.CommandLine) $null
+      return
+    }
+  } catch { Write-AgentLog "shadow copy command check failed: $($_.Exception.Message)" }
+  try {
+    $count = @(Get-CimInstance Win32_ShadowCopy -ErrorAction Stop).Count
+  } catch { return }
+  $previous = $null
+  if (Test-Path $ShadowStateFile) {
+    try { $previous = [int](Get-Content $ShadowStateFile -Raw | ConvertFrom-Json).count } catch { $previous = $null }
+  }
+  if ($null -ne $previous -and $previous -gt 0 -and $count -lt $previous) {
+    Send-Signal 'shadow_copy_delete' "shadow copy count dropped from $previous to $count" $null
+  }
+  @{ count=$count; at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } |
+    ConvertTo-Json | Set-Content $ShadowStateFile -Encoding UTF8
+}
+
 function Maybe-Start-UsageScan {
   # The console decides the schedule; this only starts the walk when it is due, in its own process,
   # so heartbeats and the event tail keep running while a 25 TB share is counted.
@@ -212,6 +254,7 @@ function Heartbeat {
   }
   $resp = Send '/api/agent/heartbeat' $body
   Process-Command $resp.command
+  Check-ShadowCopies
   Maybe-Start-UsageScan
 }
 function In-Scope($path) {

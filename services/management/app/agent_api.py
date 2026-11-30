@@ -332,6 +332,9 @@ def events(dev):
             }
         )
 
+    from . import signals
+
+    signals.inspect_events(dev["hostname"], prepared)
     n = 0
     for e in prepared:
         event_key = (
@@ -372,6 +375,19 @@ def events(dev):
             # A retried, acknowledged Linux batch must not duplicate its observations.
         n += 1
     return jsonify(stored=n)
+
+
+@api.post("/signal")
+@agent_required
+def signal(dev):
+    """One signal from the agent: a deleted shadow copy, a high-entropy file, a renamed file."""
+    from . import signals
+
+    try:
+        result = signals.record(dev["hostname"], _body())
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(result)
 
 
 @api.post("/probe")

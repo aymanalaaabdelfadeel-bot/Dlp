@@ -541,6 +541,31 @@ def usage_page():
     )
 
 
+@console.get("/signals")
+@requires("approver")
+def signals_get():
+    from . import signals
+
+    return jsonify(
+        settings=signals.current(),
+        recent=signals.recent(20),
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/signals")
+@requires("approver")
+def signals_save():
+    from . import signals
+
+    try:
+        settings = signals.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
 @console.get("/usage-settings")
 @requires("approver")
 def usage_settings_get():

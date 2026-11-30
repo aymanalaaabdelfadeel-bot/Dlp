@@ -15,7 +15,7 @@ touches the watcher's hot path.
 
 from flask import current_app
 
-from . import alerts, audit, db, response
+from . import alerts, audit, db, response, signals
 
 DEFAULT_WINDOW_SECONDS = 60
 DEFAULT_THRESHOLD_FILES = 300
@@ -216,6 +216,9 @@ def check_once(sender=None):
             f"{alert['files']} files in {settings['window_seconds']} s by {alert['user']}"
             + (f" under {alert['folder']}" if alert["folder"] else "")
         )
+        extra = signals.confidence(device, settings["window_seconds"] * 4)
+        if extra:
+            detail += f"; also {extra}"
         notified = "console only"
         if can_mail:
             try:

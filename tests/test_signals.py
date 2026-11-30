@@ -1,0 +1,99 @@
+import pytest
+from app import db, signals
+
+
+def mail_ready():
+    from app import alerts
+    alerts.save({'enabled': True, 'smtp_host': 'smtp.example.test', 'smtp_port': 587,
+                 'smtp_security': 'starttls', 'smtp_username': '', 'mail_from': 'dlp@example.test',
+                 'recipients': 'it@example.test', 'offline_seconds': 300, 'cooldown_minutes': 60},
+                'admin')
+
+
+class Mailbox:
+    def __init__(self):
+        self.messages = []
+
+    def __call__(self, settings, subject, body):
+        self.messages.append({'subject': subject, 'body': body})
+
+
+def test_a_deleted_shadow_copy_alerts_on_its_own(app):
+    with app.app_context():
+        mail_ready()
+        box = Mailbox()
+        result = signals.record(
+            'HOSP-FILESRV01',
+            {'kind': 'shadow_copy_delete', 'account': 'NILEHOPE\\admin2',
+             'detail': 'VSS event 98: shadow copy deleted'},
+            sender=box,
+        )
+        assert result['stored'] is True and result['alerted'] is True
+        assert len(box.messages) == 1, 'a deleted shadow copy is worth one email immediately'
+        alert = db.q("SELECT * FROM security_alerts WHERE kind='shadow_copy_delete'", one=True)
+        assert alert and alert['device'] == 'HOSP-FILESRV01'
+        assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='signal.detected'", one=True)['c'] == 1
+
+
+def test_the_same_renamed_file_is_not_emailed_twice(app):
+    with app.app_context():
+        mail_ready()
+        box = Mailbox()
+        payload = {'kind': 'ransomware_extension', 'file': r'\\HOSP-FILESRV01\Finance\a.docx.locky',
+                   'account': 'NILEHOPE\\ahmed', 'detail': 'file ends in .locky'}
+        first = signals.record('HOSP-FILESRV01', payload, sender=box)
+        second = signals.record('HOSP-FILESRV01', payload, sender=box)
+        assert first['alerted'] is True and second['stored'] is False
+        assert len(box.messages) == 1
+
+
+def test_entropy_only_adds_weight_and_never_alerts(app):
+    with app.app_context():
+        box = Mailbox()
+        result = signals.record(
+            'HOSP-FILESRV01',
+            {'kind': 'entropy', 'file': r'\\HOSP-FILESRV01\Finance\x.docx', 'confidence': 7.9,
+             'detail': 'content turned random'},
+            sender=box,
+        )
+        assert result['stored'] is True and result['alerted'] is False
+        assert box.messages == []
+        assert 'high-entropy' in signals.confidence('HOSP-FILESRV01', 600)
+
+
+def test_a_turned_off_signal_is_stored_nowhere(app):
+    with app.app_context():
+        signals.save({'shadow_copy': False, 'entropy': True, 'extensions': True, 'processes': True,
+                      'entropy_threshold': 7.5}, 'admin')
+        result = signals.record('HOSP-FILESRV01', {'kind': 'shadow_copy_delete', 'detail': 'x'})
+        assert result['stored'] is False and 'turned off' in result['reason']
+        assert db.q("SELECT COUNT(*) AS c FROM signal_events", one=True)['c'] == 0
+
+
+def test_reported_events_are_inspected_for_extensions_and_processes(app):
+    with app.app_context():
+        from app import signals as module
+        settings = module.current()
+        events = [
+            {'path': r'\\HOSP-FILESRV01\Finance\report.docx.locky', 'user': 'NILEHOPE\\ahmed',
+             'process': 'explorer.exe'},
+            {'path': r'\\HOSP-FILESRV01\Finance\b.docx', 'user': 'NILEHOPE\\ahmed',
+             'process': 'vssadmin.exe'},
+        ]
+        found = module.inspect_events('HOSP-FILESRV01', events)
+        assert [row['kind'] for row in found] == ['ransomware_extension', 'suspicious_process']
+        assert settings['extension_list'][0] == '.locky'
+
+
+def test_the_lists_are_validated(app):
+    with app.app_context():
+        with pytest.raises(ValueError, match='with the dot'):
+            signals.save({'extension_list': ['locky'], 'shadow_copy': True}, 'admin')
+        with pytest.raises(ValueError, match='between 5.0 and 8.0'):
+            signals.save({'entropy_threshold': 9, 'shadow_copy': True}, 'admin')
+        saved = signals.save({'shadow_copy': True, 'entropy': True, 'extensions': True,
+                              'processes': True, 'extension_list': ['.LOCKY', ' .basta '],
+                              'process_list': ['VSSADMIN.EXE'], 'entropy_threshold': 7.2}, 'admin')
+        assert saved['extension_list'] == ['.locky', '.basta']
+        assert saved['process_list'] == ['vssadmin.exe']
+        assert saved['entropy_threshold'] == 7.2
