@@ -49,6 +49,37 @@ Test("500 files deleted at once all come back, hash for hash", lab =>
     Assert(recovered == 500, $"Only {recovered} of 500 files came back.");
     Assert(lab.Events().Count(e => e.Kind == "restored") == 500, "Every restore must be recorded in the audit trail.");
 });
+Test("a self-service restore lands in its own folder, verified, and never over a file", lab =>
+{
+    // What the console queues when a person clicks restore: the newest stored version, copied to the
+    // path the console named, checked by hash, and reported back. Nothing is written over a file.
+    File.WriteAllText(lab.File, "version one");
+    var options = lab.Options with { AutoRestore = false };
+    using var engine = new RecoveryEngine(options);
+    engine.Scan();
+    File.Delete(lab.File);
+    engine.Scan();
+    Assert(!File.Exists(lab.File), "Automatic restore is off in this scenario, so the file stays deleted.");
+    engine.QueueRestoreRequests([new RestoreRequest("41", "sample.txt", "Restored/2026-11-30/sample.txt")]);
+    engine.Scan();
+    var restored = Path.Combine(options.ProtectedRoot, "Restored", "2026-11-30", "sample.txt");
+    Assert(File.Exists(restored), "The self-service copy must exist where the console asked for it.");
+    Assert(File.ReadAllText(restored) == "version one", "The restored copy must be the stored version.");
+    var done = engine.DrainRestoreResults().Single();
+    Assert(done.Id == "41" && done.Status == "done", "The console must be told it worked: " + done.Message);
+    File.WriteAllText(restored, "changed after the restore");
+    engine.QueueRestoreRequests([new RestoreRequest("42", "sample.txt", "Restored/2026-11-30/sample.txt")]);
+    engine.Scan();
+    Assert(File.ReadAllText(restored) == "changed after the restore", "An existing file must never be overwritten.");
+    Assert(engine.DrainRestoreResults().Single().Status == "failed", "The refusal must be reported as a failure.");
+    engine.QueueRestoreRequests([new RestoreRequest("43", "sample.txt", "../outside.txt")]);
+    engine.Scan();
+    Assert(engine.DrainRestoreResults().Single().Status == "failed", "A path outside the root must be refused.");
+    engine.QueueRestoreRequests([new RestoreRequest("44", "never-seen.txt", "Restored/2026-11-30/never-seen.txt")]);
+    engine.Scan();
+    var unknown = engine.DrainRestoreResults().Single();
+    Assert(unknown.Status == "failed" && unknown.Message.Contains("no stored version"), "Unknown files must be refused: " + unknown.Message);
+});
 Test("manifest and repeated-delete limit survive restart", lab =>
 {
     File.WriteAllText(lab.File, "original");
