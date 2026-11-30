@@ -3681,6 +3681,18 @@ function Audit({ session }: { session: any }) {
   );
 }
 
+const TABLE_PURPOSE: Record<string, [string, string]> = {
+  devices: ["Enrolled agent identities", "هويات الوكلاء المسجلين"],
+  file_events: ["Reported access checks", "فحوص الوصول المبلغة"],
+  folders: ["Registered share paths", "مسارات المشاركات المسجلة"],
+  probes: ["ACL observations", "ملاحظات صلاحيات الملفات"],
+  requests: ["Access request history", "سجل طلبات الوصول"],
+  device_commands: ["Command queue and results", "قائمة الأوامر ونتائجها"],
+  audit: ["Hash-chained audit entries", "سجلات تدقيق مترابطة بالبصمات"],
+  admins: ["Administrator accounts", "حسابات المسؤولين"],
+  settings: ["Preferences and worker heartbeat", "التفضيلات ونبضة العامل"],
+};
+
 function System() {
   const { t } = useLang(),
     toast = useToast();
@@ -3702,7 +3714,7 @@ function System() {
         method: "POST",
         body: JSON.stringify({ approval_minutes: minutes }),
       });
-      toast("Approval duration saved.");
+      toast(t("Approval duration saved.", "حُفظت مدة الاعتماد."));
       void settings.load();
     } catch (e) {
       toast((e as Error).message, true);
@@ -3710,6 +3722,37 @@ function System() {
       setSaving(false);
     }
   }
+  const services = [
+    {
+      name: t("Backend API", "واجهة الخدمة الخلفية"),
+      sub: t("Authenticated console and agent endpoints", "نقاط اللوحة والوكلاء الموثقة"),
+      ok: true,
+      icon: Server,
+    },
+    {
+      name: t("Agent ingestion", "استقبال بيانات الوكلاء"),
+      sub: t("Dedicated Windows-agent API", "واجهة مخصصة لوكلاء Windows"),
+      ok: data.agent.connected,
+      icon: Wifi,
+    },
+    {
+      name:
+        data.database.engine === "mysql"
+          ? t("MySQL database", "قاعدة بيانات MySQL")
+          : t("Database", "قاعدة البيانات"),
+      sub: data.database.version,
+      ok: data.database.connected,
+      icon: Database,
+    },
+    {
+      name: t("Background worker", "العامل الخلفي"),
+      sub: data.worker.last_seen
+        ? `${t("Heartbeat", "آخر نبضة")} ${relative(data.worker.last_seen)}`
+        : t("Waiting for a worker heartbeat", "في انتظار نبضة من العامل"),
+      ok: data.worker.online,
+      icon: Activity,
+    },
+  ];
   return (
     <>
       <PageHeader
@@ -3725,210 +3768,257 @@ function System() {
           {t("Test connections", "اختبار الاتصالات")}
         </button>
       </PageHeader>
-      <div className="service-grid">
-        {[
-          {
-            name: "Backend API",
-            sub: "Authenticated console and agent endpoints",
-            ok: true,
-            icon: Server,
-          },
-          {
-            name: "Agent ingestion",
-            sub: "Dedicated Windows-agent API",
-            ok: data.agent.connected,
-            icon: Wifi,
-          },
-          {
-            name:
-              data.database.engine === "mysql" ? "MySQL database" : "Database",
-            sub: data.database.version,
-            ok: data.database.connected,
-            icon: Database,
-          },
-          {
-            name: "Background worker",
-            sub: data.worker.last_seen
-              ? `Heartbeat ${relative(data.worker.last_seen)}`
-              : "Waiting for a worker heartbeat",
-            ok: data.worker.online,
-            icon: Activity,
-          },
-        ].map((s) => (
-          <div className="panel service-card" key={s.name}>
-            <div className="service-icon">
-              <s.icon size={23} />
-            </div>
-            <Status
-              online={s.ok}
-              label={s.ok ? t("Connected") : t("Awaiting heartbeat")}
-            />
-            <h2>{s.name}</h2>
-            <p>{s.sub}</p>
-          </div>
-        ))}
-      </div>
-      <div className="dashboard-row system-row">
-        <Panel
-          title={t("Database explorer", "مستعرض قاعدة البيانات")}
-          description={t(
-            "Row counts queried from the connected database",
-            "أعداد السجلات من قاعدة البيانات المتصلة",
-          )}
-          action={
-            <a
-              className="btn secondary small-btn"
-              href="/api/console/system/schema"
-            >
-              <ArrowDownToLine size={14} />
-              {t("SQL schema")}
-            </a>
-          }
-        >
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t("TABLE")}</th>
-                  <th>{t("RECORDS")}</th>
-                  <th>{t("CONTENT")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.database.tables.map((table: Row) => (
-                  <tr key={table.name}>
-                    <td>
-                      <span className="table-name">
-                        <Database size={14} />
-                        <code>{table.name}</code>
-                      </span>
-                    </td>
-                    <td>
-                      <b>{table.rows.toLocaleString()}</b>
-                    </td>
-                    <td className="text-muted small">
-                      {
-                        (
-                          {
-                            devices: "Enrolled agent identities",
-                            file_events: "Reported access checks",
-                            folders: "Registered share paths",
-                            probes: "ACL observations",
-                            requests: "Access request history",
-                            device_commands: "Command queue and results",
-                            audit: "Hash-chained audit entries",
-                            admins: "Administrator accounts",
-                            settings: "Preferences and worker heartbeat",
-                          } as Record<string, string>
-                        )[table.name]
-                      }
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="table-footer">
-            <ShieldCheck size={14} />
-            {t("Credentials, password hashes, and device keys are not displayed.")}
-          </div>
-        </Panel>
-        <div className="system-right">
-          <Panel
-            title={t("Operating mode", "وضع التشغيل")}
-            description={t(
-              "Current runtime configuration",
-              "إعدادات التشغيل الحالية",
-            )}
-          >
-            <div className="config-list">
-              {[
-                ["Endpoint restrictions", data.configuration.remote_commands],
-                ["AD membership changes", data.configuration.directory_writes],
-                ["Device enrollment", data.configuration.enrollment],
-              ].map(([label, enabled]) => (
-                <div key={String(label)}>
-                  <span>{String(label)}</span>
-                  <Badge tone={enabled ? "green" : "muted"}>
-                    {enabled ? t("Enabled") : t("Off")}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-            <div className="mode-description">
-              <Eye size={17} />
-              <p>
-                {data.configuration.monitoring_only
-                  ? t("Connection testing and monitoring only. No blocking or permission changes are applied.")
-                  : t("Controls are enabled by the server configuration. Review every command before sending.")}
-              </p>
-            </div>
-          </Panel>
-          <Panel
-            title={t("Approval preferences", "تفضيلات الموافقات")}
-            description="Applies when directory approvals are enabled"
-          >
-            <form className="preferences-form" onSubmit={save}>
-              <label>
-                {t("Default grant duration")}
-                <div className="duration-input">
-                  <input
-                    type="number"
-                    aria-label={t("Approval duration in minutes")}
-                    min="5"
-                    max="120"
-                    value={minutes}
-                    onChange={(e) => setMinutes(Number(e.target.value))}
-                  />
-                  <span>minutes</span>
-                </div>
-              </label>
-              <button className="btn secondary" disabled={saving}>
-                {saving ? (
-                  <Loader2 className="spin" size={14} />
-                ) : (
-                  <Check size={14} />
-                )}
-                {t("Save preference")}
-              </button>
-            </form>
-          </Panel>
-        </div>
-      </div>
-      <Panel
-        title={t(
-          "Connect with MySQL Workbench",
-          "الاتصال باستخدام MYSQL WORKBENCH",
-        )}
-        description={t(
-          "Use the published MySQL port from your container environment.",
-          "استخدم منفذ MySQL المنشور في بيئة الحاويات.",
-        )}
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(4, 1fr)" },
+          gap: 2,
+          mb: 2,
+        }}
       >
-        <div className="workbench-layout">
-          <div className="workbench-instructions">
-            <div className="workbench-icon">
-              <Database size={26} />
-            </div>
-            <div>
-              <h3>{t("Inspect the same database behind your console.")}</h3>
-              <p>
-                {t("For this local test: Standard TCP/IP, host")}{" "}
-                <code>127.0.0.1</code>{t(", port")} <code>13306</code>{t(", schema")}{" "}
-                <code>nilehope_fileguard</code>{t(". Use the application database account from the generated environment file.")}
-              </p>
-              <p className="helper">
-                {t("When deployed to your VM, publish the database to the intended hospital interface and use the VM address from your PC. The cloud lab has no connection to your hospital network.")}
-              </p>
-            </div>
-          </div>
-          <pre className="sql-preview">
+        {services.map((s) => (
+          <Paper key={s.name} variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+            <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1}>
+              <Avatar
+                variant="rounded"
+                sx={{ bgcolor: "primary.light", color: "primary.main", width: 38, height: 38 }}
+              >
+                <s.icon size={20} />
+              </Avatar>
+              <Chip
+                size="small"
+                variant="outlined"
+                color={s.ok ? "success" : "warning"}
+                label={s.ok ? t("Connected", "متصل") : t("Awaiting heartbeat", "في انتظار نبضة")}
+              />
+            </Stack>
+            <Typography variant="h4" component="h2" sx={{ mt: 1.5 }}>
+              {s.name}
+            </Typography>
+            <Typography variant="caption" sx={{ display: "block" }}>
+              <bdi dir="auto">{s.sub}</bdi>
+            </Typography>
+          </Paper>
+        ))}
+      </Box>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", lg: "1.5fr 1fr" },
+          gap: 2,
+          mb: 2,
+          alignItems: "start",
+        }}
+      >
+        <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+          <Stack direction="row" alignItems="flex-start" spacing={1.5} sx={{ mb: 1.5 }}>
+            <Box sx={{ flex: 1 }}>
+              <Typography variant="h3" component="h2">
+                {t("Database explorer", "مستعرض قاعدة البيانات")}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {t("Row counts queried from the connected database", "أعداد السجلات من قاعدة البيانات المتصلة")}
+              </Typography>
+            </Box>
+            <Button
+              variant="outlined"
+              size="small"
+              href="/api/console/system/schema"
+              startIcon={<ArrowDownToLine size={14} />}
+            >
+              {t("SQL schema", "مخطط SQL")}
+            </Button>
+          </Stack>
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>{t("TABLE", "الجدول")}</TableCell>
+                  <TableCell>{t("RECORDS", "السجلات")}</TableCell>
+                  <TableCell>{t("CONTENT", "المحتوى")}</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data.database.tables.map((table: Row) => {
+                  const purpose = TABLE_PURPOSE[table.name];
+                  return (
+                    <TableRow key={table.name} hover>
+                      <TableCell>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Box sx={{ color: "text.secondary", display: "flex" }}>
+                            <Database size={14} />
+                          </Box>
+                          <bdi dir="ltr">{table.name}</bdi>
+                        </Stack>
+                      </TableCell>
+                      <TableCell>
+                        <b>{table.rows.toLocaleString()}</b>
+                      </TableCell>
+                      <TableCell sx={{ color: "text.secondary" }}>
+                        {purpose ? t(purpose[0], purpose[1]) : "—"}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          <Stack
+            direction="row"
+            spacing={1}
+            alignItems="center"
+            sx={{ mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider", color: "text.secondary" }}
+          >
+            <ShieldCheck size={14} />
+            <Typography variant="caption">
+              {t(
+                "Credentials, password hashes, and device keys are not displayed.",
+                "لا تُعرض بيانات الدخول ولا بصمات كلمات المرور ولا مفاتيح الأجهزة.",
+              )}
+            </Typography>
+          </Stack>
+        </Paper>
+        <Stack spacing={2}>
+          <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+            <Typography variant="h3" component="h2">
+              {t("Operating mode", "وضع التشغيل")}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              {t("Current runtime configuration", "إعدادات التشغيل الحالية")}
+            </Typography>
+            <Stack spacing={1}>
+              {[
+                [t("Endpoint restrictions", "قيود نقاط النهاية"), data.configuration.remote_commands],
+                [t("AD membership changes", "تغيير عضوية الدليل"), data.configuration.directory_writes],
+                [t("Device enrollment", "تسجيل الأجهزة"), data.configuration.enrollment],
+              ].map(([label, enabled]) => (
+                <Stack key={String(label)} direction="row" spacing={1} alignItems="center">
+                  <Typography variant="body2" sx={{ flex: 1 }}>
+                    {String(label)}
+                  </Typography>
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    color={enabled ? "success" : "default"}
+                    label={enabled ? t("Enabled", "مفعّل") : t("Off", "متوقف")}
+                  />
+                </Stack>
+              ))}
+            </Stack>
+            <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ mt: 1.5 }}>
+              <Box sx={{ color: "primary.main", display: "flex", mt: 0.25 }}>
+                <Eye size={17} />
+              </Box>
+              <Typography variant="caption">
+                {data.configuration.monitoring_only
+                  ? t(
+                      "Connection testing and monitoring only. No blocking or permission changes are applied.",
+                      "اختبار اتصال ومراقبة فقط. لا تُطبق أي حجب أو تغيير صلاحيات.",
+                    )
+                  : t(
+                      "Controls are enabled by the server configuration. Review every command before sending.",
+                      "التحكم مفعّل بإعداد الخادم. راجع كل أمر قبل إرساله.",
+                    )}
+              </Typography>
+            </Stack>
+          </Paper>
+          <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+            <Typography variant="h3" component="h2">
+              {t("Approval preferences", "تفضيلات الموافقات")}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              {t(
+                "Applies when directory approvals are enabled",
+                "تُطبق عند تفعيل اعتمادات الدليل",
+              )}
+            </Typography>
+            <Box component="form" onSubmit={save}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ sm: "flex-end" }}>
+                <TextField
+                  type="number"
+                  size="small"
+                  label={t("Default grant duration", "مدة المنح الافتراضية")}
+                  value={minutes}
+                  onChange={(e) => setMinutes(Number(e.target.value))}
+                  slotProps={{
+                    htmlInput: { min: 5, max: 120, "aria-label": t("Approval duration in minutes", "مدة الاعتماد بالدقائق") },
+                    inputLabel: { shrink: true },
+                  }}
+                  helperText={t("minutes", "دقيقة")}
+                  sx={{ width: { xs: "100%", sm: 200 } }}
+                />
+                <Button type="submit" variant="outlined" disabled={saving} startIcon={saving ? <Loader2 className="spin" size={14} /> : <Check size={14} />}>
+                  {t("Save preference", "حفظ التفضيل")}
+                </Button>
+              </Stack>
+            </Box>
+          </Paper>
+        </Stack>
+      </Box>
+      <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+        <Typography variant="h3" component="h2">
+          {t("Connect with MySQL Workbench", "الاتصال باستخدام MySQL Workbench")}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          {t(
+            "Use the published MySQL port from your container environment.",
+            "استخدم منفذ MySQL المنشور في بيئة الحاويات.",
+          )}
+        </Typography>
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", md: "1.3fr 1fr" },
+            gap: 2,
+            alignItems: "start",
+          }}
+        >
+          <Stack direction="row" spacing={1.5} alignItems="flex-start">
+            <Avatar variant="rounded" sx={{ bgcolor: "primary.light", color: "primary.main", width: 42, height: 42 }}>
+              <Database size={22} />
+            </Avatar>
+            <Box>
+              <Typography variant="h4" component="h3">
+                {t("Inspect the same database behind your console.", "افحص قاعدة البيانات نفسها خلف لوحتك.")}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {t("For this local test: Standard TCP/IP, host", "لهذا الاختبار المحلي: اتصال TCP/IP قياسي، الخادم")}{" "}
+                <bdi dir="ltr">127.0.0.1</bdi>
+                {t(", port", "، المنفذ")} <bdi dir="ltr">13306</bdi>
+                {t(", schema", "، المخطط")} <bdi dir="ltr">nilehope_fileguard</bdi>
+                {t(
+                  ". Use the application database account from the generated environment file.",
+                  ". استخدم حساب قاعدة بيانات التطبيق من ملف البيئة المولّد.",
+                )}
+              </Typography>
+              <Typography variant="caption" sx={{ display: "block", mt: 1 }}>
+                {t(
+                  "When deployed to your VM, publish the database to the intended hospital interface and use the VM address from your PC. The cloud lab has no connection to your hospital network.",
+                  "عند النشر على جهازك، انشر قاعدة البيانات على واجهة المستشفى المقصودة واستخدم عنوان الجهاز من حاسبك. لا صلة للمختبر السحابي بشبكة مستشفاك.",
+                )}
+              </Typography>
+            </Box>
+          </Stack>
+          <Box
+            component="pre"
+            sx={{
+              m: 0,
+              p: 2,
+              borderRadius: 2,
+              bgcolor: "action.hover",
+              direction: "ltr",
+              textAlign: "left",
+              fontFamily: "monospace",
+              fontSize: 12,
+              overflowX: "auto",
+            }}
+          >
             {
               "USE nilehope_fileguard;\n\nSELECT hostname, ip, agent_version, last_seen\nFROM devices\nORDER BY hostname;"
             }
-          </pre>
-        </div>
-      </Panel>
+          </Box>
+        </Box>
+      </Paper>
     </>
   );
 }
