@@ -49,6 +49,12 @@ def role_gate():
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        from . import ratelimit
+
+        if not ratelimit.allow("login"):
+            audit.log(None, "login", request.form.get("username", "-")[:64], "rate_limited")
+            flash("Too many sign-in attempts from this address. Try again in a few minutes.", "error")
+            return render_template("login.html"), 429
         user, pw = request.form.get("username", "").strip()[:64], request.form.get("password", "")
         if auth.locked(user):
             audit.log(None, "login", user or "-", "locked")

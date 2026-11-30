@@ -136,6 +136,11 @@ def agent_config(dev):
 
 @api.post("/enroll")
 def enroll():
+    from . import ratelimit
+
+    if not ratelimit.allow("enroll"):
+        audit.log(None, "agent.enroll", "-", "rate_limited", dedupe=60)
+        return jsonify(error="Too many enrollment attempts from this address"), 429
     if not current_app.config["ENROLLMENT_ENABLED"]:
         return jsonify(error="Enrollment is closed"), 403
     body = _body()

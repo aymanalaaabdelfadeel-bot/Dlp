@@ -217,6 +217,10 @@ def for_alert(alert_id):
 
 @sophos_bp.post("/events")
 def receive():
+    from . import ratelimit
+
+    if not ratelimit.allow("sophos"):
+        return jsonify(error="Too many events from this address"), 429
     # Header only. A token in the query string ends up in proxy logs, browser history and any
     # screenshot of the URL, and this endpoint is reachable from outside the console.
     token = request.headers.get("X-Sophos-Token", "")

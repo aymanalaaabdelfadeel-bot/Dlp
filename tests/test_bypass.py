@@ -72,6 +72,36 @@ def test_a_bad_connectivity_result_is_a_client_error_not_a_500(app, client):
     assert post({'probe_id': foreign, 'status': 'maybe'}).status_code == 400
 
 
+def test_the_network_endpoints_are_rate_limited(app, client):
+    """F-12: login, enrollment and the Sophos ingest had no per-address limit."""
+    app.config['RATE_LIMIT_LOGIN'] = 3
+    app.config['RATE_LIMIT_ENROLL'] = 2
+    app.config['RATE_LIMIT_SOPHOS'] = 2
+    app.extensions.pop('ratelimit', None)
+    # Login: the fourth attempt from the same address is refused before it reaches the database.
+    client.get('/login')
+    with client.session_transaction() as session:
+        csrf = session['csrf']
+    for _ in range(3):
+        client.post('/login', data={'username': 'admin', 'password': 'wrong', 'csrf': csrf})
+    limited = client.post('/login', data={'username': 'admin', 'password': 'wrong', 'csrf': csrf})
+    assert limited.status_code == 429
+    with app.app_context():
+        assert db.q("SELECT COUNT(*) AS c FROM audit WHERE outcome='rate_limited'", one=True)['c'] >= 1
+    # Enrollment: two attempts, then 429.
+    app.extensions.pop('ratelimit', None)
+    for _ in range(2):
+        client.post('/api/agent/enroll', json={'hostname': 'H1', 'token': 'wrong'})
+    assert client.post('/api/agent/enroll', json={'hostname': 'H1', 'token': 'wrong'}).status_code == 429
+    # Sophos ingest: two events, then 429.
+    app.extensions.pop('ratelimit', None)
+    body = {'events': [{'host': 'H', 'threat': 'x', 'when': '2026-11-30T02:00:00Z'}]}
+    for _ in range(2):
+        client.post('/api/sophos/events', json=body, headers={'X-Sophos-Token': 'nope'})
+    assert client.post('/api/sophos/events', json=body,
+                       headers={'X-Sophos-Token': 'nope'}).status_code == 429
+
+
 MUTATIONS = [
     ('post', '/api/console/recovery/purges',
      {'device': 'HOSP-FILE01', 'path': 'shared/report.docx', 'reason': 'duplicate'}),
