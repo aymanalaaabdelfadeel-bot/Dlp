@@ -1,3 +1,5 @@
+import { ar } from "./ar";
+
 export type Row = Record<string, any>;
 let csrf = "";
 export function setCsrf(value: string) {
@@ -33,11 +35,22 @@ export async function api(
       window.dispatchEvent(new Event("session-expired"));
     if (response.status === 403 && data.code === "password_change_required")
       window.dispatchEvent(new Event("password-change-required"));
-    throw new Error(data.error || genericFailure());
+    throw new Error(serverMessage(data.error) || genericFailure());
   }
   if (data.csrf) setCsrf(data.csrf);
   return data;
 }
+/**
+ * A refusal comes from the API as an English sentence. The dictionary holds the Arabic for the
+ * sentences the console can show, so a refusal reads in the language of the page; a sentence with no
+ * entry stays as the server wrote it, which is better than a wrong translation.
+ */
+function serverMessage(message: string | undefined): string {
+  if (!message) return "";
+  if (consoleLang() !== "ar") return message;
+  return ar[message] || message;
+}
+
 /** The one sentence the console writes itself when a failure carries no message of its own. */
 function genericFailure() {
   return consoleLang() === "ar" ? "لم يكتمل الطلب." : "The request could not be completed.";
