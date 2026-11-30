@@ -192,10 +192,16 @@ def test_a_night_shift_is_judged_against_its_own_hours(app):
 
 def test_a_night_shift_working_its_own_hours_does_not_alert(app):
     settings = quiet_hours_everywhere()
+    # A shift that covers the hour the suite is running in, rather than "0 to 23": the end hour is
+    # exclusive, so a 0-23 shift is off the clock between 23:00 and midnight and this test failed
+    # whenever CI ran in that hour.
+    local_hour = afterhours.local_moment(
+        settings, datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    ).hour
     afterhours.save(
         {**settings, 'overrides': [
-            {'account': 'NILEHOPE\\mona', 'work_start_hour': 0, 'work_end_hour': 23,
-             'weekend_days': [], 'note': 'always on'}
+            {'account': 'NILEHOPE\\mona', 'work_start_hour': local_hour,
+             'work_end_hour': (local_hour + 1) % 24, 'weekend_days': [], 'note': 'always on'}
         ]},
         'admin',
     )
