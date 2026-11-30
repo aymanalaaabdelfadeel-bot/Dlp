@@ -24,8 +24,8 @@ def _row():
         return row
     try:
         db.q(
-            "INSERT INTO repository_settings (id,repository_root,verified_at,updated_at,updated_by) "
-            "VALUES (1,'','','','')"
+            "INSERT INTO repository_settings "
+            "(id,repository_root,repository_name,verified_at,updated_at,updated_by) VALUES (1,'','','','','')"
         )
     except db.IntegrityError:
         pass
@@ -36,6 +36,7 @@ def current():
     row = _row()
     return {
         "repository_root": row["repository_root"],
+        "repository_name": (row["repository_name"] if "repository_name" in row.keys() else "") or "",
         "verified_at": row["verified_at"],
         "updated_at": row["updated_at"],
         "updated_by": row["updated_by"],
@@ -59,6 +60,14 @@ def _absolute(path):
     # Windows drive letter or UNC share, and also a POSIX absolute path: the service is deployed on
     # Windows next to the file server, and in compose on Linux, and both forms must be accepted.
     return (len(path) > 2 and path[1] == ":") or path.startswith("\\\\") or os.path.isabs(path)
+
+
+def validate_name(name):
+    """A label a person reads. It never reaches the path, the share, or the connectivity test."""
+    text = " ".join(str(name or "").split())
+    if len(text) > 120:
+        raise ValueError("Keep the display name to 120 characters or fewer.")
+    return text
 
 
 def validate_path(path):
@@ -160,6 +169,17 @@ def _passed(path):
 
 def save(values, actor):
     path = validate_path(values.get("repository_root"))
+    name = validate_name(values.get("repository_name"))
+    stored = _row()
+    if path == (stored["repository_root"] or ""):
+        # Only the label changed. A rename is a name, not a move, so it does not re-run the test and
+        # keeps the verification the path already earned.
+        db.q(
+            "UPDATE repository_settings SET repository_name=?,updated_at=?,updated_by=? WHERE id=1",
+            (name, audit.now(), actor),
+        )
+        audit.log(actor, "repository.rename", name or path, "renamed")
+        return current()
     ok, reason = _passed(path)
     override = str(values.get("override_reason") or "").strip()
     if not ok and not override:
@@ -167,8 +187,9 @@ def save(values, actor):
     if not ok and override:
         audit.log(actor, "repository.override", path, reason[:200])
     db.q(
-        "UPDATE repository_settings SET repository_root=?,verified_at=?,updated_at=?,updated_by=? WHERE id=1",
-        (path, audit.now() if ok else "", audit.now(), actor),
+        "UPDATE repository_settings SET repository_root=?,repository_name=?,verified_at=?,updated_at=?,"
+        "updated_by=? WHERE id=1",
+        (path, name, audit.now() if ok else "", audit.now(), actor),
     )
     audit.log(actor, "repository.settings", path, "saved" + (" with an override: " + override[:160] if override else ""))
     return current()

@@ -5129,6 +5129,7 @@ function RepositoryPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [path, setPath] = useState("");
+  const [name, setName] = useState("");
   const [override, setOverride] = useState("");
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -5140,6 +5141,7 @@ function RepositoryPanel() {
       const value = await api("/repository");
       setData(value);
       setPath(value.repository_root || "");
+      setName(value.repository_name || "");
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -5176,7 +5178,7 @@ function RepositoryPanel() {
     try {
       const saved = await api("/repository", {
         method: "POST",
-        body: JSON.stringify({ repository_root: path, override_reason: override }),
+        body: JSON.stringify({ repository_root: path, repository_name: name, override_reason: override }),
       });
       setData(saved);
       setOverride("");
@@ -5228,18 +5230,26 @@ function RepositoryPanel() {
         }}
       >
         <label>
-          <span>{t("Repository storage path (absolute path or UNC share)")}</span>
+          <span>{t("Display name (a label only, you can rename it any time)")}</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="" />
+        </label>
+        <label>
+          <span>{t("Repository storage path (absolute path, UNC share, or a share by IP)")}</span>
           <input
             value={path}
             onChange={(e) => setPath(e.target.value)}
-            placeholder="\\HOSP-FILESRV01\FileGuardRepository"
+            placeholder="\\192.168.1.10\FileGuardRepository"
           />
         </label>
+        <p className="text-muted">
+          {t("The name is only what you read on this page: renaming it keeps the path and does not re-run the test.")}
+        </p>
         <p className="text-muted">
           {t("It cannot sit inside the protected hospital share, inside the FileGuard state folder, or inside the repository itself, and it cannot be reached through a shortcut (reparse point).")}
         </p>
         {data?.repository_root && (
           <p className="text-muted">
+            {data.repository_name ? data.repository_name + " — " : ""}
             {t("Current location")}: <code>{data.repository_root}</code>
             {data.verified_at ? ` — ${t("tested")} ${clock(data.verified_at)}` : ""}
             {data.updated_by ? ` — ${t("set by")} ${data.updated_by}` : ""}

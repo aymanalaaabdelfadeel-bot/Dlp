@@ -878,4 +878,7 @@ export const ar: Record<string, string> = {
   "Repository location saved.": "تم حفظ مكان المستودع.",
   "Path resolves": "المسار موجود",
   "Write check": "اختبار الكتابة",
+  "Display name (a label only, you can rename it any time)": "اسم للعرض (تسمية فقط، يمكن تغييرها في أي وقت)",
+  "Repository storage path (absolute path, UNC share, or a share by IP)": "مسار تخزين المستودع (مسار مطلق، أو مشاركة UNC، أو مشاركة بعنوان IP)",
+  "The name is only what you read on this page: renaming it keeps the path and does not re-run the test.": "الاسم للقراءة على هذه الصفحة فقط: تغييره يحفظ المسار كما هو ولا يعيد تشغيل الاختبار.",
 };

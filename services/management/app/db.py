@@ -275,6 +275,9 @@ def migrate_monitoring():
             "armed": "INTEGER NOT NULL DEFAULT 0",
             "kill_switch": "INTEGER NOT NULL DEFAULT 0",
         },
+        "repository_settings": {
+            "repository_name": "VARCHAR(120) NOT NULL DEFAULT ''",
+        },
         "file_events": {
             "event_key": "VARCHAR(64)",
             "source_event_id": "INTEGER",

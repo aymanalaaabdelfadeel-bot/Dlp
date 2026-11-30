@@ -49,6 +49,27 @@ def test_a_share_is_not_claimed_as_resolved_from_the_console(app):
     assert checks['ping']['ran_from']
 
 
+def test_a_share_named_by_an_ip_is_accepted_and_probed_by_that_address(app, monkeypatch):
+    calls = []
+    monkeypatch.setattr(repository, "_run", lambda command, timeout=20: (calls.append(command), ("ok", "1 packets", __import__("time").monotonic()))[1])
+    result = repository.run_test(r"\\192.168.1.10\share", "admin")
+    checks = {row["check_name"]: row for row in result["tests"]}
+    assert checks["ping"]["status"] == "ok"
+    assert calls and calls[0][-1] == "192.168.1.10"
+    assert calls[1][-1] == "192.168.1.10"
+
+
+def test_renaming_the_label_does_not_re_run_the_test(app, tmp_path):
+    target = str(tmp_path / "repository")
+    repository.run_test(target, "admin")
+    first = repository.save({"repository_root": target, "repository_name": "Main repository"}, "admin")
+    assert first["repository_name"] == "Main repository" and first["verified_at"]
+    renamed = repository.save({"repository_root": target, "repository_name": "Old site archive"}, "admin")
+    assert renamed["repository_name"] == "Old site archive"
+    assert renamed["verified_at"] == first["verified_at"]
+    assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='repository.rename'", one=True)["c"] == 1
+
+
 def test_a_failed_test_blocks_the_save_unless_an_operator_overrides_it(app, tmp_path, monkeypatch):
     target = str(tmp_path / 'repository')
     repository.run_test(target, 'admin')

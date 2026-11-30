@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS recovery_events (
   sha256 VARCHAR(64), bytes BIGINT, grant_id VARCHAR(64), message TEXT NOT NULL,
   received_at VARCHAR(40) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS repository_settings (
-  id {PK}, repository_root VARCHAR(400) NOT NULL DEFAULT '', verified_at VARCHAR(40) NOT NULL DEFAULT '',
+  id {PK}, repository_root VARCHAR(400) NOT NULL DEFAULT '', repository_name VARCHAR(120) NOT NULL DEFAULT '',
+  verified_at VARCHAR(40) NOT NULL DEFAULT '',
   updated_at VARCHAR(40) NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS repository_tests (
   id {PK}, ts VARCHAR(40) NOT NULL, path VARCHAR(400) NOT NULL, check_name VARCHAR(16) NOT NULL,
