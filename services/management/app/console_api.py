@@ -830,7 +830,7 @@ def whatsapp_get():
     return jsonify(
         settings=settings,
         recent=whatsapp.recent(20),
-        ready={"ok": ok, "reason": reason},
+        ready={"ok": ok, "reason": reason, "reason_code": whatsapp.reason_code(reason)},
         can_edit=True,
         environment=current_app.config["CONSOLE_ENVIRONMENT"],
     )
@@ -846,7 +846,10 @@ def whatsapp_save():
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     ok, reason = whatsapp.configured(settings)
-    return jsonify(settings=settings, ready={"ok": ok, "reason": reason})
+    return jsonify(
+        settings=settings,
+        ready={"ok": ok, "reason": reason, "reason_code": whatsapp.reason_code(reason)},
+    )
 
 
 @console.post("/whatsapp/test")

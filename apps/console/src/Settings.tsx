@@ -258,7 +258,7 @@ function BurstPanel() {
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
       setForm({ ...BURST_DEFAULTS, ...result.settings });
-      setNotice("Burst detection saved.");
+      setNotice(t("Burst detection saved.", "تم حفظ إعدادات كشف الانفجار."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -275,7 +275,7 @@ function BurstPanel() {
         body: JSON.stringify({ reference: ovr[id] ?? "" }),
       });
       await load();
-      setNotice("OVR reference saved.");
+      setNotice(t("OVR reference saved.", "تم حفظ مرجع OVR."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -289,7 +289,7 @@ function BurstPanel() {
     try {
       await api(`/burst/alerts/${id}/acknowledge`, { method: "POST", body: "{}" });
       await load();
-      setNotice("Alert acknowledged.");
+      setNotice(t("Alert acknowledged.", "تم إقرار التنبيه."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -560,7 +560,7 @@ function ReportPanel() {
         body: JSON.stringify(form),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
-      setNotice("Report schedule saved.");
+      setNotice(t("Report schedule saved.", "تم حفظ موعد التقرير."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -791,7 +791,7 @@ function ResponsePanel() {
         body: JSON.stringify(form),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
-      setNotice("Response settings saved.");
+      setNotice(t("Response settings saved.", "تم حفظ إعدادات الاستجابة."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -804,7 +804,7 @@ function ResponsePanel() {
     setNotice("");
     try {
       await api(`/response/${id}/reenable`, { method: "POST", body: "{}" });
-      setNotice("Account re-enabled in the directory.");
+      setNotice(t("Account re-enabled in the directory.", "أُعيد تفعيل الحساب في الدليل."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -1082,7 +1082,7 @@ function AlertsPanel() {
         ...form,
         recipients: (result.settings.recipients || []).join(", "),
       });
-      setNotice("Alert settings saved.");
+      setNotice(t("Alert settings saved.", "تم حفظ إعدادات التنبيهات."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -1329,7 +1329,7 @@ function CanaryPanel() {
         }),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
-      setNotice("Decoy settings saved.");
+      setNotice(t("Decoy settings saved.", "تم حفظ إعدادات ملفات الطُعم."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -1428,7 +1428,10 @@ function CanaryPanel() {
         )}
         <p className="text-muted">
           {t("The file server plants them, because only it can write to the share. Planting needs remote commands, which are on from install.")} {data?.remote_commands === false
-            ? "Remote commands are off on this console, so planting will fail until they are on."
+            ? t(
+                "Remote commands are off on this console, so planting will fail until they are on.",
+                "الأوامر البعيدة متوقفة على هذه اللوحة، فسيفشل الزرع حتى تُشغَّل.",
+              )
             : ""}
         </p>
       </form>
@@ -1564,7 +1567,7 @@ function SignalsPanel() {
         }),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
-      setNotice("Signal settings saved.");
+      setNotice(t("Signal settings saved.", "تم حفظ إعدادات الإشارات."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -1748,6 +1751,21 @@ const WHATSAPP_DEFAULTS = {
  * approved utility template, a per-conversation fee. The gateway is a self-hosted sender on the
  * hospital network: no fee, no template approval, and the real risk that WhatsApp bans the number.
  */
+/** Why a WhatsApp message would not go out, by the code the API sends beside the English sentence. */
+const WHATSAPP_REASON: Record<string, [string, string]> = {
+  disabled: ["WhatsApp alerts are off.", "تنبيهات واتساب متوقفة."],
+  no_recipients: ["Add at least one WhatsApp number.", "أضف رقماً واحداً على الأقل."],
+  missing_template: [
+    "Fill in the phone number id and the template name.",
+    "املأ معرّف رقم الهاتف واسم القالب.",
+  ],
+  missing_token: [
+    "Set FC_WHATSAPP_TOKEN on the console host: the Cloud API token is not stored in the database.",
+    "اضبط FC_WHATSAPP_TOKEN على خادم اللوحة: رمز Cloud API لا يُخزَّن في قاعدة البيانات.",
+  ],
+  missing_gateway: ["Enter the gateway address.", "أدخل عنوان البوابة."],
+};
+
 function WhatsAppPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -1812,7 +1830,7 @@ function WhatsAppPanel() {
         settings: result.settings,
         ready: result.ready,
       }));
-      setNotice("WhatsApp settings saved.");
+      setNotice(t("WhatsApp settings saved.", "تم حفظ إعدادات واتساب."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -2003,20 +2021,32 @@ function WhatsAppPanel() {
                   "Ready: a message would go out with these settings.",
                   "جاهز: ستخرج رسالة بهذه الإعدادات.",
                 )
-              : t(`Not sending yet: ${ready.reason}`, `لا إرسال بعد: ${ready.reason}`)}
+              : t(
+                  WHATSAPP_REASON[ready.reason_code]?.[0] || `Not sending yet: ${ready.reason}`,
+                  WHATSAPP_REASON[ready.reason_code]?.[1] || `لا إرسال بعد: ${ready.reason}`,
+                )}
           </p>
         )}
         <p className="text-muted">
           {gateway
-            ? "A self-hosted gateway is an unofficial WhatsApp connection: it needs no template approval and costs nothing per message, but WhatsApp can ban the number it runs on without warning. Use a spare number, never the hospital's main line. The gateway must accept a JSON POST of {to, message} and may ask for a bearer token."
-            : "The Cloud API needs a Meta business account, an approved utility template with three body parameters (what happened, server, console link), and FC_WHATSAPP_TOKEN set on the console host. Meta charges per 24-hour conversation."}{" "}
+            ? t(
+                "A self-hosted gateway is an unofficial WhatsApp connection: it needs no template approval and costs nothing per message, but WhatsApp can ban the number it runs on without warning. Use a spare number, never the hospital's main line. The gateway must accept a JSON POST of {to, message} and may ask for a bearer token.",
+                "البوابة المستضافة ذاتياً اتصال واتساب غير رسمي: لا تحتاج موافقة قالب ولا تكلّف شيئاً لكل رسالة، لكن واتساب قد يحجب الرقم الذي تعمل عليه دون إنذار. استخدم رقماً احتياطياً، لا الخط الرئيسي للمستشفى. ويجب أن تقبل البوابة طلب JSON يحمل to و message، وقد تطلب رمز حامل.",
+              )
+            : t(
+                "The Cloud API needs a Meta business account, an approved utility template with three body parameters (what happened, server, console link), and FC_WHATSAPP_TOKEN set on the console host. Meta charges per 24-hour conversation.",
+                "يحتاج Cloud API حساب أعمال على Meta، وقالباً معتمداً بثلاثة معاملات (ما حدث، الخادم، رابط اللوحة)، وضبط FC_WHATSAPP_TOKEN على خادم اللوحة. وتحتسب Meta على كل محادثة خلال ٢٤ ساعة.",
+              )}{" "}
           {data?.settings?.provider === "gateway"
             ? data?.settings?.gateway_token_set
-              ? "A gateway token is set."
-              : "No gateway token is set (FC_WHATSAPP_GATEWAY_TOKEN); the request goes out unauthenticated."
+              ? t("A gateway token is set.", "رمز البوابة مضبوط.")
+              : t(
+                  "No gateway token is set (FC_WHATSAPP_GATEWAY_TOKEN); the request goes out unauthenticated.",
+                  "لا يوجد رمز بوابة (FC_WHATSAPP_GATEWAY_TOKEN)؛ يخرج الطلب دون مصادقة.",
+                )
             : data?.settings?.token_set
-              ? "The Cloud API token is set."
-              : "No Cloud API token is set (FC_WHATSAPP_TOKEN)."}
+              ? t("The Cloud API token is set.", "رمز Cloud API مضبوط.")
+              : t("No Cloud API token is set (FC_WHATSAPP_TOKEN).", "لا يوجد رمز Cloud API (FC_WHATSAPP_TOKEN).")}
         </p>
       </form>
       {recent.length > 0 && (
@@ -2071,6 +2101,24 @@ const AFTERHOURS_DEFAULTS = {
 };
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** The same seven days in Arabic, so the chip row is not the only Latin text on the page. */
+const DAY_ARABIC: Record<string, string> = {
+  Mon: "الاثنين",
+  Tue: "الثلاثاء",
+  Wed: "الأربعاء",
+  Thu: "الخميس",
+  Fri: "الجمعة",
+  Sat: "السبت",
+  Sun: "الأحد",
+  Monday: "الاثنين",
+  Tuesday: "الثلاثاء",
+  Wednesday: "الأربعاء",
+  Thursday: "الخميس",
+  Friday: "الجمعة",
+  Saturday: "السبت",
+  Sunday: "الأحد",
+};
 
 /** Access while the hospital is closed: quiet when it is a night shift, loud when it is not. */
 function AfterHoursPanel() {
@@ -2164,7 +2212,7 @@ function AfterHoursPanel() {
         }),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
-      setNotice("After-hours settings saved.");
+      setNotice(t("After-hours settings saved.", "تم حفظ إعدادات ما بعد ساعات العمل."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -2255,7 +2303,7 @@ function AfterHoursPanel() {
                   disabled={!canEdit}
                   onChange={() => toggleDay(index)}
                 />
-                <span>{name}</span>
+                <span>{t(name, DAY_ARABIC[name])}</span>
               </label>
             ))}
           </div>
@@ -2570,7 +2618,7 @@ function RemovablePanel() {
         }),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
-      setNotice("Removable-media settings saved.");
+      setNotice(t("Removable-media settings saved.", "تم حفظ إعدادات الوسائط القابلة للنقل."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -2816,7 +2864,7 @@ function SensitivePanel() {
         }),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
-      setNotice("Sensitive-file settings saved.");
+      setNotice(t("Sensitive-file settings saved.", "تم حفظ إعدادات الملفات الحساسة."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -3021,7 +3069,7 @@ function ManagementPanel() {
             .filter(Boolean),
         }),
       });
-      setNotice("Management summary settings saved.");
+      setNotice(t("Management summary settings saved.", "تم حفظ إعدادات ملخص الإدارة."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -3036,7 +3084,7 @@ function ManagementPanel() {
     setNotice("");
     try {
       await api("/management/send", { method: "POST", body: JSON.stringify({}) });
-      setNotice("The summary was sent to the management recipients.");
+      setNotice(t("The summary was sent to the management recipients.", "أُرسل الملخص إلى مستلمي الإدارة."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -3094,7 +3142,7 @@ function ManagementPanel() {
             >
               {days.map((day, index) => (
                 <option key={day} value={index}>
-                  {day}
+                  {t(day, DAY_ARABIC[day])}
                 </option>
               ))}
             </select>
@@ -3201,7 +3249,7 @@ function TwoFactorPanel({ session }: { session: any }) {
       setCodes(result.recovery_codes || []);
       setEnrol(null);
       setCode("");
-      setNotice("Two-factor authentication is on for this account. Store the recovery codes now.");
+      setNotice(t("Two-factor authentication is on for this account. Store the recovery codes now.", "التحقق بخطوتين مُفعَّل لهذا الحساب. احفظ رموز الاستعادة الآن."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -3217,7 +3265,7 @@ function TwoFactorPanel({ session }: { session: any }) {
     try {
       await api("/2fa/disable", { method: "POST", body: JSON.stringify({}) });
       setCodes([]);
-      setNotice("Two-factor authentication is off for this account.");
+      setNotice(t("Two-factor authentication is off for this account.", "التحقق بخطوتين متوقف لهذا الحساب."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -3238,7 +3286,7 @@ function TwoFactorPanel({ session }: { session: any }) {
           enforce_after_days: Number(rollout.enforce_after_days),
         }),
       });
-      setNotice("Two-factor rollout saved.");
+      setNotice(t("Two-factor rollout saved.", "تم حفظ تعميم التحقق بخطوتين."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -3455,7 +3503,7 @@ function BaselinePanel() {
           min_files: Number(form.min_files),
         }),
       });
-      setNotice("Baseline settings saved.");
+      setNotice(t("Baseline settings saved.", "تم حفظ إعدادات خط الأساس."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -3659,7 +3707,7 @@ function DrillPanel() {
         method: "POST",
         body: JSON.stringify({ ...form, file_count: Number(form.file_count) }),
       });
-      setNotice("Fire-drill settings saved.");
+      setNotice(t("Fire-drill settings saved.", "تم حفظ إعدادات التجربة."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -3676,8 +3724,14 @@ function DrillPanel() {
       const result = await api("/drill/run", { method: "POST", body: JSON.stringify({}) });
       setNotice(
         result.run.result === "pass"
-          ? "Drill passed. The alert chain fired end to end on decoy files only."
-          : "Drill did not pass. The step that failed is marked below.",
+          ? t(
+              "Drill passed. The alert chain fired end to end on decoy files only.",
+              "نجح الفحص: سلسلة التنبيه عملت من أولها إلى آخرها على ملفات الطُعم فقط.",
+            )
+          : t(
+              "Drill did not pass. The step that failed is marked below.",
+              "لم ينجح الفحص: الخطوة التي فشلت معلَّمة أدناه.",
+            ),
       );
       await load();
     } catch (e) {
@@ -3874,7 +3928,7 @@ function DigestPanel() {
           }),
         }),
       );
-      setNotice("Morning note settings saved.");
+      setNotice(t("Morning note settings saved.", "تم حفظ إعدادات ملاحظة الصباح."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -4043,7 +4097,7 @@ function AttendancePanel() {
           }),
         }),
       );
-      setNotice("Attendance settings saved.");
+      setNotice(t("Attendance settings saved.", "تم حفظ إعدادات الحضور."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -4267,7 +4321,7 @@ function SnoopPanel() {
           }),
         }),
       );
-      setNotice("Cross-folder settings saved.");
+      setNotice(t("Cross-folder settings saved.", "تم حفظ إعدادات العبور بين المجلدات."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -4444,7 +4498,7 @@ function AdAlertsPanel() {
         method: "POST",
         body: JSON.stringify({ enabled: state?.enabled, watch: state?.watch, ...values }),
       }));
-      setNotice("Directory alert settings saved.");
+      setNotice(t("Directory alert settings saved.", "تم حفظ إعدادات تنبيهات الدليل."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -4481,7 +4535,7 @@ function AdAlertsPanel() {
           }),
         }),
       );
-      setNotice("Directory connection settings saved.");
+      setNotice(t("Directory connection settings saved.", "تم حفظ إعدادات اتصال الدليل."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -4793,8 +4847,8 @@ function SophosPanel() {
       setState(saved);
       if (saved.token) {
         setFresh(saved.token);
-        setNotice("A new token was created. Copy it into Sophos Central now: it is shown once and cannot be read again.");
-      } else setNotice("Sophos correlation settings saved.");
+        setNotice(t("A new token was created. Copy it into Sophos Central now: it is shown once and cannot be read again.", "أُنشئ رمز جديد. انسخه إلى Sophos Central الآن: يُعرض مرة واحدة ولا يُقرأ بعدها."));
+      } else setNotice(t("Sophos correlation settings saved.", "تم حفظ إعدادات الربط مع Sophos."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -4998,7 +5052,7 @@ function RestorePanel() {
         method: "POST",
         body: JSON.stringify({ ...form, scopes: payload }),
       });
-      setNotice("Restore settings saved. Each person sees their new folders on their next visit.");
+      setNotice(t("Restore settings saved. Each person sees their new folders on their next visit.", "تم حفظ إعدادات الاستعادة. يرى كل شخص مجلداته الجديدة في زيارته التالية."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -5197,7 +5251,7 @@ function EnrollmentPanel() {
       });
       setToken(window.token || "");
       setData(window);
-      setNotice("Enrollment is open. Copy the token now: it is shown once and never again.");
+      setNotice(t("Enrollment is open. Copy the token now: it is shown once and never again.", "التسجيل مفتوح. انسخ الرمز الآن: يُعرض مرة واحدة ولا يُعرض ثانية."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -5211,7 +5265,7 @@ function EnrollmentPanel() {
     try {
       setData(await api("/enrollment/close", { method: "POST" }));
       setToken("");
-      setNotice("Enrollment is closed. New agents cannot join until you open it again.");
+      setNotice(t("Enrollment is closed. New agents cannot join until you open it again.", "التسجيل مغلق. لا يمكن لوكلاء جدد الانضمام حتى تفتحه مرة أخرى."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -5337,7 +5391,7 @@ function RepositoryPanel() {
         body: JSON.stringify({ repository_root: path }),
       });
       setData(result);
-      setNotice("Test finished. Each check below shows the machine it ran on.");
+      setNotice(t("Test finished. Each check below shows the machine it ran on.", "انتهى الفحص. كل اختبار أدناه يبيّن الجهاز الذي جرى عليه."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -5356,7 +5410,7 @@ function RepositoryPanel() {
       });
       setData(saved);
       setOverride("");
-      setNotice("Repository location saved.");
+      setNotice(t("Repository location saved.", "تم حفظ موقع المستودع."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -5551,7 +5605,7 @@ function OffsitePanel() {
     setNotice("");
     try {
       await api("/offsite", { method: "POST", body: JSON.stringify(form) });
-      setNotice("Off-site copy settings saved. The file server picks them up on its next heartbeat.");
+      setNotice(t("Off-site copy settings saved. The file server picks them up on its next heartbeat.", "تم حفظ إعدادات النسخة الخارجية. يلتقطها خادم الملفات في نبضته التالية."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -5744,7 +5798,7 @@ function LockdownPanel() {
     setNotice("");
     try {
       await api("/lockdown", { method: "POST", body: JSON.stringify(form) });
-      setNotice("Panic button settings saved.");
+      setNotice(t("Panic button settings saved.", "تم حفظ إعدادات زر الطوارئ."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -5785,7 +5839,7 @@ function LockdownPanel() {
     setNotice("");
     try {
       await api("/lockdown/lift", { method: "POST", body: JSON.stringify({}) });
-      setNotice("Lockdown lifted. The accounts this run disabled are re-enabled.");
+      setNotice(t("Lockdown lifted. The accounts this run disabled are re-enabled.", "رُفع الإغلاق. أُعيد تفعيل الحسابات التي أوقفتها هذه الجلسة."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -6029,7 +6083,7 @@ function VeeamPanel() {
           verify_tls: Boolean(form.verify_tls),
         }),
       });
-      setNotice("Veeam settings saved.");
+      setNotice(t("Veeam settings saved.", "تم حفظ إعدادات Veeam."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -6045,7 +6099,7 @@ function VeeamPanel() {
     try {
       const result = await api("/veeam/poll", { method: "POST", body: "{}" });
       if (result?.result?.error) setError(result.result.error);
-      else setNotice("Asked the Veeam server for its jobs.");
+      else setNotice(t("Asked the Veeam server for its jobs.", "طُلب من خادم Veeam قائمة مهامه."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -6063,7 +6117,7 @@ function VeeamPanel() {
         method: "POST",
         body: JSON.stringify({ subject: report.subject, body: report.body }),
       });
-      setNotice("Job report read.");
+      setNotice(t("Job report read.", "قُرئ تقرير المهمة."));
       setReport({ subject: "", body: "" });
       await load();
     } catch (e) {
@@ -6298,7 +6352,7 @@ function VerifyPanel() {
           folder: form.folder,
         }),
       });
-      setNotice("Restore verification settings saved.");
+      setNotice(t("Restore verification settings saved.", "تم حفظ إعدادات التحقق من الاستعادة."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -6313,7 +6367,7 @@ function VerifyPanel() {
     setNotice("");
     try {
       await api("/verify/run", { method: "POST", body: JSON.stringify({}) });
-      setNotice("Verification requested. The file server picks it up on its next heartbeat.");
+      setNotice(t("Verification requested. The file server picks it up on its next heartbeat.", "طُلب التحقق. يلتقطه خادم الملفات في نبضته التالية."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -6487,7 +6541,7 @@ function RetentionPanel() {
         }),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
-      setNotice("Retention policy saved.");
+      setNotice(t("Retention policy saved.", "تم حفظ سياسة الاستبقاء."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -6633,7 +6687,7 @@ function GaharPanel() {
         }),
       });
       setData((current: any) => ({ ...current, settings: result.settings }));
-      setNotice("GAHAR pack settings saved.");
+      setNotice(t("GAHAR pack settings saved.", "تم حفظ إعدادات حزمة GAHAR."));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -6827,7 +6881,7 @@ function ScanPanel() {
         ...current,
         exclude_text: (result.settings.exclude_names || []).join("\n"),
       }));
-      setNotice("Scan schedule saved.");
+      setNotice(t("Scan schedule saved.", "تم حفظ موعد الفحص."));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -6999,7 +7053,7 @@ function DirectoryPanel() {
       const result = await api("/ad", { method: "POST", body: JSON.stringify(form) });
       setData((current: any) => ({ ...current, settings: result.settings }));
       setForm({ ...AD_DEFAULTS, ...result.settings });
-      setNotice("Directory settings saved.");
+      setNotice(t("Directory settings saved.", "تم حفظ إعدادات الدليل."));
     } catch (e) {
       setError((e as Error).message);
     } finally {

@@ -267,6 +267,22 @@ def configured(settings=None):
     return True, ""
 
 
+# The console writes the sentence in its own language, so each refusal travels as a code beside the
+# English text that the log and the alert record keep.
+REASON_CODES = {
+    "WhatsApp alerts are off.": "disabled",
+    "Add at least one WhatsApp number.": "no_recipients",
+    "Fill in the phone number id and the template name.": "missing_template",
+    "Set FC_WHATSAPP_TOKEN on the console host: the Cloud API token is not stored in the database.": "missing_token",
+    "Enter the gateway address.": "missing_gateway",
+}
+
+
+def reason_code(reason):
+    """The stable code for a refusal, so the console never has to match on English prose."""
+    return REASON_CODES.get(reason or "", "")
+
+
 def deliver(settings, title, detail="", device="", link="", transport=None):
     """Send one alert to every number. Returns counts; never raises.
 

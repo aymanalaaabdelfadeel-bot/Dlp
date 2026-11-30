@@ -27,17 +27,22 @@ export async function api(
   );
   const data = await response
     .json()
-    .catch(() => ({ error: "The request could not be completed." }));
+    .catch(() => ({ error: genericFailure() }));
   if (!response.ok) {
     if (response.status === 401 && path !== "/login")
       window.dispatchEvent(new Event("session-expired"));
     if (response.status === 403 && data.code === "password_change_required")
       window.dispatchEvent(new Event("password-change-required"));
-    throw new Error(data.error || "The request could not be completed.");
+    throw new Error(data.error || genericFailure());
   }
   if (data.csrf) setCsrf(data.csrf);
   return data;
 }
+/** The one sentence the console writes itself when a failure carries no message of its own. */
+function genericFailure() {
+  return consoleLang() === "ar" ? "لم يكتمل الطلب." : "The request could not be completed.";
+}
+
 function consoleLang(): string {
   try {
     return localStorage.getItem("nile-language") || "en";
