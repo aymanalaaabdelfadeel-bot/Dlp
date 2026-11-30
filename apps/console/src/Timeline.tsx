@@ -1,3 +1,4 @@
+import { AUDIT_ACTION, AUDIT_OUTCOME } from "./auditActions";
 import { useCallback, useEffect, useState } from "react";
 import { Download, Search, Timer } from "lucide-react";
 import Alert from "@mui/material/Alert";
@@ -150,6 +151,16 @@ export default function Timeline() {
         title: `${join(row.actor) || t("unknown", "غير معروف")} ${t("changed", "غيّر")} ${join(row.target) || t("unknown", "غير معروف")}`,
         detail: `${join(row.note)}${row.alerted ? ` · ${t("alerted", "أُرسل تنبيه")}` : ` · ${t("stored only", "مخزّن فقط")}`}`,
       };
+    if (row.source === "console") {
+      // The trail stores the action code; the sentence names it in the console's language.
+      const label = AUDIT_ACTION[row.action];
+      return {
+        title: `${t(label?.[0] || row.action, label?.[1])}${row.target ? `: ${join(row.target)}` : ""}`,
+        detail: row.outcome
+          ? t(AUDIT_OUTCOME[row.outcome]?.[0] || row.outcome, AUDIT_OUTCOME[row.outcome]?.[1])
+          : "",
+      };
+    }
     if (row.source === "alerts")
       return {
         title: join(row.text) || join(row.summary),

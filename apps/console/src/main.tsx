@@ -110,6 +110,7 @@ import Timeline, { FILE_ACTION } from "./Timeline";
 import Uploads from "./Uploads";
 import Users from "./Users";
 import Settings, { PasswordGate } from "./Settings";
+import { AUDIT_ACTION } from "./auditActions";
 import { Language, translate, useLang, type Lang } from "./lang";
 
 const ToastContext = createContext<(message: string, bad?: boolean) => void>(
@@ -3774,7 +3775,10 @@ function Audit({ session }: { session: any }) {
                       <bdi dir="auto">{r.source_ip || "—"}</bdi>
                     </TableCell>
                     <TableCell>
-                      <bdi dir="auto">{r.action}</bdi>
+                      {/* The Arabic name in the cell, the machine code on hover and in the export. */}
+                      <bdi dir="auto" title={r.action}>
+                        {t(AUDIT_ACTION[r.action]?.[0] || r.action, AUDIT_ACTION[r.action]?.[1])}
+                      </bdi>
                     </TableCell>
                     <TableCell sx={{ maxWidth: 300, wordBreak: "break-all" }}>
                       <bdi dir="auto">{r.target}</bdi>
