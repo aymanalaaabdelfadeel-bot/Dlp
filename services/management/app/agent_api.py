@@ -242,6 +242,15 @@ def probe_result(dev):
     return jsonify(record_probe(probe_id, str(b.get("status", "")), str(b.get("output", "")), dev["id"]))
 
 
+@api.post("/ad-events")
+@agent_required
+def ad_events(dev):
+    """Windows Security log events the agent was told to watch."""
+    from .ad_alerts import ingest
+
+    return jsonify(ingest(_body(), str(dev.get("hostname") or "")))
+
+
 @api.post("/restore-result")
 @agent_required
 def restore_result(dev):

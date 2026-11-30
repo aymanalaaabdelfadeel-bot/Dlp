@@ -340,6 +340,22 @@ def offsite_probe_list():
     return jsonify(items=offsite.probes())
 
 
+@console.get("/ad/alerts")
+@requires("approver")
+def ad_alerts_get():
+    from . import ad_alerts
+
+    return jsonify(settings=ad_alerts.settings(), events=ad_alerts.recent(50))
+
+
+@console.post("/ad/alerts")
+@requires("approver")
+def ad_alerts_save():
+    from . import ad_alerts
+
+    return jsonify(ad_alerts.save(body(), session["admin"]))
+
+
 @console.get("/ad/hygiene")
 @requires("approver")
 def ad_hygiene_report():
