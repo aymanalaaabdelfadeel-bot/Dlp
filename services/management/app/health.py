@@ -33,8 +33,10 @@ def _age_seconds(stamp):
     return max(0, int((datetime.now(timezone.utc) - when).total_seconds()))
 
 
-def _card(key, state, value, detail):
-    return {"key": key, "state": state, "value": value, "detail": detail}
+def _card(key, state, value, detail, code="", values=None):
+    """One status tile. `code` and `values` let the console write the sentence in its own language;
+    `detail` keeps the English wording for logs and anything else that reads it."""
+    return {"key": key, "state": state, "value": value, "detail": detail, "code": code, "values": values or {}}
 
 
 def _database():
@@ -42,11 +44,12 @@ def _database():
     try:
         db.q("SELECT COUNT(*) AS c FROM settings", one=True)
     except Exception as exc:
-        return _card("database", "bad", "unreachable", str(exc)[:160])
+        return _card("database", "bad", "unreachable", str(exc)[:160], code="unreachable")
     elapsed = int((time.perf_counter() - started) * 1000)
     driver = getattr(g, "db_driver", "unknown")
     state = "ok" if elapsed < SLOW_QUERY_MS else "warn"
-    return _card("database", state, f"{elapsed} ms", f"{driver} answering a test query")
+    return _card("database", state, f"{elapsed} ms", f"{driver} answering a test query",
+                 code="answering", values={"driver": driver})
 
 
 def _worker():
@@ -56,14 +59,18 @@ def _worker():
         return _card(
             "worker", "bad", "never reported",
             "No heartbeat recorded. Start the worker task; expiry, alerts and the weekly report ride it.",
+            code="never_reported",
         )
     if age <= WORKER_FRESH:
-        return _card("worker", "ok", f"{age} s ago", "Expiry, alerts and the weekly report are running.")
+        return _card("worker", "ok", f"{age} s ago", "Expiry, alerts and the weekly report are running.",
+                     code="running", values={"age": age})
     if age <= WORKER_LATE:
-        return _card("worker", "warn", f"{age} s ago", "Late by more than two rounds. Check the worker task.")
+        return _card("worker", "warn", f"{age} s ago", "Late by more than two rounds. Check the worker task.",
+                     code="late", values={"age": age})
     return _card(
         "worker", "bad", f"{age // 60} min ago",
         "Not turning. Expiry, offline alerts and the weekly report are not running.",
+        code="stopped", values={"minutes": age // 60},
     )
 
 
@@ -76,6 +83,7 @@ def _agent_intake():
             "in this process" if connected else "separate service",
             "No AGENT_HEALTH_URL set, so the intake cannot be probed from here."
             if not connected else "The console process also accepts agent reports.",
+            code="in_process" if connected else "not_probed",
         )
     try:
         with urllib.request.urlopen(url, timeout=2) as response:
@@ -87,22 +95,27 @@ def _agent_intake():
         "answering" if ok else "no answer",
         "Agent reports and heartbeats reach the console." if ok
         else "The intake did not answer its health check. Agents cannot report until it does.",
+        code="answering" if ok else "no_answer",
     )
 
 
 def _agents():
     total = db.q("SELECT COUNT(*) AS c FROM devices", one=True)["c"]
     if not total:
-        return _card("agents", "warn", "none enrolled", "Enroll a file server to start reporting.")
+        return _card("agents", "warn", "none enrolled", "Enroll a file server to start reporting.",
+                     code="none_enrolled")
     cutoff = audit.since(_offline_seconds())
     online = db.q("SELECT COUNT(*) AS c FROM devices WHERE last_seen >= ?", (cutoff,), one=True)["c"]
     offline = total - online
     if not offline:
-        return _card("agents", "ok", f"{online} of {total}", "Every enrolled agent reported recently.")
+        return _card("agents", "ok", f"{online} of {total}", "Every enrolled agent reported recently.",
+                     code="all_reporting", values={"online": online, "total": total})
     state = "warn" if online else "bad"
     return _card(
         "agents", state, f"{online} of {total}",
         f"{offline} agent(s) have not reported within {_offline_seconds()} s.",
+        code="some_offline",
+        values={"offline": offline, "online": online, "total": total, "seconds": _offline_seconds()},
     )
 
 
@@ -113,14 +126,16 @@ def _commands():
     )
     pending = rows["c"]
     if not pending:
-        return _card("commands", "ok", "empty", "No command is waiting for an agent.")
+        return _card("commands", "ok", "empty", "No command is waiting for an agent.", code="empty")
     age = _age_seconds(rows["oldest"]) or 0
     if age > STUCK_COMMAND:
         return _card(
             "commands", "warn", f"{pending} waiting",
             f"Oldest has waited {age // 60} min. The agent may not be collecting commands.",
+            code="stuck", values={"pending": pending, "minutes": age // 60},
         )
-    return _card("commands", "ok", f"{pending} waiting", "Agents collect these on their next heartbeat.")
+    return _card("commands", "ok", f"{pending} waiting", "Agents collect these on their next heartbeat.",
+                 code="waiting", values={"pending": pending})
 
 
 def _storage():
@@ -136,6 +151,7 @@ def _storage():
     return _card(
         "storage", state, f"{_gb(usage.free)} GB free",
         f"{free_pct}% of the volume holding {path} is free.",
+        code="free", values={"percent": free_pct, "path": path},
     )
 
 

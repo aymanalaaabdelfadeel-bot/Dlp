@@ -1315,8 +1315,10 @@ function Overview({ session }: { session: any }) {
                   <span className={`health-dot ${card.state}`} />
                   {t(...(HEALTH_TITLES[card.key] || [card.key, card.key]))}
                 </div>
-                <div className="health-value">{card.value}</div>
-                <p>{card.detail}</p>
+                <div className="health-value">
+                  <bdi dir="auto">{card.value}</bdi>
+                </div>
+                <p>{healthDetail(card, t)}</p>
               </div>
             ))}
           </div>
@@ -1588,6 +1590,70 @@ function ringLabel(value: string, t: (en: string, ar?: string) => string) {
 }
 
 /** The role sentence an agent reports is English; the console says the same thing in Arabic. */
+// The status tile's sentence is written here, not by the API, so an Arabic tile carries Arabic.
+function healthDetail(card: Row, t: (en: string, ar?: string) => string) {
+  const v = card.values || {};
+  switch (card.code) {
+    case "unreachable":
+      return t("The console cannot run a test query against the database.", "لا تستطيع اللوحة تنفيذ استعلام تجريبي على قاعدة البيانات.");
+    case "answering":
+      return card.key === "agent_intake"
+        ? t("Agent reports and heartbeats reach the console.", "تقارير الوكلاء ونبضاتهم تصل إلى اللوحة.")
+        : t(`Answering a test query.`, "تستجيب لاستعلام تجريبي.");
+    case "never_reported":
+      return t(
+        "No heartbeat recorded. Start the worker task; expiry, alerts and the weekly report ride it.",
+        "لا نبضة مسجلة. شغّل مهمة العامل، فعليها تعمل مدة الاحتفاظ والتنبيهات والتقرير الأسبوعي.",
+      );
+    case "running":
+      return t(
+        "Expiry, alerts and the weekly report are running.",
+        "مدة الاحتفاظ والتنبيهات والتقرير الأسبوعي تعمل.",
+      );
+    case "late":
+      return t("Late by more than two rounds. Check the worker task.", "متأخرة أكثر من دورتين. تحقق من مهمة العامل.");
+    case "stopped":
+      return t(
+        "Not turning. Expiry, offline alerts and the weekly report are not running.",
+        "متوقفة. لا تعمل مدة الاحتفاظ ولا تنبيهات الانقطاع ولا التقرير الأسبوعي.",
+      );
+    case "in_process":
+      return t("The console process also accepts agent reports.", "عملية اللوحة نفسها تستقبل تقارير الوكلاء.");
+    case "not_probed":
+      return t("No AGENT_HEALTH_URL set, so the intake cannot be probed from here.", "لم يُضبط AGENT_HEALTH_URL، فلا يمكن فحص الاستقبال من هنا.");
+    case "no_answer":
+      return t(
+        "The intake did not answer its health check. Agents cannot report until it does.",
+        "لم يستجب الاستقبال لفحص الحالة. لا يمكن للوكلاء إرسال تقاريرهم قبل ذلك.",
+      );
+    case "none_enrolled":
+      return t("Enroll a file server to start reporting.", "سجّل خادم ملفات لبدء استقبال التقارير.");
+    case "all_reporting":
+      return t("Every enrolled agent reported recently.", "كل وكيل مسجل أرسل تقريره حديثاً.");
+    case "some_offline":
+      return t(
+        `${v.offline} agent(s) have not reported within ${v.seconds} s.`,
+        `${v.offline} وكيلاً لم يرسل تقريره خلال ${v.seconds} ثانية.`,
+      );
+    case "empty":
+      return t("No command is waiting for an agent.", "لا أمر في انتظار وكيل.");
+    case "stuck":
+      return t(
+        `Oldest has waited ${v.minutes} min. The agent may not be collecting commands.`,
+        `أقدم أمر ينتظر ${v.minutes} دقيقة. قد لا يجمع الوكيل الأوامر.`,
+      );
+    case "waiting":
+      return t("Agents collect these on their next heartbeat.", "يجمعها الوكلاء في أول نبضة قادمة.");
+    case "free":
+      return t(
+        `${v.percent}% of the volume holding ${v.path} is free.`,
+        `${v.percent}% من مساحة القرص الذي يحتوي ${v.path} فارغة.`,
+      );
+    default:
+      return card.detail;
+  }
+}
+
 function monitoringText(message: string | null | undefined, t: (en: string, ar?: string) => string) {
   const known: Record<string, string> = {
     "Windows inventory and configured SMB audit scope.":
