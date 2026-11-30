@@ -28,6 +28,7 @@ $UsbFile = Join-Path $Dir 'usb-before.json'
 $LogFile = Join-Path $Dir 'agent.log'
 $UsageStateFile = Join-Path $Dir 'usage-state.json'
 $ShadowStateFile = Join-Path $Dir 'shadow-state.json'
+$RemovableStateFile = Join-Path $Dir 'removable-state.json'
 $UsageTaskFile = Join-Path $Dir 'usage-task.json'
 $Device = $env:COMPUTERNAME
 $script:Folders = @()
@@ -204,6 +205,41 @@ function Check-ShadowCopies {
   }
   @{ count=$count; at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } |
     ConvertTo-Json | Set-Content $ShadowStateFile -Encoding UTF8
+}
+
+function Send-Removable($volume, $label, $serial) {
+  # The console keeps the volumes it has seen per machine, so a drive that appears is news once
+  # rather than every ten seconds. Files landing on it are counted on the console side.
+  try {
+    Send '/api/agent/removable' @{ volume=$volume; label=$label; serial=$serial } | Out-Null
+    Write-AgentLog "removable volume reported: $volume $label"
+  } catch {
+    Write-AgentLog "removable report failed ($volume): $($_.Exception.Message)"
+  }
+}
+
+function Check-RemovableMedia {
+  # A stick on a file server is either maintenance or the files leaving. Only enumeration happens
+  # here: no scan, no copy, nothing written to the drive.
+  try {
+    $drives = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2' -ErrorAction Stop)
+  } catch {
+    Write-AgentLog "removable media check failed: $($_.Exception.Message)"
+    return
+  }
+  $seen = @()
+  if (Test-Path $RemovableStateFile) {
+    try { $seen = @((Get-Content $RemovableStateFile -Raw | ConvertFrom-Json).volumes) } catch { $seen = @() }
+  }
+  $current = @()
+  foreach ($drive in $drives) {
+    $key = "$($drive.DeviceID)|$($drive.VolumeSerialNumber)"
+    $current += $key
+    if ($seen -notcontains $key) {
+      Send-Removable $drive.DeviceID ([string]$drive.VolumeName) ([string]$drive.VolumeSerialNumber)
+    }
+  }
+  @{ volumes = $current } | ConvertTo-Json | Set-Content $RemovableStateFile -Encoding UTF8
 }
 
 function Maybe-Start-UsageScan {
@@ -480,6 +516,7 @@ while ($true) {
     Flush-Result
     if ($tick % 3 -eq 0) { Refresh-Config }
     Heartbeat
+    if ($tick % 3 -eq 0) { Check-RemovableMedia }
     if ($Role -eq 'fileserver') {
       if ($tick % 3 -eq 0) { Forward-Events }
       if ($tick % 360 -eq 0) { Probe }

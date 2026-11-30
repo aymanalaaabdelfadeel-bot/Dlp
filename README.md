@@ -139,6 +139,25 @@ decides when the console shows a machine offline, so the page and the mail never
 monitor agent heartbeats every 10 seconds so a 30-second threshold does not flap; the recovery worker
 heartbeats every 5 seconds.
 
+## Removable drives
+
+A stick plugged into a file server is either a maintenance job or the files leaving the hospital.
+Settings -> **Removable drives** covers both halves:
+
+- **Connection**: the agent enumerates removable volumes (`Win32_LogicalDisk`, drive type 2) every
+  thirty seconds and reports a volume the console has not seen on that machine. A new serial in the
+  same drive letter is a new drive, so swapping sticks is not hidden behind `E:`.
+- **Copy**: file events whose path lands on a volume the agent reported as removable are counted per
+  account, and a copy of `min_files` (5 by default) inside the window (10 minutes) is reported.
+
+Both are alerts, never blocks, and both travel the same channels as a burst: console, email, and
+WhatsApp when that is switched on. Expected drives (label, serial or letter) and expected accounts
+(`svc-veeam`) are allowlists, and a per-drive cooldown keeps one copy from producing four messages.
+
+The honest limit: connection alerts need nothing beyond the agent, but copy counting needs the drive
+inside the agent's watched paths. A stick nobody added to the monitored folders is reported when it
+appears and its contents are not counted - the message says which half fired.
+
 ## After-hours access
 
 A burst is loud; an account reading two hundred patient files at 3 AM is quiet. Settings ->

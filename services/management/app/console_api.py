@@ -652,6 +652,32 @@ def whatsapp_test():
     return jsonify(result, recent=whatsapp.recent(20))
 
 
+@console.get("/removable")
+@requires("approver")
+def removable_get():
+    from . import removable
+
+    return jsonify(
+        settings=removable.current(),
+        devices=removable.devices(20),
+        recent=removable.recent(10),
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/removable")
+@requires("approver")
+def removable_save():
+    from . import removable
+
+    try:
+        settings = removable.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
 @console.get("/afterhours")
 @requires("approver")
 def afterhours_get():

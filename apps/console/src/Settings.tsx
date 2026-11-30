@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Save,
   CalendarClock,
+  HardDrive,
   ShieldOff,
   Send,
   ShieldAlert,
@@ -2171,6 +2172,258 @@ function AfterHoursPanel() {
   );
 }
 
+const REMOVABLE_DEFAULTS = {
+  enabled: true,
+  alert_on_connect: true,
+  min_files: 5,
+  window_minutes: 10,
+  cooldown_minutes: 60,
+  allow_devices_text: "",
+  allow_accounts_text: "",
+};
+
+/** Removable drives: the shortest way out of a hospital with a patient list. */
+function RemovablePanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>(REMOVABLE_DEFAULTS);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/removable");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        alert_on_connect: result.settings.alert_on_connect,
+        min_files: result.settings.min_files,
+        window_minutes: result.settings.window_minutes,
+        cooldown_minutes: result.settings.cooldown_minutes,
+        allow_devices_text: (result.settings.allow_devices || []).join("\n"),
+        allow_accounts_text: (result.settings.allow_accounts || []).join("\n"),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/removable", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: form.enabled,
+          alert_on_connect: form.alert_on_connect,
+          min_files: Number(form.min_files),
+          window_minutes: Number(form.window_minutes),
+          cooldown_minutes: Number(form.cooldown_minutes),
+          allow_devices: String(form.allow_devices_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+          allow_accounts: String(form.allow_accounts_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+        }),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setNotice("Removable-media settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const recent = data?.recent || [];
+  const devices = data?.devices || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Removable drives</h2>
+          <p>
+            A stick plugged into a file server, and files landing on it. The agent reports the drive
+            the moment it appears; the console counts what is copied to it.
+          </p>
+        </div>
+        <HardDrive size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Watch removable drives</span>
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.alert_on_connect)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, alert_on_connect: e.target.checked })}
+          />
+          <span>Report a drive the moment it is plugged in</span>
+        </label>
+        <div className="inline-row">
+          <label>
+            <span>Files before a copy is reported</span>
+            <input
+              type="number"
+              min={1}
+              value={form.min_files}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, min_files: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Counted over (minutes)</span>
+            <input
+              type="number"
+              min={1}
+              value={form.window_minutes}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, window_minutes: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Repeat at most every (minutes)</span>
+            <input
+              type="number"
+              min={15}
+              value={form.cooldown_minutes}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, cooldown_minutes: e.target.value })}
+            />
+          </label>
+        </div>
+        <label>
+          <span>Expected drives, one per line (label, serial or letter)</span>
+          <textarea
+            rows={2}
+            placeholder="IT-BACKUP
+E:"
+            value={form.allow_devices_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, allow_devices_text: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>Accounts allowed to copy to a drive, one per line</span>
+          <textarea
+            rows={2}
+            placeholder="NILEHOPE\svc-veeam"
+            value={form.allow_accounts_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, allow_accounts_text: e.target.value })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save removable-media settings
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          Plugging a drive in is reported by the agent within ten seconds. Counting what is copied
+          needs the drive inside the agent's watched paths; without that, the connection is still
+          reported and the copy is not.
+        </p>
+      </form>
+      {devices.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 16 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>SERVER</th>
+                <th>DRIVE</th>
+                <th>LABEL</th>
+                <th>SERIAL</th>
+                <th>FIRST SEEN</th>
+                <th>LAST SEEN</th>
+              </tr>
+            </thead>
+            <tbody>
+              {devices.map((row: Row) => (
+                <tr key={row.id}>
+                  <td>{row.device}</td>
+                  <td>{row.volume}</td>
+                  <td>{row.label || "—"}</td>
+                  <td className="text-muted">{row.serial || "—"}</td>
+                  <td className="text-muted nowrap">{clock(row.first_seen)}</td>
+                  <td className="text-muted nowrap">{clock(row.last_seen)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {recent.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>WHEN</th>
+                <th>SERVER</th>
+                <th>WHAT WAS SEEN</th>
+                <th>NOTIFIED</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((row: Row) => (
+                <tr key={row.id}>
+                  <td className="text-muted nowrap">{clock(row.ts)}</td>
+                  <td>{row.device}</td>
+                  <td>{row.detail}</td>
+                  <td className="text-muted">{row.notified}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ScanPanel() {
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
@@ -2862,6 +3115,8 @@ export default function Settings({ session }: { session: any }) {
       <WhatsAppPanel />
 
       <AfterHoursPanel />
+
+      <RemovablePanel />
 
       <CanaryPanel />
 

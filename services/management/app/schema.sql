@@ -150,3 +150,21 @@ CREATE TABLE IF NOT EXISTS afterhours_state (
   id {PK}, device VARCHAR(63) NOT NULL, account VARCHAR(160) NOT NULL,
   alerted_at VARCHAR(40) NOT NULL, files INTEGER NOT NULL DEFAULT 0,
   detail VARCHAR(300) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS removable_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 1, alert_on_connect INTEGER NOT NULL DEFAULT 1,
+  min_files INTEGER NOT NULL DEFAULT 5, window_minutes INTEGER NOT NULL DEFAULT 10,
+  cooldown_minutes INTEGER NOT NULL DEFAULT 60, allow_devices TEXT NOT NULL DEFAULT '',
+  allow_accounts TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS removable_devices (
+  id {PK}, device VARCHAR(63) NOT NULL, volume VARCHAR(8) NOT NULL,
+  label VARCHAR(64) NOT NULL DEFAULT '', serial VARCHAR(64) NOT NULL DEFAULT '',
+  first_seen VARCHAR(40) NOT NULL, last_seen VARCHAR(40) NOT NULL,
+  present INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS removable_writes (
+  id {PK}, ts VARCHAR(40) NOT NULL, device VARCHAR(63) NOT NULL, volume VARCHAR(8) NOT NULL,
+  account VARCHAR(160) NOT NULL DEFAULT '', file VARCHAR(400) NOT NULL DEFAULT '',
+  action VARCHAR(40) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS removable_state (
+  id {PK}, device VARCHAR(63) NOT NULL, volume VARCHAR(8) NOT NULL,
+  alerted_at VARCHAR(40) NOT NULL, detail VARCHAR(300) NOT NULL DEFAULT '');

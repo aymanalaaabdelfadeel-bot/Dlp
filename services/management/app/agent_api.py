@@ -332,9 +332,11 @@ def events(dev):
             }
         )
 
-    from . import canary, signals
+    from . import canary, removable, signals
 
     signals.inspect_events(dev["hostname"], prepared)
+    # A path on a volume the agent told us is removable is a copy to a stick, not a share edit.
+    removable.inspect_events(dev["hostname"], prepared)
     for event in prepared:
         if canary.touched(dev["hostname"], event["path"], event["user"]):
             signals.record(
@@ -397,6 +399,19 @@ def signal(dev):
 
     try:
         result = signals.record(dev["hostname"], _body())
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(result)
+
+
+@api.post("/removable")
+@agent_required
+def removable_media(dev):
+    """The agent reports a removable volume it can see. The console decides if that is news."""
+    from . import removable
+
+    try:
+        result = removable.connect(dev["hostname"], _body())
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(result)
