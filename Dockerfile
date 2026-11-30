@@ -1,6 +1,9 @@
 FROM python:3.12-alpine
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app
 WORKDIR /app
+# Pango and HarfBuzz shape the Arabic in the GAHAR pack, and the Noto Arabic faces are the fonts it
+# is set in: without them the console's PDF comes out as empty boxes.
+RUN apk add --no-cache pango harfbuzz font-noto-arabic ttf-dejavu
 COPY requirements.container.txt ./
 RUN pip install --no-cache-dir -r requirements.container.txt && adduser -D -u 10001 appuser
 COPY --chown=appuser:appuser services/management/app ./app

@@ -1,7 +1,7 @@
 """The OVR sheet: one page per alert, and the reference that ties it to the quality file."""
 
 import pytest
-from app import audit, db, gahar, gahar_pdf, ovr
+from app import audit, db, gahar, gahar_doc, ovr
 
 
 @pytest.fixture(autouse=True)
@@ -69,8 +69,7 @@ def test_the_pack_carries_the_ovr_reference(app):
     assert 'OVR' in headings
     assert any(row[-1] == 'OVR-2026-014' for row in rows)
     assert 'OVR reference' in section['source']
-    body = gahar_pdf.build(data)
-    assert b'OVR-2026-014' in body
+    assert 'OVR-2026-014' in gahar_doc.html(data)
 
 
 def test_the_console_saves_the_reference_and_prints_the_sheet(app, client):

@@ -1,7 +1,7 @@
 """Retention: forever by default, a long period only where no record is held."""
 
 import pytest
-from app import db, gahar, gahar_pdf, retention
+from app import db, gahar, gahar_doc, retention
 
 
 @pytest.fixture(autouse=True)
@@ -80,8 +80,7 @@ def test_the_pack_states_the_policy_and_where_copies_live(app):
     assert 'keeps every recovery copy without a disposal date' in section['source']
     assert 'console keeps only their metadata' in section['source']
     assert 'No off-site copy is switched on' in section['source']
-    body = gahar_pdf.build(data)
-    assert b'RETENTION' in body
+    assert 'مدة الاحتفاظ' in gahar_doc.html(data)
 
 
 def test_the_console_saves_the_policy_and_refuses_a_short_period(app, client):

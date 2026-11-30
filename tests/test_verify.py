@@ -1,7 +1,7 @@
 """Scheduled restore verification: the calendar, the queue, the log, and the pack."""
 
 import pytest
-from app import audit, db, gahar, gahar_pdf, verify
+from app import audit, db, gahar, gahar_doc, verify
 
 
 @pytest.fixture(autouse=True)
@@ -98,8 +98,7 @@ def test_the_pack_and_the_test_summary_page_carry_it(app):
     kinds = {kind['name']: kind for kind in data['tests']['kinds']}
     assert kinds['Restore verification']['runs'] == 1
     assert kinds['Restore verification']['passed'] == 1
-    body = gahar_pdf.build(data)
-    assert b'Restore verification' in body
+    assert 'التحقق من الاسترجاع' in gahar_doc.html(data)
 
 
 def test_the_console_runs_one_and_reads_the_log(app, client):

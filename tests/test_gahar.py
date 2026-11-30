@@ -1,7 +1,7 @@
 """The GAHAR evidence pack: what it counts, what it refuses, and that it produces a real PDF."""
 
 import pytest
-from app import audit, db, gahar, gahar_pdf
+from app import audit, db, gahar, gahar_doc, gahar_pdf
 
 
 @pytest.fixture(autouse=True)
@@ -130,9 +130,10 @@ def test_the_numbers_come_from_the_record(app):
 def test_a_quiet_period_still_makes_a_pack(app):
     data = gahar.evidence()
     body = gahar_pdf.build(data)
-    assert body.startswith(b'%PDF-1.4')
-    assert b'/Count 13' in body  # cover + ten standards + test summary + closing page
-    assert b'Nothing recorded in this period.' in body
+    page = gahar_doc.html(data)
+    assert body.startswith(b'%PDF')
+    assert page.count('class="page ') == 13  # cover + ten standards + test summary + closing page
+    assert 'لا توجد سجلات في هذه الفترة.' in page
 
 
 def test_the_pack_prints_the_policy_reference(app):
@@ -140,9 +141,9 @@ def test_the_pack_prints_the_policy_reference(app):
         {'hospital_name': 'Nile of Hope Hospital', 'policy_refs': ['IMT.05=QM-07'], 'period_days': 30},
         'admin',
     )
-    body = gahar_pdf.build(gahar.evidence())
-    assert b'Hospital policy reference: QM-07' in body
-    assert b'not entered for this standard' in body
+    page = gahar_doc.html(gahar.evidence())
+    assert 'QM-07' in page
+    assert 'لم يُدخل مرجع سياسة لهذا المعيار' in page
 
 
 def test_the_hospital_name_reaches_the_pack(app):
@@ -150,9 +151,9 @@ def test_the_hospital_name_reaches_the_pack(app):
         {'hospital_name': 'Nile of Hope Hospital - Alexandria', 'policy_refs': [], 'period_days': 7},
         'admin',
     )
-    body = gahar_pdf.build(gahar.evidence())
-    assert b'Nile of Hope Hospital - Alexandria' in body
-    assert b'GAHAR evidence pack' in body
+    page = gahar_doc.html(gahar.evidence())
+    assert 'Nile of Hope Hospital - Alexandria' in page
+    assert 'حزمة أدلة الاعتماد' in page
 
 
 def test_taking_the_pack_is_audited(app):
@@ -195,7 +196,7 @@ def test_the_console_previews_and_downloads_it(app, client):
     pdf = client.get('/api/console/gahar/pdf?days=90')
     assert pdf.status_code == 200
     assert pdf.mimetype == 'application/pdf'
-    assert pdf.data.startswith(b'%PDF-1.4')
+    assert pdf.data.startswith(b'%PDF')
     assert 'attachment; filename="gahar-evidence-' in pdf.headers['Content-Disposition']
 
 
@@ -227,9 +228,9 @@ def test_all_twelve_policy_codes_are_known_and_the_pack_says_which_it_answers(ap
                                                  'EHA-IMT-12']
     assert len(settings['policy_set']['elsewhere']) == 5
     assert 'EHA-IMT-01' in settings['policy_set']['elsewhere']
-    body = gahar_pdf.build(gahar.evidence())
-    assert b'EHA-IMT-05' in body
-    assert b'EHA-IMT-01' in body
+    page = gahar_doc.html(gahar.evidence())
+    assert 'EHA-IMT-05' in page
+    assert 'EHA-IMT-01' in page
 
 
 def test_the_hospital_can_overwrite_a_prefilled_reference(app):
@@ -260,9 +261,9 @@ def test_the_failures_are_on_the_backup_page(app):
     assert metrics['Restores that failed'] == '1'
     # One enrolled machine, still reporting: nothing silent.
     assert metrics['Machines silent now'] == '0'
-    body = gahar_pdf.build(data)
-    assert b'COPIES THAT FAILED' in body
-    assert b'MACHINES SILENT NOW' in body
+    page = gahar_doc.html(data)
+    assert 'نسخ فاشلة' in page
+    assert 'أجهزة صامتة الآن' in page
 
 
 def test_imt10_and_the_test_summary_page(app):
@@ -282,10 +283,10 @@ def test_imt10_and_the_test_summary_page(app):
     kinds = {kind['name']: kind for kind in data['tests']['kinds']}
     assert kinds['Alarm chain (fire drill)']['runs'] == 1
     assert data['tests']['runs'][0]['result'] == 'pass'
-    body = gahar_pdf.build(data)
-    assert b'Test summary' in body
-    assert b'TESTS AND HOW OFTEN THEY RAN' in body
-    assert b'does not prove that a restore brings real bytes back' in body
+    page = gahar_doc.html(data)
+    assert 'ملخص الاختبارات المنفذة' in page
+    assert 'الاختبارات المنفذة في الفترة' in page
+    assert 'النسخة التي لم تُسترجع قط تبقى وعداً لا دليلاً' in page
 
 
 def test_the_test_summary_page_says_not_run_rather_than_nothing(app):
@@ -293,5 +294,5 @@ def test_the_test_summary_page_says_not_run_rather_than_nothing(app):
     kinds = {kind['name']: kind for kind in data['tests']['kinds']}
     assert kinds['Alarm chain (fire drill)']['runs'] == 0
     assert kinds['Restore verification']['runs'] == 0
-    body = gahar_pdf.build(data)
-    assert b'not run' in body
+    page = gahar_doc.html(data)
+    assert 'لم يُنفَّذ' in page

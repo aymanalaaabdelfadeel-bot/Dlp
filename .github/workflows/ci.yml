@@ -47,7 +47,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r requirements.txt pytest ruff
+      - name: Pango and the Arabic fonts the pack is set in
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libcairo2 libgdk-pixbuf-2.0-0 fonts-noto-core
+      - run: pip install -r requirements.txt pytest ruff weasyprint
       - run: python -m pytest -q
       - run: ruff check services tests deploy/windows scripts
       - uses: actions/setup-node@v4
@@ -113,6 +115,15 @@ jobs:
           esac
           docker logs console | tail -20
           docker rm -f console
+      - name: The backend image can print an Arabic page
+        run: |
+          docker run --rm --entrypoint python fileguard-backend:ci -c "
+          import glob, sys
+          from weasyprint import HTML
+          body = HTML(string='<html dir=rtl lang=ar><body style=\"font-family:\'Noto Naskh Arabic\'\">حزمة أدلة الاعتماد</body></html>').write_pdf()
+          fonts = glob.glob('/usr/share/fonts/**/*Arabic*', recursive=True) + glob.glob('/usr/share/fonts/**/*Naskh*', recursive=True)
+          print('pdf bytes', len(body), 'arabic font files', len(fonts))
+          sys.exit(0 if body.startswith(b'%PDF') and fonts else 1)"
       - name: Smoke the backend image starts with no root filesystem writes
         run: |
           set -euo pipefail

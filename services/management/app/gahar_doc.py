@@ -15,7 +15,6 @@ surveyor's.
 """
 
 import os
-from datetime import datetime, timezone
 from html import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -230,8 +229,8 @@ h1, h2, h3, h4, .kufi { font-family: "Noto Kufi Arabic"; font-weight: 500; line-
                     white-space: nowrap }
 .cover .note { background: #faf5f8; border-right: 1.2mm solid #991a5f; padding: 6mm 7mm; font-size: 10pt }
 .cover .note b { font-family: "Noto Kufi Arabic"; font-weight: 500 }
-.cover .foot { position: absolute; left: 20mm; right: 20mm; bottom: 22mm; padding-top: 4mm;
-                border-top: 1px solid #e4dfe3; font-size: 8.5pt; color: #6d6a70; }
+.cover .foot { position: absolute; left: 20mm; right: 58mm; bottom: 26mm; padding-top: 4mm;
+                border-top: 1px solid #e4dfe3; font-size: 9pt; color: #6d6a70; }
 .cover .mark { position: absolute; right: 20mm; bottom: 18mm; width: 26mm; }
 .cover .mark img { width: 100%; }
 
@@ -378,7 +377,6 @@ def _logo_uri():
 def _cover(data, standards):
     period_from = data["since"][:10]
     generated = data["generated"]
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     mark = _logo_uri()
     mark_html = f'<div class="mark"><img src="{mark}"></div>' if mark else ""
     return f"""
@@ -402,8 +400,7 @@ def _cover(data, standards):
       وحيث يطلب المعيار ما لا يستطيع FileGuard إظهاره، تقول صفحة الختام ذلك صراحة، بدلاً من أن يُكتشف
       في الزيارة.
     </div>
-    <div class="foot">أُعدّت من سجلات FileGuard في {escape(stamp)} · هذه الحزمة لا تُعدّل الأرقام ولا
-    تُصدر حكماً على المعايير.</div>
+    <div class="foot">أُعدّت من سجلات FileGuard، ولا تُصدر حكماً على المعايير.</div>
     {mark_html}
   </div>
 </section>"""
@@ -656,7 +653,19 @@ def html(data):
 
 
 def build(data):
-    """Return the pack as PDF bytes."""
-    from weasyprint import HTML
+    """Return the pack as PDF bytes.
+
+    WeasyPrint is what shapes the Arabic and embeds the fonts. It is installed in the console image
+    (see Dockerfile) and needs Pango and the Noto Arabic faces; a native Windows console without the
+    GTK runtime cannot print the pack, so the error says that instead of failing with an ImportError.
+    """
+    try:
+        from weasyprint import HTML
+    except (ImportError, OSError) as exc:  # pragma: no cover - depends on the machine
+        raise RuntimeError(
+            "Printing the GAHAR pack needs WeasyPrint with Pango and the Noto Arabic fonts. "
+            "The Docker console image has both; a native Windows console needs the GTK runtime. "
+            f"({exc})"
+        ) from exc
 
     return HTML(string=html(data), base_url=HERE).write_pdf()
