@@ -1,7 +1,7 @@
 """Audit export: the CSV, the PDF, the filters, and the record the export itself leaves."""
 
 import pytest
-from app import audit, audit_export, db
+from app import audit, audit_doc, audit_export, db
 from werkzeug.security import generate_password_hash
 
 PASSWORD = 'TestPassword123!'
@@ -90,11 +90,11 @@ def test_the_pdf_is_a_real_pdf_with_a_page_for_every_chunk(app):
         add_entry(f'actor{index}', 'login', f'target-{index}')
     body, mimetype, filename, count = audit_export.export({'format': 'pdf'}, 'admin')
     assert mimetype == 'application/pdf' and filename.endswith('.pdf')
-    assert body.startswith(b'%PDF-1.4') and body.rstrip().endswith(b'%%EOF')
-    assert b'/Type /Catalog' in body and b'/Type /Page' in body
-    assert b'Nile of Hope Hospital' in body and b'FileGuard audit trail' in body
-    assert b'REFUSED OR FAILED' in body
-    assert b'Page 2 of 5' in body  # cover, then four pages of entries at this size
+    assert body.startswith(b'%PDF') and body.rstrip().endswith(b'%%EOF')
+    page = audit_doc.html(audit_export.rows(audit_export.filters({'format': 'pdf'})))
+    assert 'سجل التدقيق' in page and 'مستشفى نيل الأمل' in page
+    assert page.count('class="day"') >= 1  # the entries are grouped day by day
+    assert 'مرفوض أو فاشل' in page
     assert count == 120
 
 
@@ -126,7 +126,7 @@ def test_an_approver_gets_the_file_over_the_api(app, client):
 
     pdf = client.get('/api/console/audit/export?format=pdf', headers=headers)
     assert pdf.status_code == 200
-    assert pdf.data.startswith(b'%PDF-1.4')
+    assert pdf.data.startswith(b'%PDF')
     assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='audit.export'", one=True)['c'] == 2
 
 
@@ -170,11 +170,13 @@ def test_the_export_carries_the_source_columns(app):
     assert header == 'id,ts,actor,source_machine,source_ip,action,target,outcome'
     assert 'IT-LAPTOP01' in body.decode() and '10.20.9.51' in body.decode()
     pdf, _, _, _ = audit_export.export({'format': 'pdf'}, 'admin')
-    assert b'FROM \\(MACHINE\\)' in pdf and b'FROM \\(IP\\)' in pdf
+    page = audit_doc.html(audit_export.rows(audit_export.filters({'format': 'pdf'})))
+    assert 'IT-LAPTOP01' in page and '10.20.9.51' in page
+    assert 'الجهاز' in page and 'عنوان IP' in page
 
 
-def test_the_pdf_leads_with_charts_when_activity_exists(app):
-    from app import audit_export
+def test_the_register_groups_the_entries_by_day(app):
+    from app import audit_doc, audit_export
 
     rows = [
         {'id': 2, 'ts': '2026-11-29T10:00:00Z', 'actor': 'admin', 'source_machine': 'IT-LAPTOP01',
@@ -182,10 +184,14 @@ def test_the_pdf_leads_with_charts_when_activity_exists(app):
     ]
     charts = {'daily': [{'label': '2026-11-28', 'value': 0}, {'label': '2026-11-29', 'value': 412}],
               'accounts': [{'label': 'NILEHOPE\\ahmed', 'value': 812}]}
+    rows.append(
+        {'id': 3, 'ts': '2026-11-30T08:00:00Z', 'actor': 'mona', 'source_machine': 'HOSP-CONSOLE',
+         'source_ip': '10.20.9.52', 'action': 'settings.save', 'target': 'backup window',
+         'outcome': 'allowed'}
+    )
+    page = audit_doc.html(rows, '2026-11-23', '2026-11-30')
+    assert page.count('class="day"') == 2, 'one block per day, each with its own count'
+    assert '29 نوفمبر 2026' in page and '30 نوفمبر 2026' in page
+    # The charts argument is still accepted and changes nothing: the summary counts the records.
     body = audit_export.pdf_bytes(rows, '2026-11-23', '2026-11-30', charts)
-    assert b'/Count 3' in body, 'cover, charts, then the entries'
-    assert b'Activity in the period' in body
-    assert b'Files deleted per day' in body and b'Busiest accounts by files deleted' in body
-    # Without any activity there is no empty chart page to read through.
-    plain = audit_export.pdf_bytes(rows, '2026-11-23', '2026-11-30', {'daily': [], 'accounts': []})
-    assert b'/Count 2' in plain
+    assert body.startswith(b'%PDF')

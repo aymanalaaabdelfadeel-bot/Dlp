@@ -309,67 +309,14 @@ def _per_table_page(first):
 
 
 def pdf_bytes(records, start=None, end=None, charts=None):
-    """Cover, then the charts, then the entries in readable groups. Page numbers on every page."""
-    chunks, remaining, first = [], list(records), True
-    while True:
-        capacity = _per_table_page(first)
-        chunks.append(remaining[:capacity])
-        remaining = remaining[capacity:]
-        first = False
-        if not remaining:
-            break
-    daily = (charts or {}).get("daily") or []
-    accounts = (charts or {}).get("accounts") or []
-    has_charts = bool(daily or accounts)
-    total = 1 + (1 if has_charts else 0) + len(chunks)
-    streams = [(1, _cover(start, end, records))]
-    offset = 0
-    if has_charts:
-        streams.append((2, _chart_page(daily, accounts, 2, total, start, end)))
-        offset = 1
-    for index, chunk in enumerate(chunks, start=1):
-        number = index + 1 + offset
-        streams.append(
-            (number, _table_page(chunk, number, total, index == 1, start, end))
-        )
-    # Streams take 5, 7, 9...; each page object follows its own stream.
-    page_ids = [5 + 2 * index + 1 for index in range(len(streams))]
-    objects = [
-        "<< /Type /Catalog /Pages 2 0 R >>",
-        f"<< /Type /Pages /Kids [{' '.join(f'{pid} 0 R' for pid in page_ids)}] /Count {len(page_ids)} >>",
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
-    ]
-    out = io.BytesIO()
-    out.write(b"%PDF-1.4\n")
-    offsets = {}
-    body = io.BytesIO()
+    """The register, set as a document. The drawing lives in :mod:`audit_doc`.
 
-    def write_object(number, text):
-        offsets[number] = out.tell() + body.tell()
-        body.write(f"{number} 0 obj\n{text}\nendobj\n".encode("latin-1", "replace"))
+    ``charts`` is still accepted so callers did not have to change; the summary page now counts the
+    records it was given, which is the same evidence and one source fewer.
+    """
+    from . import audit_doc
 
-    for index, text in enumerate(objects, start=1):
-        write_object(index, text)
-    for stream_index, (_, content) in enumerate(streams):
-        number = 5 + 2 * stream_index
-        write_object(
-            number,
-            f"<< /Length {len(content.encode('latin-1', 'replace'))} >>\nstream\n{content}\nendstream",
-        )
-        write_object(
-            number + 1,
-            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_W} {PAGE_H}] "
-            f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {number} 0 R >>",
-        )
-    out.write(body.getvalue())
-    xref = out.tell()
-    count = max(offsets) + 1
-    out.write(f"xref\n0 {count}\n0000000000 65535 f \n".encode())
-    for number in range(1, count):
-        out.write(f"{offsets[number]:010d} 00000 n \n".encode())
-    out.write(f"trailer\n<< /Size {count} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
-    return out.getvalue()
+    return audit_doc.build(records, start, end)
 
 
 def export(payload, actor):
