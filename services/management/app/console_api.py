@@ -906,6 +906,27 @@ def drill_run():
     return jsonify(run=run)
 
 
+@console.get("/offsite")
+@requires("approver")
+def offsite_get():
+    from . import offsite
+
+    return jsonify(offsite.current(), can_edit=True,
+                   environment=current_app.config["CONSOLE_ENVIRONMENT"])
+
+
+@console.post("/offsite")
+@requires("admin")
+def offsite_save():
+    from . import offsite
+
+    try:
+        settings = offsite.save(request.get_json(silent=True) or {}, session["admin"])
+    except (ValueError, TypeError) as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings)
+
+
 @console.get("/lockdown")
 @requires("approver")
 def lockdown_get():

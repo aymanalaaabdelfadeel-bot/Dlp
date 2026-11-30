@@ -220,7 +220,10 @@ def heartbeat(dev):
 
     if reported_version is not None:
         record_applied(dev["id"], reported_version)
-    return jsonify(ok=True, command=pending_cmd, approved_purges=approved, settings=for_agent())
+    from .offsite import for_agent as offsite_for_agent
+
+    return jsonify(ok=True, command=pending_cmd, approved_purges=approved, settings=for_agent(),
+                   offsite=offsite_for_agent())
 
 
 @api.post("/command-result")
