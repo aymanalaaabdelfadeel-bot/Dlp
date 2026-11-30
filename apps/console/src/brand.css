@@ -401,3 +401,24 @@ textarea:focus {
 .settings-form .btn.save-ad-alerts {
   justify-self: start;
 }
+
+/* The morning note: the text as it will be mailed, on its own background. */
+.report-preview pre.digest-text {
+  white-space: pre-wrap;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--brand-ink);
+  background: #fff;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin: 10px 0 0;
+  max-height: 340px;
+  overflow: auto;
+}
+.settings-form .btn.send-digest {
+  background: transparent;
+  color: var(--brand-magenta);
+  border: 1px solid var(--brand-magenta);
+}

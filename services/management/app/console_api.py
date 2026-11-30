@@ -1542,6 +1542,37 @@ def report_save():
     return jsonify(settings=report.save(body(), session["admin"]))
 
 
+@console.get("/digest")
+@authenticated
+def digest_get():
+    """The morning note: when it goes out, and the night it would describe right now."""
+    from . import digest
+
+    return jsonify(
+        settings=digest.current(),
+        summary=digest.summary(),
+        preview=digest.body(digest.summary()),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+    )
+
+
+@console.post("/digest")
+@requires("approver")
+def digest_save():
+    from . import digest
+
+    return jsonify(settings=digest.save(body(), session["admin"]))
+
+
+@console.post("/digest/send")
+@requires("approver")
+def digest_send_now():
+    from . import digest
+
+    result = digest.send(force=True, actor=session["admin"])
+    return jsonify(sent=result["sent"], summary=result["summary"])
+
+
 @console.post("/report/send")
 @requires("approver")
 def report_send():

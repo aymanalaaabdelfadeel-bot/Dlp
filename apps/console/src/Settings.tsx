@@ -3636,6 +3636,154 @@ function DrillPanel() {
 }
 
 /** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
+function DigestPanel() {
+  const { t } = useLang();
+  const [state, setState] = useState<any>(null);
+  const [summary, setSummary] = useState<any>(null);
+  const [preview, setPreview] = useState("");
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const value = await api("/digest");
+      setState(value.settings);
+      setSummary(value.summary);
+      setPreview(value.preview || "");
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save(values: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      setState(
+        await api("/digest", {
+          method: "POST",
+          body: JSON.stringify({
+            enabled: state?.enabled,
+            hour: state?.hour,
+            timezone: state?.timezone,
+            ...values,
+          }),
+        }),
+      );
+      setNotice("Morning note settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendNow() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/digest/send", { method: "POST", body: JSON.stringify({}) });
+      setNotice(result.sent ? "The morning note was sent." : "The note was not sent.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Morning note")}</h2>
+          <p>
+            {t("One short email at the start of the day instead of a night's worth of alerts to reconstruct: what happened since the evening before, what is still open, and what is simply fine. It goes out once a day at the hour below, and says nothing when there is nothing to say.")}
+          </p>
+        </div>
+        <Mail size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(notice)}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save({});
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(state?.enabled)}
+            onChange={(e) => void save({ enabled: e.target.checked })}
+          />
+          <span>{t("Send a morning note every day")}</span>
+        </label>
+        <label>
+          {t("Send it at")}
+          <input
+            type="number"
+            min={0}
+            max={23}
+            value={Number(state?.hour ?? 7)}
+            onChange={(e) => setState({ ...state, hour: Number(e.target.value) })}
+            onBlur={(e) => void save({ hour: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          {t("Time zone")}
+          <input
+            value={state?.timezone || ""}
+            onChange={(e) => setState({ ...state, timezone: e.target.value })}
+            onBlur={(e) => void save({ timezone: e.target.value })}
+          />
+        </label>
+        <div className="form-actions">
+          <button className="btn save-digest" disabled={busy}>
+            <Save size={15} /> {t("Save morning note settings")}
+          </button>
+          <button
+            type="button"
+            className="btn ghost send-digest"
+            disabled={busy}
+            onClick={() => void sendNow()}
+          >
+            <Send size={15} /> {t("Send the note now")}
+          </button>
+        </div>
+      </form>
+      {summary && (
+        <div className="report-preview">
+          <h3>{t("What this morning's note says right now")}</h3>
+          <p className="text-muted">
+            {t("Overnight alerts")}: {summary.alert_total} · {t("still unacknowledged")}:{" "}
+            {summary.unacknowledged} · {t("machines not reporting")}: {(summary.offline || []).length}
+            {summary.last_sent_date ? ` · ${t("last sent")}: ${summary.last_sent_date}` : ""}
+          </p>
+          <pre className="digest-text">{preview}</pre>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function AdAlertsPanel() {
   const { t } = useLang();
   const [state, setState] = useState<any>(null);
@@ -5657,6 +5805,8 @@ export default function Settings({ session }: { session: any }) {
       <ScanPanel />
 
       <ReportPanel />
+
+      <DigestPanel />
 
       <section className="panel">
         <div className="panel-heading">
