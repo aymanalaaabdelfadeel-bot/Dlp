@@ -377,6 +377,8 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState(""),
     [error, setError] = useState(""),
+    [code, setCode] = useState(""),
+    [needsCode, setNeedsCode] = useState(false),
     [busy, setBusy] = useState(false);
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -384,11 +386,14 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
     try {
       const result = await api("/login", {
         method: "POST",
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, code }),
       });
       onLogin(result);
     } catch (e) {
-      setError((e as Error).message);
+      const message = (e as Error).message;
+      setError(message);
+      // A second factor is asked for only after the password was right.
+      if (/code/i.test(message)) setNeedsCode(true);
     } finally {
       setBusy(false);
     }
@@ -486,6 +491,21 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
                 placeholder="Enter your password"
               />
             </label>
+            {needsCode && (
+              <label>
+                {t("Code from your authenticator app", "الكود من تطبيق المصادقة")}
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  name="code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="123456"
+                  required
+                />
+              </label>
+            )}
             {error && (
               <div className="form-error" role="alert">
                 {error}

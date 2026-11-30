@@ -2798,6 +2798,266 @@ function SensitivePanel() {
   );
 }
 
+/** Two-factor authentication: your own code, and the rollout across accounts. */
+function TwoFactorPanel({ session }: { session: any }) {
+  const [data, setData] = useState<any>(null);
+  const [enrol, setEnrol] = useState<any>(null);
+  const [code, setCode] = useState("");
+  const [codes, setCodes] = useState<string[]>([]);
+  const [rollout, setRollout] = useState<any>({ enabled: false, enforce_after_days: 0 });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/2fa");
+      setData(result);
+      setRollout(result.rollout);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function start() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      setEnrol(await api("/2fa/start", { method: "POST", body: JSON.stringify({}) }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api("/2fa/confirm", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      });
+      setCodes(result.recovery_codes || []);
+      setEnrol(null);
+      setCode("");
+      setNotice("Two-factor authentication is on for this account. Store the recovery codes now.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disable() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/2fa/disable", { method: "POST", body: JSON.stringify({}) });
+      setCodes([]);
+      setNotice("Two-factor authentication is off for this account.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveRollout() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/2fa/settings", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: rollout.enabled,
+          enforce_after_days: Number(rollout.enforce_after_days),
+        }),
+      });
+      setNotice("Two-factor rollout saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const mine = data?.mine;
+  const accounts = data?.accounts || [];
+  const isAdmin = session?.role === "admin";
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Two-factor authentication</h2>
+          <p>
+            A six-digit code from an authenticator app, on top of the password, for the accounts that
+            can approve deletions and cut sessions. It ships off: no account is asked for a code until
+            the rollout is switched on and that account has confirmed its own enrolment.
+          </p>
+        </div>
+        <KeyRound size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <div className="inline-row" style={{ marginTop: 8 }}>
+        <span className="badge muted">
+          {mine?.confirmed ? "on for this account" : "not set up for this account"}
+        </span>
+        {mine?.confirmed && (
+          <span className="badge muted">{mine.recovery_codes_left} recovery codes left</span>
+        )}
+      </div>
+      {!mine?.confirmed && !enrol && (
+        <div className="inline-row" style={{ marginTop: 10 }}>
+          <button className="btn" type="button" disabled={busy} onClick={start}>
+            <KeyRound size={15} />
+            Set up two-factor for my account
+          </button>
+        </div>
+      )}
+      {enrol && (
+        <div className="settings-form" style={{ marginTop: 12 }}>
+          <p className="text-muted">
+            Add this key to your authenticator app, then enter the code it shows. The key is shown
+            once; if it is lost before the code is confirmed, start again.
+          </p>
+          <label>
+            <span>Key for the authenticator app</span>
+            <input type="text" readOnly value={enrol.secret} onFocus={(e) => e.target.select()} />
+          </label>
+          <label>
+            <span>Or the full link, for a phone that scans it</span>
+            <input type="text" readOnly value={enrol.uri} onFocus={(e) => e.target.select()} />
+          </label>
+          <div className="inline-row">
+            <label>
+              <span>Code from the app</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="123456"
+              />
+            </label>
+            <button className="btn" type="button" disabled={busy || code.length < 6} onClick={confirm}>
+              <Check size={15} />
+              Confirm and switch it on
+            </button>
+          </div>
+        </div>
+      )}
+      {codes.length > 0 && (
+        <div className="purge-notice" role="status" style={{ display: "block" }}>
+          <strong>Recovery codes, shown once:</strong>
+          <div style={{ marginTop: 6, fontFamily: "monospace" }}>
+            {codes.map((one) => (
+              <div key={one}>{one}</div>
+            ))}
+          </div>
+          <p className="text-muted" style={{ marginTop: 6 }}>
+            Each one works once, in place of a code from the app. Keep them somewhere that is not the
+            phone.
+          </p>
+        </div>
+      )}
+      {mine?.confirmed && (
+        <div className="inline-row" style={{ marginTop: 10 }}>
+          <button className="btn secondary" type="button" disabled={busy} onClick={disable}>
+            <X size={15} />
+            Turn it off for my account
+          </button>
+        </div>
+      )}
+      {isAdmin && (
+        <>
+          <div className="settings-form" style={{ marginTop: 16 }}>
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={Boolean(rollout.enabled)}
+                onChange={(e) => setRollout({ ...rollout, enabled: e.target.checked })}
+              />
+              <span>Ask enrolled accounts for a code at sign-in</span>
+            </label>
+            <label>
+              <span>Grace period for the remaining accounts (days, 0 means no deadline)</span>
+              <input
+                type="number"
+                min={0}
+                max={90}
+                value={rollout.enforce_after_days}
+                onChange={(e) => setRollout({ ...rollout, enforce_after_days: e.target.value })}
+              />
+            </label>
+            <div className="inline-row">
+              <button className="btn" type="button" disabled={busy} onClick={saveRollout}>
+                <Save size={15} />
+                Save the rollout
+              </button>
+              <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+                <RefreshCw size={15} />
+                Reload
+              </button>
+            </div>
+          </div>
+          {accounts.length > 0 && (
+            <div className="table-scroll" style={{ marginTop: 12 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>ACCOUNT</th>
+                    <th>ROLE</th>
+                    <th>SECOND FACTOR</th>
+                    <th>CONFIRMED</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {accounts.map((row: Row) => (
+                    <tr key={row.id}>
+                      <td>{row.username}</td>
+                      <td className="text-muted">{row.role}</td>
+                      <td>
+                        <span className={`badge ${row.enrolled ? "" : "muted"}`}>
+                          {row.enrolled ? "enrolled" : "not set up"}
+                        </span>
+                      </td>
+                      <td className="text-muted nowrap">{row.confirmed_at ? clock(row.confirmed_at) : "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Per-account behavioural baseline: the fixed threshold's sharper companion. */
 function BaselinePanel() {
   const [data, setData] = useState<any>(null);
@@ -4113,6 +4373,8 @@ export default function Settings({ session }: { session: any }) {
       <DrillPanel />
 
       <BaselinePanel />
+
+      <TwoFactorPanel session={session} />
 
       <CanaryPanel />
 
