@@ -231,3 +231,16 @@ CREATE TABLE IF NOT EXISTS management_settings (
   hour INTEGER NOT NULL DEFAULT 8, recipients TEXT NOT NULL DEFAULT '',
   last_sent_at VARCHAR(40) NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS lockdown_settings (
+  id {PK}, cut_sessions INTEGER NOT NULL DEFAULT 1, disable_accounts INTEGER NOT NULL DEFAULT 1,
+  allow_accounts TEXT NOT NULL DEFAULT '', allow_machines TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS lockdown_runs (
+  id {PK}, started_at VARCHAR(40) NOT NULL, started_by VARCHAR(64) NOT NULL,
+  reason TEXT NOT NULL DEFAULT '', state VARCHAR(16) NOT NULL DEFAULT 'active',
+  lifted_at VARCHAR(40) NOT NULL DEFAULT '', lifted_by VARCHAR(64) NOT NULL DEFAULT '',
+  devices_cut INTEGER NOT NULL DEFAULT 0, accounts_disabled INTEGER NOT NULL DEFAULT 0,
+  accounts_text TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS lockdown_steps (
+  id {PK}, run_id INTEGER NOT NULL, kind VARCHAR(16) NOT NULL, target VARCHAR(160) NOT NULL,
+  state VARCHAR(24) NOT NULL, detail TEXT NOT NULL DEFAULT '', ts VARCHAR(40) NOT NULL);

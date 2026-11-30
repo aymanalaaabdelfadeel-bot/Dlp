@@ -449,4 +449,5 @@ What an honest README has to say out loud:
 
 The [original product plan](docs/PROJECT-PLAN.md) is proposal material. The accepted implementation retains React/Python/MySQL and adds the C# recovery agent. Its suggested stack and later phases are not claims of implemented behavior.
 
+- **Panic button**: one administrator action that cuts every enrolled file server's sessions and disables the named accounts, with the allowlists respected and every step recorded. See [docs/LOCKDOWN.md](docs/LOCKDOWN.md).
 - **Off-site copy**: an encrypted copy of the recovery repository to another server or a drive kept off the file server, verified object by object. See [docs/OFFSITE-COPY.md](docs/OFFSITE-COPY.md).

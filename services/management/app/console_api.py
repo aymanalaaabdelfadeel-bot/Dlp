@@ -906,6 +906,60 @@ def drill_run():
     return jsonify(run=run)
 
 
+@console.get("/lockdown")
+@requires("approver")
+def lockdown_get():
+    from . import lockdown
+
+    return jsonify(
+        lockdown.current(),
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/lockdown")
+@requires("admin")
+def lockdown_save():
+    from . import lockdown
+
+    settings = lockdown.save(request.get_json(silent=True) or {}, session["admin"])
+    return jsonify(lockdown.current() | {"settings": settings})
+
+
+@console.post("/lockdown/engage")
+@requires("admin")
+def lockdown_engage():
+    """The panic button. One reason, every enrolled file server, the named accounts."""
+    from . import lockdown
+
+    payload = request.get_json(silent=True) or {}
+    accounts = payload.get("accounts")
+    if isinstance(accounts, str):
+        accounts = accounts.replace(",", "\n").split("\n")
+    devices = payload.get("devices")
+    if isinstance(devices, str):
+        devices = devices.replace(",", "\n").split("\n")
+    try:
+        record = lockdown.engage(session["admin"], payload.get("reason"), accounts, devices)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(run=record)
+
+
+@console.post("/lockdown/lift")
+@requires("admin")
+def lockdown_lift():
+    from . import lockdown
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        record = lockdown.lift(session["admin"], payload.get("note") or "")
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(run=record)
+
+
 @console.get("/gahar")
 @requires("approver")
 def gahar_get():
