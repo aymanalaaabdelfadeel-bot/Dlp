@@ -2,7 +2,7 @@ name: nilehope-fileguard
 x-runtime: &runtime
   NO_PROXY: '${NO_PROXY:-localhost,127.0.0.1},backend,agent-api,database,frontend,worker'
   no_proxy: '${NO_PROXY:-localhost,127.0.0.1},backend,agent-api,database,frontend,worker'
-  FC_ENV: ${FC_ENV:-testing}
+  FC_ENV: ${FC_ENV:-production}
   SECRET_KEY: ${SECRET_KEY:?Run scripts/configure_stack.py first}
   ENROLL_TOKEN: ${ENROLL_TOKEN:?Run scripts/configure_stack.py first}
   DATABASE_URL: mysql://${MYSQL_USER:-dlp_app}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@database:3306/${MYSQL_DATABASE:-nilehope_fileguard}
@@ -57,6 +57,7 @@ services:
       <<: *runtime
       SERVICE_ROLE: console
       AGENT_HEALTH_URL: http://agent-api:8000/healthz
+      UPLOAD_STORAGE_ROOT: /var/lib/fileguard/uploads
     depends_on:
       initialize: {condition: service_completed_successfully}
     healthcheck:
@@ -68,6 +69,8 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    volumes:
+      - staff_uploads:/var/lib/fileguard/uploads
     networks: [web, data]
   agent-api:
     image: nilehope-fileguard/backend:local
@@ -115,6 +118,10 @@ services:
       agent-api: {condition: service_healthy}
     ports:
       - '${FRONTEND_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080'
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     networks: [web]
   lab-agents:
     profiles: [demo]
@@ -137,3 +144,4 @@ networks:
 volumes:
   mysql_data:
   lab_keys:
+  staff_uploads:

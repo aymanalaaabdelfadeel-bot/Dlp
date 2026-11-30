@@ -6,7 +6,12 @@ COPY apps/console ./
 RUN npm run build
 
 FROM nginx:1.28-alpine
+COPY deploy/containers/nginx.main.conf /etc/nginx/nginx.conf
 COPY deploy/containers/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder --chown=nginx:nginx /frontend/dist /usr/share/nginx/html
+# The proxy runs as the unprivileged nginx user: port 8080 is above 1024, and every path it writes
+# is under /tmp. No entrypoint scripts run, because they expect to be root.
+USER nginx
 EXPOSE 8080
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
 HEALTHCHECK --interval=15s --timeout=3s CMD wget -Y off -q -O /dev/null http://127.0.0.1:8080/frontend-health || exit 1
