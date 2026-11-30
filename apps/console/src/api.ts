@@ -38,19 +38,29 @@ export async function api(
   if (data.csrf) setCsrf(data.csrf);
   return data;
 }
-export function relative(value: string | null): string {
-  if (!value) return "Not yet seen";
-  const seconds = Math.max(0, (Date.now() - Date.parse(value)) / 1000);
-  if (seconds < 60) return "Just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
+function consoleLang(): string {
+  try {
+    return localStorage.getItem("nile-language") || "en";
+  } catch {
+    return "en";
+  }
 }
+
+export function relative(value: string | null): string {
+  const ar = consoleLang() === "ar";
+  if (!value) return ar ? "لم يُرَ بعد" : "Not yet seen";
+  const seconds = Math.max(0, (Date.now() - Date.parse(value)) / 1000);
+  if (seconds < 60) return ar ? "الآن" : "Just now";
+  if (seconds < 3600)
+    return ar ? `قبل ${Math.floor(seconds / 60)} د` : `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400)
+    return ar ? `قبل ${Math.floor(seconds / 3600)} س` : `${Math.floor(seconds / 3600)}h ago`;
+  return ar ? `قبل ${Math.floor(seconds / 86400)} ي` : `${Math.floor(seconds / 86400)}d ago`;
+}
+
 export function clock(value: string): string {
-  return new Date(value).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return new Date(value).toLocaleString(
+    consoleLang() === "ar" ? "ar-EG-u-nu-latn" : undefined,
+    { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
+  );
 }

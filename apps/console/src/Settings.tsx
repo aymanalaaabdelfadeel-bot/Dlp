@@ -20,9 +20,11 @@ import {
   Download,
 } from "lucide-react";
 import { api, clock, relative, type Row } from "./api";
+import { useLang } from "./lang";
 
 /** Set or change your own password. The current one is always required. */
 export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
+  const { t } = useLang();
   const [form, setForm] = useState({
     current_password: "",
     new_password: "",
@@ -57,12 +59,11 @@ export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
       )}
       {done && (
         <div className="purge-notice" role="status">
-          <Check size={16} /> Your password was changed. Use the new one next time you
-          sign in.
+          <Check size={16} /> {t("Your password was changed. Use the new one next time you sign in.")}
         </div>
       )}
       <label>
-        <span>Current password</span>
+        <span>{t("Current password")}</span>
         <input
           type="password"
           autoComplete="current-password"
@@ -72,7 +73,7 @@ export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
         />
       </label>
       <label>
-        <span>New password (at least 12 characters)</span>
+        <span>{t("New password (at least 12 characters)")}</span>
         <input
           type="password"
           autoComplete="new-password"
@@ -83,7 +84,7 @@ export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
         />
       </label>
       <label>
-        <span>Confirm the new password</span>
+        <span>{t("Confirm the new password")}</span>
         <input
           type="password"
           autoComplete="new-password"
@@ -96,7 +97,7 @@ export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
       <div>
         <button className="btn" disabled={busy}>
           <Save size={15} />
-          Save password
+          {t("Save password")}
         </button>
       </div>
     </form>
@@ -105,17 +106,16 @@ export function ChangePasswordForm({ onDone }: { onDone?: () => void }) {
 
 /** First sign-in with a generated password: nothing else opens until it is replaced. */
 export function PasswordGate({ session, onDone }: { session: any; onDone: () => void }) {
+  const { t } = useLang();
   return (
     <div className="password-gate">
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <div className="eyebrow">FIRST SIGN-IN</div>
-            <h2>Set your own password</h2>
+            <div className="eyebrow">{t("FIRST SIGN-IN")}</div>
+            <h2>{t("Set your own password")}</h2>
             <p>
-              <strong>{session.user}</strong> signed in with a generated password. It
-              was shown once to whoever created the account, so replace it before you
-              use the console.
+              <strong>{session.user}</strong> {t("signed in with a generated password. It was shown once to whoever created the account, so replace it before you use the console.")}
             </p>
           </div>
           <KeyRound size={22} />
@@ -141,6 +141,7 @@ function ExtensionList({
   onChange: (values: string[]) => void;
   placeholder: string;
 }) {
+  const { t } = useLang();
   const [entry, setEntry] = useState("");
   function add() {
     const value = entry.trim().toLowerCase();
@@ -154,7 +155,7 @@ function ExtensionList({
       <h3>{title}</h3>
       <p className="text-muted">{description}</p>
       <div className="ext-list">
-        {values.length === 0 && <span className="text-muted">Nothing listed.</span>}
+        {values.length === 0 && <span className="text-muted">{t("Nothing listed.")}</span>}
         {values.map((extension) => (
           <span className="ext-chip" key={extension}>
             {extension}
@@ -186,7 +187,7 @@ function ExtensionList({
           />
           <button className="btn secondary" type="button" onClick={add}>
             <Plus size={15} />
-            Add
+            {t("Add")}
           </button>
         </div>
       )}
@@ -216,6 +217,7 @@ const BURST_DEFAULTS = {
 
 /** Ransomware-pattern detection: the window, the threshold, and the alerts it has raised. */
 function BurstPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(BURST_DEFAULTS);
   const [error, setError] = useState(""),
@@ -277,11 +279,9 @@ function BurstPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Ransomware burst detection</h2>
+          <h2>{t("Ransomware burst detection")}</h2>
           <p>
-            One machine touching hundreds of files in a minute is the shape of an
-            encryption run. When a machine crosses the threshold the console raises a
-            high-priority alert and emails the same recipients as the offline alerts.
+            {t("One machine touching hundreds of files in a minute is the shape of an encryption run. When a machine crosses the threshold the console raises a high-priority alert and emails the same recipients as the offline alerts.")}
           </p>
         </div>
         <ShieldAlert size={22} />
@@ -310,10 +310,10 @@ function BurstPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Alert when one machine shows a burst of file activity</span>
+          <span>{t("Alert when one machine shows a burst of file activity")}</span>
         </label>
         <label>
-          <span>Files touched by one machine within the window (300 by default)</span>
+          <span>{t("Files touched by one machine within the window (300 by default)")}</span>
           <input
             type="number"
             min={20}
@@ -326,7 +326,7 @@ function BurstPanel() {
           />
         </label>
         <label>
-          <span>Window in seconds (60 by default)</span>
+          <span>{t("Window in seconds (60 by default)")}</span>
           <input
             type="number"
             min={10}
@@ -339,7 +339,7 @@ function BurstPanel() {
           />
         </label>
         <label>
-          <span>Repeat at most every (minutes)</span>
+          <span>{t("Repeat at most every (minutes)")}</span>
           <input
             type="number"
             min={5}
@@ -355,30 +355,28 @@ function BurstPanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save detection
+              {t("Save detection")}
             </button>
             <button className="btn secondary" type="button" onClick={load} disabled={busy}>
               <RefreshCw size={15} />
-              Refresh alerts
+              {t("Refresh alerts")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          Refused attempts do not count: nothing was destroyed. A burst can also be a
-          migration or a backup job, so check the machine before acting. The scan runs in
-          the management worker every 30 seconds and never slows the agent.
+          {t("Refused attempts do not count: nothing was destroyed. A burst can also be a migration or a backup job, so check the machine before acting. The scan runs in the management worker every 30 seconds and never slows the agent.")}
         </p>
       </form>
-      <h3 className="burst-alerts-title">Open alerts</h3>
+      <h3 className="burst-alerts-title">{t("Open alerts")}</h3>
       {alerts.length ? (
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>MACHINE</th>
-                <th>WHAT HAPPENED</th>
-                <th>DELIVERED</th>
+                <th>{t("WHEN")}</th>
+                <th>{t("MACHINE")}</th>
+                <th>{t("WHAT HAPPENED")}</th>
+                <th>{t("DELIVERED")}</th>
                 <th />
               </tr>
             </thead>
@@ -400,7 +398,7 @@ function BurstPanel() {
                         onClick={() => void acknowledge(alert.id)}
                       >
                         <Check size={14} />
-                        Acknowledge
+                        {t("Acknowledge")}
                       </button>
                     )}
                   </td>
@@ -411,7 +409,7 @@ function BurstPanel() {
         </div>
       ) : (
         <p className="text-muted">
-          No open alerts. Acknowledged alerts stay in the audit trail.
+          {t("No open alerts. Acknowledged alerts stay in the audit trail.")}
         </p>
       )}
     </section>
@@ -430,6 +428,7 @@ const REPORT_DAYS = [
 
 /** The weekly email report: when it goes out, and the numbers it will carry. */
 function ReportPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({ enabled: true, weekday: 0, hour: 8 });
   const [error, setError] = useState(""),
@@ -497,11 +496,9 @@ function ReportPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Weekly report</h2>
+          <h2>{t("Weekly report")}</h2>
           <p>
-            One email a week with what FileGuard did: files protected, restores,
-            storage used, machines that went silent and any burst of file activity. It
-            goes to the same recipients as the offline alerts.
+            {t("One email a week with what FileGuard did: files protected, restores, storage used, machines that went silent and any burst of file activity. It goes to the same recipients as the offline alerts.")}
           </p>
         </div>
         <CalendarClock size={22} />
@@ -530,10 +527,10 @@ function ReportPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Send the weekly report</span>
+          <span>{t("Send the weekly report")}</span>
         </label>
         <label>
-          <span>Day (Monday morning by default)</span>
+          <span>{t("Day (Monday morning by default)")}</span>
           <select
             value={form.weekday}
             disabled={!canEdit}
@@ -547,7 +544,7 @@ function ReportPanel() {
           </select>
         </label>
         <label>
-          <span>Hour (server time, 0-23)</span>
+          <span>{t("Hour (server time, 0-23)")}</span>
           <input
             type="number"
             min={0}
@@ -561,7 +558,7 @@ function ReportPanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save schedule
+              {t("Save schedule")}
             </button>
             <button
               className="btn secondary"
@@ -570,7 +567,7 @@ function ReportPanel() {
               onClick={sendNow}
             >
               <Send size={15} />
-              Send it now
+              {t("Send it now")}
             </button>
           </div>
         )}
@@ -585,7 +582,7 @@ function ReportPanel() {
       </form>
       {summary && (
         <div className="report-preview">
-          <h3>What the next report will say</h3>
+          <h3>{t("What the next report will say")}</h3>
           <p className="text-muted">
             {summary.start} to {summary.end}
           </p>
@@ -626,6 +623,7 @@ const RESPONSE_DEFAULTS = {
 
 /** Automatic response to a confirmed burst: what it cuts, what it never touches, and how to undo it. */
 function ResponsePanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(RESPONSE_DEFAULTS);
   const [error, setError] = useState(""),
@@ -691,12 +689,9 @@ function ResponsePanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Automatic ransomware response</h2>
+          <h2>{t("Automatic ransomware response")}</h2>
           <p>
-            When a burst is confirmed, FileGuard stops the account itself: the file server
-            closes its SMB sessions and the directory account is disabled. Nobody has to
-            be awake for it. Allowlisted accounts, allowlisted machines and the backup
-            window are never touched.
+            {t("When a burst is confirmed, FileGuard stops the account itself: the file server closes its SMB sessions and the directory account is disabled. Nobody has to be awake for it. Allowlisted accounts, allowlisted machines and the backup window are never touched.")}
           </p>
         </div>
         <ShieldOff size={22} />
@@ -725,17 +720,15 @@ function ResponsePanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, auto_respond: e.target.checked })}
           />
-          <span>Respond automatically to a confirmed burst</span>
+          <span>{t("Respond automatically to a confirmed burst")}</span>
         </label>
         {form.auto_respond && (
           <div className="plaintext-warning" role="alert">
             <ShieldAlert size={18} />
             <div>
-              <b>This cuts people off without asking.</b>
+              <b>{t("This cuts people off without asking.")}</b>
               <p>
-                A false positive stops a working account in the middle of the day. The
-                allowlist and the backup window below are what keep Veeam and the other
-                known-good jobs safe, so fill them in before relying on this.
+                {t("A false positive stops a working account in the middle of the day. The allowlist and the backup window below are what keep Veeam and the other known-good jobs safe, so fill them in before relying on this.")}
               </p>
             </div>
           </div>
@@ -747,7 +740,7 @@ function ResponsePanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, cut_smb: e.target.checked })}
           />
-          <span>Close the account&apos;s SMB sessions on the file server</span>
+          <span>{t("Close the account's SMB sessions on the file server")}</span>
         </label>
         <label className="inline-check">
           <input
@@ -756,22 +749,22 @@ function ResponsePanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, disable_ad: e.target.checked })}
           />
-          <span>Disable the account in Active Directory (needs directory sign-in configured)</span>
+          <span>{t("Disable the account in Active Directory (needs directory sign-in configured)")}</span>
         </label>
         <label>
-          <span>Accounts never cut (comma separated, e.g. svc-veeam)</span>
+          <span>{t("Accounts never cut (comma separated, e.g. svc-veeam)")}</span>
           <input
             value={form.allow_accounts}
-            placeholder="svc-veeam, NILEHOPE\backup"
+            placeholder={t("svc-veeam, NILEHOPE\\backup")}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, allow_accounts: e.target.value })}
           />
         </label>
         <label>
-          <span>Machines never cut (comma separated)</span>
+          <span>{t("Machines never cut (comma separated)")}</span>
           <input
             value={form.allow_machines}
-            placeholder="HOSP-BACKUP01"
+            placeholder={t("HOSP-BACKUP01")}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, allow_machines: e.target.value })}
           />
@@ -785,10 +778,10 @@ function ResponsePanel() {
               setForm({ ...form, backup_window_enabled: e.target.checked })
             }
           />
-          <span>Quiet hours: no response inside the nightly backup window</span>
+          <span>{t("Quiet hours: no response inside the nightly backup window")}</span>
         </label>
         <label>
-          <span>Backup window (server time, hours 0-23)</span>
+          <span>{t("Backup window (server time, hours 0-23)")}</span>
           <span className="inline-row">
             <input
               type="number"
@@ -816,31 +809,31 @@ function ResponsePanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save response
+              {t("Save response")}
             </button>
             <button className="btn secondary" type="button" onClick={load} disabled={busy}>
               <RefreshCw size={15} />
-              Refresh
+              {t("Refresh")}
             </button>
           </div>
         )}
         <p className="text-muted">
           {data?.directory_ready
-            ? "Directory sign-in is configured, so the account can be disabled and re-enabled."
-            : "Directory sign-in is not configured: the session cut still runs, the account step is skipped."}
+            ? t("Directory sign-in is configured, so the account can be disabled and re-enabled.")
+            : t("Directory sign-in is not configured: the session cut still runs, the account step is skipped.")}
         </p>
       </form>
-      <h3 className="burst-alerts-title">Recent automatic responses</h3>
+      <h3 className="burst-alerts-title">{t("Recent automatic responses")}</h3>
       {responses.length ? (
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>ACCOUNT</th>
-                <th>MACHINE</th>
-                <th>SESSIONS</th>
-                <th>DIRECTORY</th>
+                <th>{t("WHEN")}</th>
+                <th>{t("ACCOUNT")}</th>
+                <th>{t("MACHINE")}</th>
+                <th>{t("SESSIONS")}</th>
+                <th>{t("DIRECTORY")}</th>
                 <th />
               </tr>
             </thead>
@@ -866,7 +859,7 @@ function ResponsePanel() {
                         onClick={() => void reenable(row.id)}
                       >
                         <RotateCcw size={14} />
-                        Re-enable account
+                        {t("Re-enable account")}
                       </button>
                     )}
                   </td>
@@ -877,7 +870,7 @@ function ResponsePanel() {
         </div>
       ) : (
         <p className="text-muted">
-          Nothing has been cut. When it happens, every step and its outcome is listed here.
+          {t("Nothing has been cut. When it happens, every step and its outcome is listed here.")}
         </p>
       )}
     </section>
@@ -885,6 +878,7 @@ function ResponsePanel() {
 }
 
 function AlertsPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(ALERT_DEFAULTS);
   const [error, setError] = useState(""),
@@ -952,11 +946,9 @@ function AlertsPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Offline alerts</h2>
+          <h2>{t("Offline alerts")}</h2>
           <p>
-            When a worker stops sending heartbeats, the console emails the people who
-            can do something about it. The same silence threshold decides when a machine
-            shows offline. One message per machine, repeated only after the cooldown.
+            {t("When a worker stops sending heartbeats, the console emails the people who can do something about it. The same silence threshold decides when a machine shows offline. One message per machine, repeated only after the cooldown.")}
           </p>
         </div>
         <Mail size={22} />
@@ -985,10 +977,10 @@ function AlertsPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Send email alerts when a machine goes silent</span>
+          <span>{t("Send email alerts when a machine goes silent")}</span>
         </label>
         <label>
-          <span>SMTP server</span>
+          <span>{t("SMTP server")}</span>
           <input
             value={form.smtp_host}
             placeholder="mail.hospital.local"
@@ -997,7 +989,7 @@ function AlertsPanel() {
           />
         </label>
         <label>
-          <span>Port and security</span>
+          <span>{t("Port and security")}</span>
           <span className="inline-row">
             <input
               type="number"
@@ -1012,14 +1004,14 @@ function AlertsPanel() {
               disabled={!canEdit}
               onChange={(e) => setForm({ ...form, smtp_security: e.target.value })}
             >
-              <option value="starttls">STARTTLS</option>
-              <option value="ssl">SSL/TLS</option>
-              <option value="none">No encryption (internal relay only)</option>
+              <option value="starttls">{t("STARTTLS")}</option>
+              <option value="ssl">{t("SSL/TLS")}</option>
+              <option value="none">{t("No encryption (internal relay only)")}</option>
             </select>
           </span>
         </label>
         <label>
-          <span>Username (leave empty for an open relay)</span>
+          <span>{t("Username (leave empty for an open relay)")}</span>
           <input
             value={form.smtp_username}
             disabled={!canEdit}
@@ -1027,32 +1019,32 @@ function AlertsPanel() {
           />
         </label>
         <p className="text-muted">
-          The SMTP password is never stored here: it is read from the{" "}
-          <code>FC_SMTP_PASSWORD</code> environment variable of the console service.{" "}
+          {t("The SMTP password is never stored here: it is read from the")}{" "}
+          <code>{t("FC_SMTP_PASSWORD")}</code> {t("environment variable of the console service.")}{" "}
           {data?.settings.password_set
-            ? "It is set on this server."
-            : "It is not set, so an internal relay without authentication is assumed."}
+            ? t("It is set on this server.")
+            : t("It is not set, so an internal relay without authentication is assumed.")}
         </p>
         <label>
-          <span>From address</span>
+          <span>{t("From address")}</span>
           <input
             value={form.mail_from}
-            placeholder="fileguard@hospital.local"
+            placeholder={t("fileguard@hospital.local")}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, mail_from: e.target.value })}
           />
         </label>
         <label>
-          <span>Recipients (comma separated)</span>
+          <span>{t("Recipients (comma separated)")}</span>
           <input
             value={form.recipients}
-            placeholder="it@hospital.local, security@hospital.local"
+            placeholder={t("it@hospital.local, security@hospital.local")}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, recipients: e.target.value })}
           />
         </label>
         <label>
-          <span>Alert after this many seconds of silence (30 by default)</span>
+          <span>{t("Alert after this many seconds of silence (30 by default)")}</span>
           <input
             type="number"
             min={20}
@@ -1065,7 +1057,7 @@ function AlertsPanel() {
           />
         </label>
         <label>
-          <span>Repeat at most every (minutes)</span>
+          <span>{t("Repeat at most every (minutes)")}</span>
           <input
             type="number"
             min={15}
@@ -1081,7 +1073,7 @@ function AlertsPanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save alerts
+              {t("Save alerts")}
             </button>
             <button
               className="btn secondary"
@@ -1090,14 +1082,12 @@ function AlertsPanel() {
               onClick={sendTest}
             >
               <Send size={15} />
-              Send test email
+              {t("Send test email")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          Alerts are sent by the management worker, which checks every 30 seconds. The
-          first message goes out after the configured silence; a machine that comes back
-          gets one "back online" note.
+          {t("Alerts are sent by the management worker, which checks every 30 seconds. The first message goes out after the configured silence; a machine that comes back gets one \"back online\" note.")}
         </p>
       </form>
     </section>
@@ -1129,6 +1119,7 @@ function space(bytes: number) {
 /** When the file server counts files per account, and what it skips while walking. */
 /** Decoy files: planted by the file server, matched here on the paths the agent reports. */
 function CanaryPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({ enabled: true, names_text: "" });
   const [error, setError] = useState(""),
@@ -1208,11 +1199,9 @@ function CanaryPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Decoy files</h2>
+          <h2>{t("Decoy files")}</h2>
           <p>
-            Files nobody has a reason to open: payroll, salaries, a patient list. One touch is a
-            decision rather than a statistic, so it alerts on its own and runs the response chain
-            when the account is known.
+            {t("Files nobody has a reason to open: payroll, salaries, a patient list. One touch is a decision rather than a statistic, so it alerts on its own and runs the response chain when the account is known.")}
           </p>
         </div>
         <ShieldOff size={22} />
@@ -1241,10 +1230,10 @@ function CanaryPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Watch decoy files and alert when one is opened</span>
+          <span>{t("Watch decoy files and alert when one is opened")}</span>
         </label>
         <label>
-          <span>Decoy file names, one per line (a name, not a path)</span>
+          <span>{t("Decoy file names, one per line (a name, not a path)")}</span>
           <textarea
             rows={4}
             value={form.names_text}
@@ -1256,17 +1245,16 @@ function CanaryPanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save decoy settings
+              {t("Save decoy settings")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          The file server plants them, because only it can write to the share. Planting needs remote
-          commands, which are on from install. {data?.remote_commands === false
+          {t("The file server plants them, because only it can write to the share. Planting needs remote commands, which are on from install.")} {data?.remote_commands === false
             ? "Remote commands are off on this console, so planting will fail until they are on."
             : ""}
         </p>
@@ -1282,7 +1270,7 @@ function CanaryPanel() {
               onClick={() => void plant(device)}
             >
               <Plus size={14} />
-              Plant on {device}
+              {t("Plant on")} {device}
             </button>
           ))}
         </div>
@@ -1292,11 +1280,11 @@ function CanaryPanel() {
           <table>
             <thead>
               <tr>
-                <th>SERVER</th>
-                <th>DECOY FILE</th>
-                <th>STATE</th>
-                <th>PLANTED</th>
-                <th>LAST TOUCHED</th>
+                <th>{t("SERVER")}</th>
+                <th>{t("DECOY FILE")}</th>
+                <th>{t("STATE")}</th>
+                <th>{t("PLANTED")}</th>
+                <th>{t("LAST TOUCHED")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1347,6 +1335,7 @@ const SIGNAL_DEFAULTS = {
 
 /** The signals that do not need a count threshold, and the two lists behind them. */
 function SignalsPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(SIGNAL_DEFAULTS);
   const [error, setError] = useState(""),
@@ -1416,11 +1405,9 @@ function SignalsPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Ransomware signals</h2>
+          <h2>{t("Ransomware signals")}</h2>
           <p>
-            Things that mean something without waiting for a count. A deleted shadow copy or a
-            file renamed to a known ransomware extension alerts on its own; random content and a
-            listed process name only add weight to a burst.
+            {t("Things that mean something without waiting for a count. A deleted shadow copy or a file renamed to a known ransomware extension alerts on its own; random content and a listed process name only add weight to a burst.")}
           </p>
         </div>
         <ShieldAlert size={22} />
@@ -1450,8 +1437,7 @@ function SignalsPanel() {
             onChange={(e) => setForm({ ...form, shadow_copy: e.target.checked })}
           />
           <span>
-            Shadow copy deleted or resized: alert immediately (a restore point is what a wipe
-            removes first)
+            {t("Shadow copy deleted or resized: alert immediately (a restore point is what a wipe removes first)")}
           </span>
         </label>
         <label className="inline-check">
@@ -1462,11 +1448,11 @@ function SignalsPanel() {
             onChange={(e) => setForm({ ...form, extensions: e.target.checked })}
           />
           <span>
-            File renamed to a known ransomware extension: alert immediately, one file is enough
+            {t("File renamed to a known ransomware extension: alert immediately, one file is enough")}
           </span>
         </label>
         <label>
-          <span>Known ransomware extensions, one per line</span>
+          <span>{t("Known ransomware extensions, one per line")}</span>
           <textarea
             rows={5}
             value={form.extension_text}
@@ -1482,11 +1468,11 @@ function SignalsPanel() {
             onChange={(e) => setForm({ ...form, entropy: e.target.checked })}
           />
           <span>
-            Content turned random (high entropy): adds confidence to a burst, never alerts alone
+            {t("Content turned random (high entropy): adds confidence to a burst, never alerts alone")}
           </span>
         </label>
         <label>
-          <span>Entropy threshold, bits per byte (5.0-8.0, 7.5 is a good start)</span>
+          <span>{t("Entropy threshold, bits per byte (5.0-8.0, 7.5 is a good start)")}</span>
           <input
             type="number"
             step="0.1"
@@ -1507,12 +1493,11 @@ function SignalsPanel() {
             onChange={(e) => setForm({ ...form, processes: e.target.checked })}
           />
           <span>
-            A listed process name doing the writes: adds confidence only, because a name is easy
-            to copy
+            {t("A listed process name doing the writes: adds confidence only, because a name is easy to copy")}
           </span>
         </label>
         <label>
-          <span>Suspicious process names, one per line</span>
+          <span>{t("Suspicious process names, one per line")}</span>
           <textarea
             rows={4}
             value={form.process_text}
@@ -1524,19 +1509,16 @@ function SignalsPanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save signals
+              {t("Save signals")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          High-confidence signals go out the same way a burst does: console, email and the audit
-          trail. Entropy is measured on a sample of changed files, so it catches bulk encryption
-          rather than a careful attacker working slowly, and a process name can be spoofed, which
-          is why neither of those alerts on its own.
+          {t("High-confidence signals go out the same way a burst does: console, email and the audit trail. Entropy is measured on a sample of changed files, so it catches bulk encryption rather than a careful attacker working slowly, and a process name can be spoofed, which is why neither of those alerts on its own.")}
         </p>
       </form>
       {recent.length > 0 && (
@@ -1544,12 +1526,12 @@ function SignalsPanel() {
           <table>
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>SERVER</th>
-                <th>SIGNAL</th>
-                <th>ACCOUNT</th>
-                <th>FILE</th>
-                <th>ALERTED</th>
+                <th>{t("WHEN")}</th>
+                <th>{t("SERVER")}</th>
+                <th>{t("SIGNAL")}</th>
+                <th>{t("ACCOUNT")}</th>
+                <th>{t("FILE")}</th>
+                <th>{t("ALERTED")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1562,7 +1544,7 @@ function SignalsPanel() {
                   </td>
                   <td>{row.account || "—"}</td>
                   <td className="audit-target">{row.file || "—"}</td>
-                  <td>{row.alert_id ? "yes" : "confidence only"}</td>
+                  <td>{row.alert_id ? "yes" : t("confidence only")}</td>
                 </tr>
               ))}
             </tbody>
@@ -1594,6 +1576,7 @@ const WHATSAPP_DEFAULTS = {
  * hospital network: no fee, no template approval, and the real risk that WhatsApp bans the number.
  */
 function WhatsAppPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(WHATSAPP_DEFAULTS);
   const [error, setError] = useState(""),
@@ -1689,10 +1672,9 @@ function WhatsAppPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>WhatsApp alerts</h2>
+          <h2>{t("WhatsApp alerts")}</h2>
           <p>
-            The burst and signal alerts, sent to a phone as well as to email. Off until you
-            choose a provider and turn it on. Email alerts keep working either way.
+            {t("The burst and signal alerts, sent to a phone as well as to email. Off until you choose a provider and turn it on. Email alerts keep working either way.")}
           </p>
         </div>
         <Send size={22} />
@@ -1721,21 +1703,21 @@ function WhatsAppPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Send WhatsApp alerts</span>
+          <span>{t("Send WhatsApp alerts")}</span>
         </label>
         <label>
-          <span>Provider</span>
+          <span>{t("Provider")}</span>
           <select
             value={form.provider}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, provider: e.target.value })}
           >
-            <option value="cloud_api">WhatsApp Cloud API (Meta, official)</option>
-            <option value="gateway">Self-hosted gateway (HTTP, unofficial)</option>
+            <option value="cloud_api">{t("WhatsApp Cloud API (Meta, official)")}</option>
+            <option value="gateway">{t("Self-hosted gateway (HTTP, unofficial)")}</option>
           </select>
         </label>
         <label>
-          <span>Numbers, one per line, country code first</span>
+          <span>{t("Numbers, one per line, country code first")}</span>
           <textarea
             rows={3}
             placeholder="201234567890"
@@ -1746,10 +1728,10 @@ function WhatsAppPanel() {
         </label>
         {gateway ? (
           <label>
-            <span>Gateway address</span>
+            <span>{t("Gateway address")}</span>
             <input
               type="text"
-              placeholder="http://10.0.0.20:3000/send"
+              placeholder={t("http://10.0.0.20:3000/send")}
               value={form.gateway_url}
               disabled={!canEdit}
               onChange={(e) => setForm({ ...form, gateway_url: e.target.value })}
@@ -1758,7 +1740,7 @@ function WhatsAppPanel() {
         ) : (
           <>
             <label>
-              <span>Phone number id (Meta dashboard)</span>
+              <span>{t("Phone number id (Meta dashboard)")}</span>
               <input
                 type="text"
                 value={form.phone_number_id}
@@ -1768,7 +1750,7 @@ function WhatsAppPanel() {
             </label>
             <div className="inline-row">
               <label>
-                <span>Template name</span>
+                <span>{t("Template name")}</span>
                 <input
                   type="text"
                   value={form.template_name}
@@ -1777,7 +1759,7 @@ function WhatsAppPanel() {
                 />
               </label>
               <label>
-                <span>Template language</span>
+                <span>{t("Template language")}</span>
                 <input
                   type="text"
                   value={form.template_language}
@@ -1786,7 +1768,7 @@ function WhatsAppPanel() {
                 />
               </label>
               <label>
-                <span>API version</span>
+                <span>{t("API version")}</span>
                 <input
                   type="text"
                   value={form.api_version}
@@ -1804,7 +1786,7 @@ function WhatsAppPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, notify_burst: e.target.checked })}
           />
-          <span>Send burst alerts (possible ransomware on a file server)</span>
+          <span>{t("Send burst alerts (possible ransomware on a file server)")}</span>
         </label>
         <label className="inline-check">
           <input
@@ -1814,15 +1796,14 @@ function WhatsAppPanel() {
             onChange={(e) => setForm({ ...form, notify_signals: e.target.checked })}
           />
           <span>
-            Send the signals that stand alone: shadow copies deleted, a known ransomware
-            extension, a decoy file opened
+            {t("Send the signals that stand alone: shadow copies deleted, a known ransomware extension, a decoy file opened")}
           </span>
         </label>
         {canEdit && (
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save WhatsApp settings
+              {t("Save WhatsApp settings")}
             </button>
             <button
               className="btn secondary"
@@ -1831,11 +1812,11 @@ function WhatsAppPanel() {
               onClick={() => void test()}
             >
               <Send size={15} />
-              Send a test message
+              {t("Send a test message")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
@@ -1864,12 +1845,12 @@ function WhatsAppPanel() {
           <table>
             <thead>
               <tr>
-                <th>TIME</th>
-                <th>WHAT</th>
-                <th>SERVER</th>
-                <th>TO</th>
-                <th>STATE</th>
-                <th>DETAIL</th>
+                <th>{t("TIME")}</th>
+                <th>{t("WHAT")}</th>
+                <th>{t("SERVER")}</th>
+                <th>{t("TO")}</th>
+                <th>{t("STATE")}</th>
+                <th>{t("DETAIL")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1913,6 +1894,7 @@ const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Access while the hospital is closed: quiet when it is a night shift, loud when it is not. */
 function AfterHoursPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(AFTERHOURS_DEFAULTS);
   const [error, setError] = useState(""),
@@ -2014,10 +1996,9 @@ function AfterHoursPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>After-hours access</h2>
+          <h2>{t("After-hours access")}</h2>
           <p>
-            Work outside the hospital's hours, by account and server. A burst is loud; an account
-            reading two hundred patient files at 3 AM is quiet, and this is where it shows.
+            {t("Work outside the hospital's hours, by account and server. A burst is loud; an account reading two hundred patient files at 3 AM is quiet, and this is where it shows.")}
           </p>
         </div>
         <CalendarClock size={22} />
@@ -2046,11 +2027,11 @@ function AfterHoursPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Report access outside working hours</span>
+          <span>{t("Report access outside working hours")}</span>
         </label>
         <div className="inline-row">
           <label>
-            <span>Working day starts (hour, 0-23)</span>
+            <span>{t("Working day starts (hour, 0-23)")}</span>
             <input
               type="number"
               min={0}
@@ -2061,7 +2042,7 @@ function AfterHoursPanel() {
             />
           </label>
           <label>
-            <span>Ends</span>
+            <span>{t("Ends")}</span>
             <input
               type="number"
               min={0}
@@ -2072,7 +2053,7 @@ function AfterHoursPanel() {
             />
           </label>
           <label>
-            <span>Time zone</span>
+            <span>{t("Time zone")}</span>
             <input
               type="text"
               value={form.timezone}
@@ -2082,7 +2063,7 @@ function AfterHoursPanel() {
           </label>
         </div>
         <label>
-          <span>Weekend days</span>
+          <span>{t("Weekend days")}</span>
           <div className="inline-row">
             {DAY_LABELS.map((name, index) => (
               <label key={name} className="inline-check">
@@ -2104,11 +2085,11 @@ function AfterHoursPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, weekend_all_day: e.target.checked })}
           />
-          <span>All weekend access counts, not only outside the hours above</span>
+          <span>{t("All weekend access counts, not only outside the hours above")}</span>
         </label>
         <div className="inline-row">
           <label>
-            <span>Files before it reports</span>
+            <span>{t("Files before it reports")}</span>
             <input
               type="number"
               min={1}
@@ -2118,7 +2099,7 @@ function AfterHoursPanel() {
             />
           </label>
           <label>
-            <span>Repeat at most every (minutes)</span>
+            <span>{t("Repeat at most every (minutes)")}</span>
             <input
               type="number"
               min={15}
@@ -2129,16 +2110,16 @@ function AfterHoursPanel() {
           </label>
         </div>
         <div>
-          <span className="field-label">Per-person shifts (each one replaces the hours above)</span>
+          <span className="field-label">{t("Per-person shifts (each one replaces the hours above)")}</span>
           <div className="table-scroll" style={{ marginTop: 8 }}>
             <table>
               <thead>
                 <tr>
-                  <th>ACCOUNT</th>
-                  <th>FROM</th>
-                  <th>TO</th>
-                  <th>WEEKEND DAYS</th>
-                  <th>NOTE</th>
+                  <th>{t("ACCOUNT")}</th>
+                  <th>{t("FROM")}</th>
+                  <th>{t("TO")}</th>
+                  <th>{t("WEEKEND DAYS")}</th>
+                  <th>{t("NOTE")}</th>
                   <th />
                 </tr>
               </thead>
@@ -2148,7 +2129,7 @@ function AfterHoursPanel() {
                     <td>
                       <input
                         type="text"
-                        placeholder="NILEHOPE\mona"
+                        placeholder={t("NILEHOPE\\mona")}
                         value={row.account}
                         disabled={!canEdit}
                         onChange={(e) => {
@@ -2202,7 +2183,7 @@ function AfterHoursPanel() {
                     <td>
                       <input
                         type="text"
-                        placeholder="night shift"
+                        placeholder={t("night shift")}
                         value={row.note}
                         disabled={!canEdit}
                         onChange={(e) => {
@@ -2257,25 +2238,25 @@ function AfterHoursPanel() {
               }
             >
               <Plus size={14} />
-              Add a shift
+              {t("Add a shift")}
             </button>
           )}
         </div>
         <label>
-          <span>Accounts that are expected at night, one per line (backup jobs, night shift)</span>
+          <span>{t("Accounts that are expected at night, one per line (backup jobs, night shift)")}</span>
           <textarea
             rows={3}
-            placeholder="NILEHOPE\svc-veeam"
+            placeholder={t("NILEHOPE\\svc-veeam")}
             value={form.allow_accounts_text}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, allow_accounts_text: e.target.value })}
           />
         </label>
         <label>
-          <span>Machines where night work is normal, one per line</span>
+          <span>{t("Machines where night work is normal, one per line")}</span>
           <textarea
             rows={2}
-            placeholder="HOSP-BACKUP01"
+            placeholder={t("HOSP-BACKUP01")}
             value={form.allow_machines_text}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, allow_machines_text: e.target.value })}
@@ -2285,18 +2266,16 @@ function AfterHoursPanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save after-hours settings
+              {t("Save after-hours settings")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          Times are read in the hospital's time zone, not the server's. Night shifts, month-end
-          close and IT maintenance all look like this: the alert names the account, the server and
-          the folder, and the decision stays with you.
+          {t("Times are read in the hospital's time zone, not the server's. Night shifts, month-end close and IT maintenance all look like this: the alert names the account, the server and the folder, and the decision stays with you.")}
         </p>
       </form>
       {recent.length > 0 && (
@@ -2304,10 +2283,10 @@ function AfterHoursPanel() {
           <table>
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>SERVER</th>
-                <th>WHAT WAS SEEN</th>
-                <th>NOTIFIED</th>
+                <th>{t("WHEN")}</th>
+                <th>{t("SERVER")}</th>
+                <th>{t("WHAT WAS SEEN")}</th>
+                <th>{t("NOTIFIED")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2339,6 +2318,7 @@ const REMOVABLE_DEFAULTS = {
 
 /** Removable drives: the shortest way out of a hospital with a patient list. */
 function RemovablePanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(REMOVABLE_DEFAULTS);
   const [error, setError] = useState(""),
@@ -2409,10 +2389,9 @@ function RemovablePanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Removable drives</h2>
+          <h2>{t("Removable drives")}</h2>
           <p>
-            A stick plugged into a file server, and files landing on it. The agent reports the drive
-            the moment it appears; the console counts what is copied to it.
+            {t("A stick plugged into a file server, and files landing on it. The agent reports the drive the moment it appears; the console counts what is copied to it.")}
           </p>
         </div>
         <HardDrive size={22} />
@@ -2441,7 +2420,7 @@ function RemovablePanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Watch removable drives</span>
+          <span>{t("Watch removable drives")}</span>
         </label>
         <label className="inline-check">
           <input
@@ -2450,11 +2429,11 @@ function RemovablePanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, alert_on_connect: e.target.checked })}
           />
-          <span>Report a drive the moment it is plugged in</span>
+          <span>{t("Report a drive the moment it is plugged in")}</span>
         </label>
         <div className="inline-row">
           <label>
-            <span>Files before a copy is reported</span>
+            <span>{t("Files before a copy is reported")}</span>
             <input
               type="number"
               min={1}
@@ -2464,7 +2443,7 @@ function RemovablePanel() {
             />
           </label>
           <label>
-            <span>Counted over (minutes)</span>
+            <span>{t("Counted over (minutes)")}</span>
             <input
               type="number"
               min={1}
@@ -2474,7 +2453,7 @@ function RemovablePanel() {
             />
           </label>
           <label>
-            <span>Repeat at most every (minutes)</span>
+            <span>{t("Repeat at most every (minutes)")}</span>
             <input
               type="number"
               min={15}
@@ -2485,21 +2464,20 @@ function RemovablePanel() {
           </label>
         </div>
         <label>
-          <span>Expected drives, one per line (label, serial or letter)</span>
+          <span>{t("Expected drives, one per line (label, serial or letter)")}</span>
           <textarea
             rows={2}
-            placeholder="IT-BACKUP
-E:"
+            placeholder={t("IT-BACKUP E:")}
             value={form.allow_devices_text}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, allow_devices_text: e.target.value })}
           />
         </label>
         <label>
-          <span>Accounts allowed to copy to a drive, one per line</span>
+          <span>{t("Accounts allowed to copy to a drive, one per line")}</span>
           <textarea
             rows={2}
-            placeholder="NILEHOPE\svc-veeam"
+            placeholder={t("NILEHOPE\\svc-veeam")}
             value={form.allow_accounts_text}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, allow_accounts_text: e.target.value })}
@@ -2509,18 +2487,16 @@ E:"
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save removable-media settings
+              {t("Save removable-media settings")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          Plugging a drive in is reported by the agent within ten seconds. Counting what is copied
-          needs the drive inside the agent's watched paths; without that, the connection is still
-          reported and the copy is not.
+          {t("Plugging a drive in is reported by the agent within ten seconds. Counting what is copied needs the drive inside the agent's watched paths; without that, the connection is still reported and the copy is not.")}
         </p>
       </form>
       {devices.length > 0 && (
@@ -2528,12 +2504,12 @@ E:"
           <table>
             <thead>
               <tr>
-                <th>SERVER</th>
-                <th>DRIVE</th>
-                <th>LABEL</th>
-                <th>SERIAL</th>
-                <th>FIRST SEEN</th>
-                <th>LAST SEEN</th>
+                <th>{t("SERVER")}</th>
+                <th>{t("DRIVE")}</th>
+                <th>{t("LABEL")}</th>
+                <th>{t("SERIAL")}</th>
+                <th>{t("FIRST SEEN")}</th>
+                <th>{t("LAST SEEN")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2556,10 +2532,10 @@ E:"
           <table>
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>SERVER</th>
-                <th>WHAT WAS SEEN</th>
-                <th>NOTIFIED</th>
+                <th>{t("WHEN")}</th>
+                <th>{t("SERVER")}</th>
+                <th>{t("WHAT WAS SEEN")}</th>
+                <th>{t("NOTIFIED")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2590,6 +2566,7 @@ const SENSITIVE_DEFAULTS = {
 
 /** Sensitive file names: names, never contents. */
 function SensitivePanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(SENSITIVE_DEFAULTS);
   const [error, setError] = useState(""),
@@ -2658,10 +2635,9 @@ function SensitivePanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Sensitive file names</h2>
+          <h2>{t("Sensitive file names")}</h2>
           <p>
-            Patient lists, payroll, passports, lab results: the files a hospital cannot afford to
-            lose quietly. Names only, never contents.
+            {t("Patient lists, payroll, passports, lab results: the files a hospital cannot afford to lose quietly. Names only, never contents.")}
           </p>
         </div>
         <ShieldAlert size={22} />
@@ -2690,10 +2666,10 @@ function SensitivePanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Watch file names for sensitive patterns</span>
+          <span>{t("Watch file names for sensitive patterns")}</span>
         </label>
         <label>
-          <span>Patterns, one per line (a name fragment, or re: for a regular expression)</span>
+          <span>{t("Patterns, one per line (a name fragment, or re: for a regular expression)")}</span>
           <textarea
             rows={6}
             value={form.patterns_text}
@@ -2703,7 +2679,7 @@ function SensitivePanel() {
         </label>
         <div className="inline-row">
           <label>
-            <span>Files before it reports</span>
+            <span>{t("Files before it reports")}</span>
             <input
               type="number"
               min={1}
@@ -2713,7 +2689,7 @@ function SensitivePanel() {
             />
           </label>
           <label>
-            <span>Counted over (minutes)</span>
+            <span>{t("Counted over (minutes)")}</span>
             <input
               type="number"
               min={1}
@@ -2723,7 +2699,7 @@ function SensitivePanel() {
             />
           </label>
           <label>
-            <span>Repeat at most every (minutes)</span>
+            <span>{t("Repeat at most every (minutes)")}</span>
             <input
               type="number"
               min={15}
@@ -2734,10 +2710,10 @@ function SensitivePanel() {
           </label>
         </div>
         <label>
-          <span>Accounts that work with these files all day, one per line</span>
+          <span>{t("Accounts that work with these files all day, one per line")}</span>
           <textarea
             rows={2}
-            placeholder="NILEHOPE\hr.team"
+            placeholder={t("NILEHOPE\\hr.team")}
             value={form.allow_accounts_text}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, allow_accounts_text: e.target.value })}
@@ -2747,25 +2723,23 @@ function SensitivePanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save sensitive-file settings
+              {t("Save sensitive-file settings")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          Only the file name is read, never the file. One account reading ten patient files in ten
-          minutes can be a ward round or a copy being taken; the account and the folder tell you
-          which.
+          {t("Only the file name is read, never the file. One account reading ten patient files in ten minutes can be a ward round or a copy being taken; the account and the folder tell you which.")}
         </p>
       </form>
       {top.length > 0 && (
         <div className="inline-row" style={{ marginTop: 12 }}>
           {top.map((row: Row) => (
             <span key={row.pattern} className="badge muted">
-              {row.pattern}: {row.files} in 7 days
+              {row.pattern}: {row.files} {t("in 7 days")}
             </span>
           ))}
         </div>
@@ -2775,10 +2749,10 @@ function SensitivePanel() {
           <table>
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>SERVER</th>
-                <th>WHAT WAS SEEN</th>
-                <th>NOTIFIED</th>
+                <th>{t("WHEN")}</th>
+                <th>{t("SERVER")}</th>
+                <th>{t("WHAT WAS SEEN")}</th>
+                <th>{t("NOTIFIED")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2800,6 +2774,7 @@ function SensitivePanel() {
 
 /** The weekly note to hospital management: plain words, counts only. */
 function ManagementPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
     enabled: false,
@@ -2880,12 +2855,9 @@ function ManagementPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Management summary</h2>
+          <h2>{t("Management summary")}</h2>
           <p>
-            One plain-language page a week for the hospital's directors: how many records were
-            protected, what was brought back, what IT handled, and whether anything is waiting. Counts
-            only - it names no patient, no file and no account, and it goes to its own list, not the IT
-            alert list.
+            {t("One plain-language page a week for the hospital's directors: how many records were protected, what was brought back, what IT handled, and whether anything is waiting. Counts only - it names no patient, no file and no account, and it goes to its own list, not the IT alert list.")}
           </p>
         </div>
         <Mail size={22} />
@@ -2914,11 +2886,11 @@ function ManagementPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Send the management summary every week</span>
+          <span>{t("Send the management summary every week")}</span>
         </label>
         <div className="inline-row">
           <label>
-            <span>Day</span>
+            <span>{t("Day")}</span>
             <select
               value={form.weekday}
               disabled={!canEdit}
@@ -2932,7 +2904,7 @@ function ManagementPanel() {
             </select>
           </label>
           <label>
-            <span>Hour (server time, 0-23)</span>
+            <span>{t("Hour (server time, 0-23)")}</span>
             <input
               type="number"
               min={0}
@@ -2944,10 +2916,10 @@ function ManagementPanel() {
           </label>
         </div>
         <label>
-          <span>Recipients, one email address per line</span>
+          <span>{t("Recipients, one email address per line")}</span>
           <textarea
             rows={3}
-            placeholder="medical.director@hospital.example"
+            placeholder={t("medical.director@hospital.example")}
             value={form.recipients_text}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, recipients_text: e.target.value })}
@@ -2957,22 +2929,22 @@ function ManagementPanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save management summary settings
+              {t("Save management summary settings")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={sendNow}>
               <Send size={15} />
-              Send it now
+              {t("Send it now")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
       </form>
       {data?.body && (
         <div style={{ marginTop: 12 }}>
-          <h3 style={{ marginBottom: 6 }}>What the next note will say</h3>
+          <h3 style={{ marginBottom: 6 }}>{t("What the next note will say")}</h3>
           <pre className="report-preview">{data.body}</pre>
         </div>
       )}
@@ -2982,6 +2954,7 @@ function ManagementPanel() {
 
 /** Two-factor authentication: your own code, and the rollout across accounts. */
 function TwoFactorPanel({ session }: { session: any }) {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [enrol, setEnrol] = useState<any>(null);
   const [code, setCode] = useState("");
@@ -3085,11 +3058,9 @@ function TwoFactorPanel({ session }: { session: any }) {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Two-factor authentication</h2>
+          <h2>{t("Two-factor authentication")}</h2>
           <p>
-            A six-digit code from an authenticator app, on top of the password, for the accounts that
-            can approve deletions and cut sessions. It ships off: no account is asked for a code until
-            the rollout is switched on and that account has confirmed its own enrolment.
+            {t("A six-digit code from an authenticator app, on top of the password, for the accounts that can approve deletions and cut sessions. It ships off: no account is asked for a code until the rollout is switched on and that account has confirmed its own enrolment.")}
           </p>
         </div>
         <KeyRound size={22} />
@@ -3106,37 +3077,36 @@ function TwoFactorPanel({ session }: { session: any }) {
       )}
       <div className="inline-row" style={{ marginTop: 8 }}>
         <span className="badge muted">
-          {mine?.confirmed ? "on for this account" : "not set up for this account"}
+          {mine?.confirmed ? t("on for this account") : t("not set up for this account")}
         </span>
         {mine?.confirmed && (
-          <span className="badge muted">{mine.recovery_codes_left} recovery codes left</span>
+          <span className="badge muted">{mine.recovery_codes_left} {t("recovery codes left")}</span>
         )}
       </div>
       {!mine?.confirmed && !enrol && (
         <div className="inline-row" style={{ marginTop: 10 }}>
           <button className="btn" type="button" disabled={busy} onClick={start}>
             <KeyRound size={15} />
-            Set up two-factor for my account
+            {t("Set up two-factor for my account")}
           </button>
         </div>
       )}
       {enrol && (
         <div className="settings-form" style={{ marginTop: 12 }}>
           <p className="text-muted">
-            Add this key to your authenticator app, then enter the code it shows. The key is shown
-            once; if it is lost before the code is confirmed, start again.
+            {t("Add this key to your authenticator app, then enter the code it shows. The key is shown once; if it is lost before the code is confirmed, start again.")}
           </p>
           <label>
-            <span>Key for the authenticator app</span>
+            <span>{t("Key for the authenticator app")}</span>
             <input type="text" readOnly value={enrol.secret} onFocus={(e) => e.target.select()} />
           </label>
           <label>
-            <span>Or the full link, for a phone that scans it</span>
+            <span>{t("Or the full link, for a phone that scans it")}</span>
             <input type="text" readOnly value={enrol.uri} onFocus={(e) => e.target.select()} />
           </label>
           <div className="inline-row">
             <label>
-              <span>Code from the app</span>
+              <span>{t("Code from the app")}</span>
               <input
                 type="text"
                 inputMode="numeric"
@@ -3147,22 +3117,21 @@ function TwoFactorPanel({ session }: { session: any }) {
             </label>
             <button className="btn" type="button" disabled={busy || code.length < 6} onClick={confirm}>
               <Check size={15} />
-              Confirm and switch it on
+              {t("Confirm and switch it on")}
             </button>
           </div>
         </div>
       )}
       {codes.length > 0 && (
         <div className="purge-notice" role="status" style={{ display: "block" }}>
-          <strong>Recovery codes, shown once:</strong>
+          <strong>{t("Recovery codes, shown once:")}</strong>
           <div style={{ marginTop: 6, fontFamily: "monospace" }}>
             {codes.map((one) => (
               <div key={one}>{one}</div>
             ))}
           </div>
           <p className="text-muted" style={{ marginTop: 6 }}>
-            Each one works once, in place of a code from the app. Keep them somewhere that is not the
-            phone.
+            {t("Each one works once, in place of a code from the app. Keep them somewhere that is not the phone.")}
           </p>
         </div>
       )}
@@ -3170,7 +3139,7 @@ function TwoFactorPanel({ session }: { session: any }) {
         <div className="inline-row" style={{ marginTop: 10 }}>
           <button className="btn secondary" type="button" disabled={busy} onClick={disable}>
             <X size={15} />
-            Turn it off for my account
+            {t("Turn it off for my account")}
           </button>
         </div>
       )}
@@ -3183,10 +3152,10 @@ function TwoFactorPanel({ session }: { session: any }) {
                 checked={Boolean(rollout.enabled)}
                 onChange={(e) => setRollout({ ...rollout, enabled: e.target.checked })}
               />
-              <span>Ask enrolled accounts for a code at sign-in</span>
+              <span>{t("Ask enrolled accounts for a code at sign-in")}</span>
             </label>
             <label>
-              <span>Grace period for the remaining accounts (days, 0 means no deadline)</span>
+              <span>{t("Grace period for the remaining accounts (days, 0 means no deadline)")}</span>
               <input
                 type="number"
                 min={0}
@@ -3198,11 +3167,11 @@ function TwoFactorPanel({ session }: { session: any }) {
             <div className="inline-row">
               <button className="btn" type="button" disabled={busy} onClick={saveRollout}>
                 <Save size={15} />
-                Save the rollout
+                {t("Save the rollout")}
               </button>
               <button className="btn secondary" type="button" disabled={busy} onClick={load}>
                 <RefreshCw size={15} />
-                Reload
+                {t("Reload")}
               </button>
             </div>
           </div>
@@ -3211,10 +3180,10 @@ function TwoFactorPanel({ session }: { session: any }) {
               <table>
                 <thead>
                   <tr>
-                    <th>ACCOUNT</th>
-                    <th>ROLE</th>
-                    <th>SECOND FACTOR</th>
-                    <th>CONFIRMED</th>
+                    <th>{t("ACCOUNT")}</th>
+                    <th>{t("ROLE")}</th>
+                    <th>{t("SECOND FACTOR")}</th>
+                    <th>{t("CONFIRMED")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3224,7 +3193,7 @@ function TwoFactorPanel({ session }: { session: any }) {
                       <td className="text-muted">{row.role}</td>
                       <td>
                         <span className={`badge ${row.enrolled ? "" : "muted"}`}>
-                          {row.enrolled ? "enrolled" : "not set up"}
+                          {row.enrolled ? "enrolled" : t("not set up")}
                         </span>
                       </td>
                       <td className="text-muted nowrap">{row.confirmed_at ? clock(row.confirmed_at) : "-"}</td>
@@ -3242,6 +3211,7 @@ function TwoFactorPanel({ session }: { session: any }) {
 
 /** Per-account behavioural baseline: the fixed threshold's sharper companion. */
 function BaselinePanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
     enabled: true,
@@ -3305,12 +3275,9 @@ function BaselinePanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Behavioural baseline per account</h2>
+          <h2>{t("Behavioural baseline per account")}</h2>
           <p>
-            What a normal day looks like for each account, learned from its own history, so a day that
-            is far outside it raises its own alert. It sits beside the fixed burst threshold: the
-            threshold asks how many files is too many for anyone, this asks how many is too many for
-            this account.
+            {t("What a normal day looks like for each account, learned from its own history, so a day that is far outside it raises its own alert. It sits beside the fixed burst threshold: the threshold asks how many files is too many for anyone, this asks how many is too many for this account.")}
           </p>
         </div>
         <UserCheck size={22} />
@@ -3339,11 +3306,11 @@ function BaselinePanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Compare each account with its own normal day</span>
+          <span>{t("Compare each account with its own normal day")}</span>
         </label>
         <div className="inline-row">
           <label>
-            <span>Learn from the last (days)</span>
+            <span>{t("Learn from the last (days)")}</span>
             <input
               type="number"
               min={3}
@@ -3354,7 +3321,7 @@ function BaselinePanel() {
             />
           </label>
           <label>
-            <span>Alert at (times the usual day)</span>
+            <span>{t("Alert at (times the usual day)")}</span>
             <input
               type="number"
               min={2}
@@ -3366,7 +3333,7 @@ function BaselinePanel() {
             />
           </label>
           <label>
-            <span>Never alert below (files in a day)</span>
+            <span>{t("Never alert below (files in a day)")}</span>
             <input
               type="number"
               min={20}
@@ -3381,18 +3348,16 @@ function BaselinePanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save baseline settings
+              {t("Save baseline settings")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          Only finished days are learned, and an account with fewer than three learned days stays quiet
-          instead of alerting on a history that is too short. The comparison uses the median, so one
-          already-unusual day does not raise the bar for the next.
+          {t("Only finished days are learned, and an account with fewer than three learned days stays quiet instead of alerting on a history that is too short. The comparison uses the median, so one already-unusual day does not raise the bar for the next.")}
         </p>
       </form>
       {profiles.length > 0 && (
@@ -3400,11 +3365,11 @@ function BaselinePanel() {
           <table>
             <thead>
               <tr>
-                <th>ACCOUNT</th>
-                <th>TODAY</th>
-                <th>USUAL DAY</th>
-                <th>TIMES</th>
-                <th>LEARNED FROM</th>
+                <th>{t("ACCOUNT")}</th>
+                <th>{t("TODAY")}</th>
+                <th>{t("USUAL DAY")}</th>
+                <th>{t("TIMES")}</th>
+                <th>{t("LEARNED FROM")}</th>
               </tr>
             </thead>
             <tbody>
@@ -3430,9 +3395,9 @@ function BaselinePanel() {
           <table>
             <thead>
               <tr>
-                <th>WHEN</th>
-                <th>WHAT WAS SEEN</th>
-                <th>NOTIFIED</th>
+                <th>{t("WHEN")}</th>
+                <th>{t("WHAT WAS SEEN")}</th>
+                <th>{t("NOTIFIED")}</th>
               </tr>
             </thead>
             <tbody>
@@ -3453,6 +3418,7 @@ function BaselinePanel() {
 
 /** Fire-drill mode: prove the alarm chain on decoy files, touching nothing real. */
 function DrillPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
     enabled: false,
@@ -3531,11 +3497,9 @@ function DrillPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Fire-drill mode</h2>
+          <h2>{t("Fire-drill mode")}</h2>
           <p>
-            A simulated ransomware burst against decoy file names on a drill machine. It runs the real
-            detection, the real alert, the real email and the real response decision, records what the
-            response would have done, and touches no real file or account.
+            {t("A simulated ransomware burst against decoy file names on a drill machine. It runs the real detection, the real alert, the real email and the real response decision, records what the response would have done, and touches no real file or account.")}
           </p>
         </div>
         <ShieldCheck size={22} />
@@ -3564,11 +3528,11 @@ function DrillPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Allow fire drills</span>
+          <span>{t("Allow fire drills")}</span>
         </label>
         <div className="inline-row">
           <label>
-            <span>Decoy files deleted in the drill</span>
+            <span>{t("Decoy files deleted in the drill")}</span>
             <input
               type="number"
               min={10}
@@ -3579,7 +3543,7 @@ function DrillPanel() {
             />
           </label>
           <label>
-            <span>Account named in the drill record</span>
+            <span>{t("Account named in the drill record")}</span>
             <input
               type="text"
               value={form.account}
@@ -3588,7 +3552,7 @@ function DrillPanel() {
             />
           </label>
           <label>
-            <span>Drill machine (must start with DRILL)</span>
+            <span>{t("Drill machine (must start with DRILL)")}</span>
             <input
               type="text"
               value={form.device}
@@ -3604,13 +3568,13 @@ function DrillPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, send_email: e.target.checked })}
           />
-          <span>Send the drill alert and response email, marked DRILL</span>
+          <span>{t("Send the drill alert and response email, marked DRILL")}</span>
         </label>
         {canEdit && (
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save fire-drill settings
+              {t("Save fire-drill settings")}
             </button>
             <button
               className="btn secondary"
@@ -3619,18 +3583,16 @@ function DrillPanel() {
               onClick={runNow}
             >
               <RotateCcw size={15} />
-              Run a drill now
+              {t("Run a drill now")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          The drill proves detection, alerting, the response decision and the audit trail. It does not
-          prove that a real machine reports events or that a real restore returns real bytes: those are
-          the isolated-machine simulation and the recovery lab.
+          {t("The drill proves detection, alerting, the response decision and the audit trail. It does not prove that a real machine reports events or that a real restore returns real bytes: those are the isolated-machine simulation and the recovery lab.")}
         </p>
       </form>
       {last && (
@@ -3638,9 +3600,9 @@ function DrillPanel() {
           <table>
             <thead>
               <tr>
-                <th>STEP</th>
-                <th>RESULT</th>
-                <th>WHAT HAPPENED</th>
+                <th>{t("STEP")}</th>
+                <th>{t("RESULT")}</th>
+                <th>{t("WHAT HAPPENED")}</th>
               </tr>
             </thead>
             <tbody>
@@ -3661,7 +3623,7 @@ function DrillPanel() {
       )}
       {last && (
         <p className="text-muted" style={{ marginTop: 10 }}>
-          Last drill {clock(last.ts)} by {last.actor}: {last.file_count} decoy files, result{" "}
+          {t("Last drill")} {clock(last.ts)} by {last.actor}: {last.file_count} {t("decoy files, result")}{" "}
           {last.result}.
         </p>
       )}
@@ -3671,6 +3633,7 @@ function DrillPanel() {
 
 /** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
 function GaharPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({ hospital_name: "", refs_text: "", period_days: 30 });
   const [error, setError] = useState(""),
@@ -3731,11 +3694,9 @@ function GaharPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>GAHAR evidence pack</h2>
+          <h2>{t("GAHAR evidence pack")}</h2>
           <p>
-            One PDF for the accreditation survey: what FileGuard recorded in the period, standard by
-            standard, with the hospital's policy reference on each page. It shows the record; it does
-            not claim a standard is met.
+            {t("One PDF for the accreditation survey: what FileGuard recorded in the period, standard by standard, with the hospital's policy reference on each page. It shows the record; it does not claim a standard is met.")}
           </p>
         </div>
         <FileText size={22} />
@@ -3759,7 +3720,7 @@ function GaharPanel() {
       >
         <div className="inline-row">
           <label>
-            <span>Hospital name as it appears on the pack</span>
+            <span>{t("Hospital name as it appears on the pack")}</span>
             <input
               type="text"
               value={form.hospital_name}
@@ -3768,7 +3729,7 @@ function GaharPanel() {
             />
           </label>
           <label>
-            <span>Period the pack covers (days)</span>
+            <span>{t("Period the pack covers (days)")}</span>
             <input
               type="number"
               min={1}
@@ -3780,7 +3741,7 @@ function GaharPanel() {
           </label>
         </div>
         <label>
-          <span>Policy references, one per line as STANDARD=your reference (optional)</span>
+          <span>{t("Policy references, one per line as STANDARD=your reference (optional)")}</span>
           <textarea
             rows={4}
             placeholder={"IMT.05=QM-07\nIMT.06=QM-11\nQPI.10=IC-02"}
@@ -3793,21 +3754,20 @@ function GaharPanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save GAHAR pack settings
+              {t("Save GAHAR pack settings")}
             </button>
             <a className="btn secondary" href={`/api/console/gahar/pdf?days=${form.period_days}`} download>
               <Download size={15} />
-              Download the pack (PDF)
+              {t("Download the pack (PDF)")}
             </a>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          The standards in the pack: {sections.map((s: any) => s.standard).join(", ") || "loading"}. A
-          policy reference is optional; without one the page says so rather than inventing a number.
+          {t("The standards in the pack:")} {sections.map((s: any) => s.standard).join(", ") || "loading"}{t(". A policy reference is optional; without one the page says so rather than inventing a number.")}
         </p>
       </form>
       {sections.length > 0 && (
@@ -3815,9 +3775,9 @@ function GaharPanel() {
           <table>
             <thead>
               <tr>
-                <th>STANDARD</th>
-                <th>WHAT IT ASKS</th>
-                <th>WHAT WILL BE PRINTED</th>
+                <th>{t("STANDARD")}</th>
+                <th>{t("WHAT IT ASKS")}</th>
+                <th>{t("WHAT WILL BE PRINTED")}</th>
               </tr>
             </thead>
             <tbody>
@@ -3825,7 +3785,7 @@ function GaharPanel() {
                 <tr key={section.standard}>
                   <td className="nowrap">
                     <strong>{section.standard}</strong>
-                    <div className="text-muted">{section.ref || "no policy ref"}</div>
+                    <div className="text-muted">{section.ref || t("no policy ref")}</div>
                   </td>
                   <td className="text-muted">{section.asks}</td>
                   <td>
@@ -3846,8 +3806,8 @@ function GaharPanel() {
       )}
       {preview && (
         <p className="text-muted" style={{ marginTop: 10 }}>
-          The next pack covers {String(preview.since).slice(0, 10)} to{" "}
-          {String(preview.generated).slice(0, 10)}, for {preview.hospital}.
+          {t("The next pack covers")} {String(preview.since).slice(0, 10)} to{" "}
+          {String(preview.generated).slice(0, 10)}{t(", for")} {preview.hospital}.
         </p>
       )}
     </section>
@@ -3855,6 +3815,7 @@ function GaharPanel() {
 }
 
 function ScanPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
     enabled: true,
@@ -3925,11 +3886,9 @@ function ScanPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Share usage scan</h2>
+          <h2>{t("Share usage scan")}</h2>
           <p>
-            The file server counts files and space per account so the console can show
-            who keeps what. It reads names, sizes and owners, never file contents, and it
-            walks on its own schedule so a 25 TB share does not slow the watcher.
+            {t("The file server counts files and space per account so the console can show who keeps what. It reads names, sizes and owners, never file contents, and it walks on its own schedule so a 25 TB share does not slow the watcher.")}
           </p>
         </div>
         <PieChart size={22} />
@@ -3958,10 +3917,10 @@ function ScanPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Count share usage on a schedule</span>
+          <span>{t("Count share usage on a schedule")}</span>
         </label>
         <label>
-          <span>How often (hours, 1-168)</span>
+          <span>{t("How often (hours, 1-168)")}</span>
           <input
             type="number"
             min={1}
@@ -3974,7 +3933,7 @@ function ScanPanel() {
           />
         </label>
         <label>
-          <span>Not before (server hour, 0-23)</span>
+          <span>{t("Not before (server hour, 0-23)")}</span>
           <input
             type="number"
             min={0}
@@ -3985,7 +3944,7 @@ function ScanPanel() {
           />
         </label>
         <label>
-          <span>Folders to skip, one name per line (skipped at any depth)</span>
+          <span>{t("Folders to skip, one name per line (skipped at any depth)")}</span>
           <textarea
             rows={4}
             value={form.exclude_text}
@@ -3997,31 +3956,28 @@ function ScanPanel() {
           <div className="inline-row">
             <button className="btn" disabled={busy}>
               <Save size={15} />
-              Save scan settings
+              {t("Save scan settings")}
             </button>
             <button className="btn secondary" type="button" disabled={busy} onClick={load}>
               <RefreshCw size={15} />
-              Reload
+              {t("Reload")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          Scope follows the shares registered for monitoring: {scope.length} share
-          {scope.length === 1 ? "" : "s"} right now. Register or remove a share on the
-          Shares page and the scan follows it; there is no second list to keep in step.
-          A scan that cannot read every folder says so, and its totals cover what it
-          could read.
+          {t("Scope follows the shares registered for monitoring:")} {scope.length} share
+          {scope.length === 1 ? "" : "s"} {t("right now. Register or remove a share on the Shares page and the scan follows it; there is no second list to keep in step. A scan that cannot read every folder says so, and its totals cover what it could read.")}
         </p>
       </form>
       <div className="table-scroll" style={{ marginTop: 16 }}>
         <table>
           <thead>
             <tr>
-              <th>SERVER</th>
-              <th>LAST SCAN FINISHED</th>
-              <th>ACCOUNTS</th>
-              <th>FILES</th>
-              <th>SPACE</th>
+              <th>{t("SERVER")}</th>
+              <th>{t("LAST SCAN FINISHED")}</th>
+              <th>{t("ACCOUNTS")}</th>
+              <th>{t("FILES")}</th>
+              <th>{t("SPACE")}</th>
             </tr>
           </thead>
           <tbody>
@@ -4039,8 +3995,7 @@ function ScanPanel() {
       </div>
       {!scans.length && (
         <p className="text-muted" style={{ marginTop: 12 }}>
-          No file server has reported a scan yet. The first one runs on the file server
-          after its next heartbeat, inside the window above.
+          {t("No file server has reported a scan yet. The first one runs on the file server after its next heartbeat, inside the window above.")}
         </p>
       )}
     </section>
@@ -4048,6 +4003,7 @@ function ScanPanel() {
 }
 
 function DirectoryPanel() {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(AD_DEFAULTS);
   const [groupDn, setGroupDn] = useState(""),
@@ -4103,11 +4059,9 @@ function DirectoryPanel() {
     <section className="panel">
       <div className="panel-heading">
         <div>
-          <h2>Directory sign-in</h2>
+          <h2>{t("Directory sign-in")}</h2>
           <p>
-            People sign in with their Active Directory account over the connection you
-            configure below, LDAPS by default. Their groups decide the console role. Local
-            accounts keep working, so a broken directory never locks you out.
+            {t("People sign in with their Active Directory account over the connection you configure below, LDAPS by default. Their groups decide the console role. Local accounts keep working, so a broken directory never locks you out.")}
           </p>
         </div>
         <UserCheck size={22} />
@@ -4136,10 +4090,10 @@ function DirectoryPanel() {
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
           />
-          <span>Accept directory sign-in</span>
+          <span>{t("Accept directory sign-in")}</span>
         </label>
         <label>
-          <span>Server</span>
+          <span>{t("Server")}</span>
           <input
             value={form.server}
             placeholder="dc01.hospital.local"
@@ -4148,7 +4102,7 @@ function DirectoryPanel() {
           />
         </label>
         <label>
-          <span>Port and encryption</span>
+          <span>{t("Port and encryption")}</span>
           <span className="inline-row">
             <input
               type="number"
@@ -4172,9 +4126,9 @@ function DirectoryPanel() {
                 });
               }}
             >
-              <option value="ldaps">LDAPS (636)</option>
-              <option value="starttls">StartTLS (389)</option>
-              <option value="ldap">Plain LDAP (389, unencrypted)</option>
+              <option value="ldaps">{t("LDAPS (636)")}</option>
+              <option value="starttls">{t("StartTLS (389)")}</option>
+              <option value="ldap">{t("Plain LDAP (389, unencrypted)")}</option>
             </select>
           </span>
         </label>
@@ -4182,13 +4136,9 @@ function DirectoryPanel() {
           <div className="plaintext-warning" role="alert">
             <ShieldAlert size={18} />
             <div>
-              <b>Plain LDAP sends the bind password across the network unencrypted.</b>
+              <b>{t("Plain LDAP sends the bind password across the network unencrypted.")}</b>
               <p>
-                Anyone on the path between this console and the domain controller can
-                read the service account password and the password of every person who
-                signs in. Use it only on an isolated management network, and only while a
-                certificate is being sorted out. LDAPS on 636 is the default for this
-                reason.
+                {t("Anyone on the path between this console and the domain controller can read the service account password and the password of every person who signs in. Use it only on an isolated management network, and only while a certificate is being sorted out. LDAPS on 636 is the default for this reason.")}
               </p>
               <label className="inline-check">
                 <input
@@ -4203,33 +4153,32 @@ function DirectoryPanel() {
                   }
                 />
                 <span>
-                  I understand the risk and want plain LDAP anyway. This choice is
-                  written to the audit trail.
+                  {t("I understand the risk and want plain LDAP anyway. This choice is written to the audit trail.")}
                 </span>
               </label>
             </div>
           </div>
         )}
         <label>
-          <span>Base DN</span>
+          <span>{t("Base DN")}</span>
           <input
             value={form.base_dn}
-            placeholder="DC=hospital,DC=local"
+            placeholder={t("DC=hospital,DC=local")}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, base_dn: e.target.value })}
           />
         </label>
         <label>
-          <span>Service account bind DN (read-only)</span>
+          <span>{t("Service account bind DN (read-only)")}</span>
           <input
             value={form.bind_dn}
-            placeholder="CN=svc-fileguard,OU=Service,DC=hospital,DC=local"
+            placeholder={t("CN=svc-fileguard,OU=Service,DC=hospital,DC=local")}
             disabled={!canEdit}
             onChange={(e) => setForm({ ...form, bind_dn: e.target.value })}
           />
         </label>
         <label>
-          <span>CA certificate file (optional, for a private CA)</span>
+          <span>{t("CA certificate file (optional, for a private CA)")}</span>
           <input
             value={form.ca_cert_file}
             placeholder="/etc/ssl/certs/hospital-ca.pem"
@@ -4238,17 +4187,16 @@ function DirectoryPanel() {
           />
         </label>
         <p className="text-muted">
-          The service account password is read from <code>FC_LDAP_PASSWORD</code> in the
-          console's environment, never from this page.{" "}
+          {t("The service account password is read from")} <code>{t("FC_LDAP_PASSWORD")}</code> {t("in the console's environment, never from this page.")}{" "}
           {data?.settings.bind_password_set
-            ? "It is set on this server."
-            : "It is not set yet, so directory sign-in cannot bind."}
+            ? t("It is set on this server.")
+            : t("It is not set yet, so directory sign-in cannot bind.")}
         </p>
         <div>
-          <span className="field-label">Groups and the role they grant</span>
+          <span className="field-label">{t("Groups and the role they grant")}</span>
           <div className="ext-list" style={{ padding: "8px 0 0" }}>
             {groups.length === 0 && (
-              <span className="text-muted">No group is mapped yet.</span>
+              <span className="text-muted">{t("No group is mapped yet.")}</span>
             )}
             {groups.map(([dn, role]) => (
               <span className="ext-chip" key={dn} title={dn}>
@@ -4272,13 +4220,13 @@ function DirectoryPanel() {
           {canEdit && (
             <div className="purge-form extension-add">
               <input
-                aria-label="Group distinguished name"
-                placeholder="CN=FileGuard-IT,OU=Groups,DC=hospital,DC=local"
+                aria-label={t("Group distinguished name")}
+                placeholder={t("CN=FileGuard-IT,OU=Groups,DC=hospital,DC=local")}
                 value={groupDn}
                 onChange={(e) => setGroupDn(e.target.value)}
               />
               <select
-                aria-label="Role for this group"
+                aria-label={t("Role for this group")}
                 value={groupRole}
                 onChange={(e) => setGroupRole(e.target.value)}
               >
@@ -4290,7 +4238,7 @@ function DirectoryPanel() {
               </select>
               <button className="btn secondary" type="button" onClick={addGroup}>
                 <Plus size={15} />
-                Add group
+                {t("Add group")}
               </button>
             </div>
           )}
@@ -4305,14 +4253,12 @@ function DirectoryPanel() {
               }
             >
               <Save size={15} />
-              Save directory settings
+              {t("Save directory settings")}
             </button>
           </div>
         )}
         <p className="text-muted">
-          LDAPS on 636 is the default. StartTLS upgrades a 389 connection before the
-          bind. An account whose groups map to nothing is refused and the attempt is
-          audited.
+          {t("LDAPS on 636 is the default. StartTLS upgrades a 389 connection before the bind. An account whose groups map to nothing is refused and the attempt is audited.")}
         </p>
       </form>
     </section>
@@ -4320,6 +4266,7 @@ function DirectoryPanel() {
 }
 
 export default function Settings({ session }: { session: any }) {
+  const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [draft, setDraft] = useState<{ include: string[]; exclude: string[] }>({
     include: [],
@@ -4388,16 +4335,15 @@ export default function Settings({ session }: { session: any }) {
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">SETTINGS</div>
-          <h1>Settings</h1>
+          <div className="eyebrow">{t("SETTINGS")}</div>
+          <h1>{t("Settings")}</h1>
           <p>
-            What the workers protect and how you sign in. Changes are recorded in the
-            audit trail.
+            {t("What the workers protect and how you sign in. Changes are recorded in the audit trail.")}
           </p>
         </div>
         <button className="btn secondary" onClick={load} disabled={busy}>
           <RefreshCw size={15} className={busy ? "spin" : ""} />
-          Refresh
+          {t("Refresh")}
         </button>
       </div>
       {error && (
@@ -4414,33 +4360,31 @@ export default function Settings({ session }: { session: any }) {
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h2>File types the workers protect</h2>
+            <h2>{t("File types the workers protect")}</h2>
             <p>
-              Everything is captured and recoverable except the excluded types. A type
-              that is skipped here is counted in the agent status and never reported as a
-              fault.
+              {t("Everything is captured and recoverable except the excluded types. A type that is skipped here is counted in the agent status and never reported as a fault.")}
               {data?.settings.configured
-                ? " These lists replace anything written in a worker profile."
-                : " No lists have been saved yet, so workers use their local profile."}
+                ? t(" These lists replace anything written in a worker profile.")
+                : t(" No lists have been saved yet, so workers use their local profile.")}
             </p>
           </div>
           <ShieldCheck size={22} />
         </div>
 
         <ExtensionList
-          title="Always skipped"
-          description="Video by default: it is most of the bytes on a mixed share and rarely needs per-file restore. Remove an entry to protect that type."
+          title={t("Always skipped")}
+          description={t("Video by default: it is most of the bytes on a mixed share and rarely needs per-file restore. Remove an entry to protect that type.")}
           values={draft.exclude}
           editable={canEdit}
-          placeholder="Add a type to skip, e.g. .iso"
+          placeholder={t("Add a type to skip, e.g. .iso")}
           onChange={(exclude) => setDraft({ ...draft, exclude })}
         />
         <ExtensionList
-          title="Only these types (optional)"
-          description="Leave empty to protect every type that is not skipped. If you list types here, everything else is skipped as well."
+          title={t("Only these types (optional)")}
+          description={t("Leave empty to protect every type that is not skipped. If you list types here, everything else is skipped as well.")}
           values={draft.include}
           editable={canEdit}
-          placeholder="Add a type to protect, e.g. .csv"
+          placeholder={t("Add a type to protect, e.g. .csv")}
           onChange={(include) => setDraft({ ...draft, include })}
         />
 
@@ -4459,23 +4403,20 @@ export default function Settings({ session }: { session: any }) {
                 }
               >
                 <RotateCcw size={15} />
-                Restore defaults
+                {t("Restore defaults")}
               </button>
               <button className="btn" disabled={busy || !changed} onClick={save}>
                 <Save size={15} />
-                Save to workers
+                {t("Save to workers")}
               </button>
             </div>
             <p className="text-muted" style={{ marginTop: 10 }}>
-              Applied on the next heartbeat, usually within seconds; no restart and no
-              config file edit. A file captured before the change keeps its stored
-              versions. The size limit stays in each worker's local profile.
+              {t("Applied on the next heartbeat, usually within seconds; no restart and no config file edit. A file captured before the change keeps its stored versions. The size limit stays in each worker's local profile.")}
             </p>
           </>
         ) : (
           <p className="text-muted" style={{ marginTop: 14 }}>
-            Your role is read-only. An approver or an administrator can change these
-            lists.
+            {t("Your role is read-only. An approver or an administrator can change these lists.")}
           </p>
         )}
 
@@ -4483,10 +4424,10 @@ export default function Settings({ session }: { session: any }) {
           <table className="recovery-table">
             <thead>
               <tr>
-                <th>Worker</th>
-                <th>State</th>
-                <th>Running version</th>
-                <th>Reported</th>
+                <th>{t("Worker")}</th>
+                <th>{t("State")}</th>
+                <th>{t("Running version")}</th>
+                <th>{t("Reported")}</th>
               </tr>
             </thead>
             <tbody>
@@ -4497,7 +4438,7 @@ export default function Settings({ session }: { session: any }) {
                   </td>
                   <td>
                     <span className={`badge ${agent.online ? "green" : "orange"}`}>
-                      {agent.online ? "online" : "offline"}
+                      {agent.online ? t("online", "متصل") : t("offline", "غير متصل")}
                     </span>
                   </td>
                   <td>
@@ -4505,7 +4446,7 @@ export default function Settings({ session }: { session: any }) {
                       ? "local profile"
                       : `v${agent.config_version}`}
                     {agent.online && !agent.applied && (
-                      <small className="recovery-message">update on next heartbeat</small>
+                      <small className="recovery-message">{t("update on next heartbeat")}</small>
                     )}
                   </td>
                   <td>{relative(agent.reported_at)}</td>
@@ -4517,17 +4458,15 @@ export default function Settings({ session }: { session: any }) {
         {agents.length === 0 && (
           <div className="recovery-empty">
             <ShieldCheck size={28} />
-            <h3>No workers have reported yet</h3>
+            <h3>{t("No workers have reported yet")}</h3>
             <p>
-              Install the recovery worker on the file server; it appears here after its
-              first heartbeat.
+              {t("Install the recovery worker on the file server; it appears here after its first heartbeat.")}
             </p>
           </div>
         )}
         {pending > 0 && (
           <p className="text-muted" style={{ marginTop: 10 }}>
-            {pending} connected {pending === 1 ? "worker is" : "workers are"} still on
-            the previous lists.
+            {pending} {pending === 1 ? t("connected worker is", "عامل متصل") : t("connected workers are", "عوامل متصلة")} {t("still on the previous lists.")}
           </p>
         )}
       </section>
@@ -4569,10 +4508,9 @@ export default function Settings({ session }: { session: any }) {
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h2>My account</h2>
+            <h2>{t("My account")}</h2>
             <p>
-              Signed in as <code>{session.user}</code> · {session.role}. Changing your
-              password is recorded in the audit trail; the password itself is not.
+              {t("Signed in as")} <code>{session.user}</code> · {session.role}{t(". Changing your password is recorded in the audit trail; the password itself is not.")}
             </p>
           </div>
           <KeyRound size={22} />

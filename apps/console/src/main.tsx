@@ -77,13 +77,8 @@ import Recovery from "./Recovery";
 import Uploads from "./Uploads";
 import Users from "./Users";
 import Settings, { PasswordGate } from "./Settings";
+import { Language, translate, useLang, type Lang } from "./lang";
 
-const Language = createContext({
-  lang: "en",
-  t: (en: string, _ar?: string) => en,
-  toggle: () => {},
-});
-const useLang = () => useContext(Language);
 const ToastContext = createContext<(message: string, bad?: boolean) => void>(
   () => {},
 );
@@ -193,23 +188,25 @@ function Empty({
   );
 }
 function Loading() {
+  const { t } = useLang();
   return (
     <div className="loading">
       <Loader2 className="spin" size={24} />
-      <span>Loading your workspace…</span>
+      <span>{t("Loading your workspace…")}</span>
     </div>
   );
 }
 function ErrorBox({ message, retry }: { message: string; retry: () => void }) {
+  const { t } = useLang();
   return (
     <div className="error-box">
       <XCircle size={20} />
       <div>
-        <strong>We couldn’t load this view</strong>
+        <strong>{t("We couldn’t load this view")}</strong>
         <p>{message}</p>
       </div>
       <button className="btn secondary" onClick={retry}>
-        Try again
+        {t("Try again")}
       </button>
     </div>
   );
@@ -303,6 +300,7 @@ function Modal({
   children: ReactNode;
   onClose: () => void;
 }) {
+  const { t } = useLang();
   const dialog = useRef<HTMLElement>(null),
     close = useRef(onClose);
   close.current = onClose;
@@ -361,7 +359,7 @@ function Modal({
           </div>
           <button
             className="icon-btn"
-            aria-label="Close dialog"
+            aria-label={t("Close dialog")}
             onClick={onClose}
           >
             <X size={20} />
@@ -404,24 +402,24 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
       <div className="login-art">
         <div className="login-brand">
           <div className="brand-icon">
-            <img src="/brand/nile-of-hope.png" alt="Nile of Hope Hospital" />
+            <img src="/brand/nile-of-hope.png" alt={t("Nile of Hope Hospital")} />
           </div>
           <span>
-            NILE OF HOPE<small>FILEGUARD</small>
+            {t("NILE OF HOPE")}<small>{t("FILEGUARD")}</small>
           </span>
         </div>
         <div className="login-art-body">
           <Badge tone="glass">
-            <span className="status-dot" /> HOSPITAL SECURITY WORKSPACE
+            <span className="status-dot" /> {t("HOSPITAL SECURITY WORKSPACE")}
           </Badge>
           <h1>
-            A clearer view.
-            <br />A stronger connection.
+            {t("A clearer view.")}
+            <br />{t("A stronger connection.")}
           </h1>
           <p>
-            Your endpoints, shared files, and access activity.
+            {t("Your endpoints, shared files, and access activity.")}
             <br />
-            One focused workspace for your hospital IT team.
+            {t("One focused workspace for your hospital IT team.")}
           </p>
           <div className="orbital">
             <div className="orbit orbit-one" />
@@ -440,12 +438,12 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
               <Folder size={22} />
             </div>
             <div className="orbit-label">
-              <span className="status-dot" /> Visibility starts with connection
+              <span className="status-dot" /> {t("Visibility starts with connection")}
             </div>
           </div>
         </div>
         <div className="login-art-foot">
-          <ShieldCheck size={15} /> Built for hospital IT operations
+          <ShieldCheck size={15} /> {t("Built for hospital IT operations")}
         </div>
       </div>
       <div className="login-form-side">
@@ -477,7 +475,7 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
-                placeholder="Enter your username"
+                placeholder={t("Enter your username")}
               />
             </label>
             <label>
@@ -489,7 +487,7 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                placeholder="Enter your password"
+                placeholder={t("Enter your password")}
               />
             </label>
             {needsCode && (
@@ -534,8 +532,8 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
           </div>
         </div>
         <div className="login-copyright">
-          © {new Date().getFullYear()} Nile of Hope Hospital{" "}
-          <span>FileGuard</span>
+          © {new Date().getFullYear()} {t("Nile of Hope Hospital")}{" "}
+          <span>{t("FileGuard")}</span>
         </div>
       </div>
     </div>
@@ -621,23 +619,23 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
     <div className="app-layout">
       <button
         className={`sidebar-scrim ${open ? "visible" : ""}`}
-        aria-label="Close navigation"
+        aria-label={t("Close navigation")}
         onClick={() => setOpen(false)}
       />
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <NavLink to="/" className="brand">
           <div className="brand-icon">
-            <img src="/brand/nile-of-hope.png" alt="Nile of Hope Hospital" />
+            <img src="/brand/nile-of-hope.png" alt={t("Nile of Hope Hospital")} />
           </div>
           <span>
-            NileHope<small>FILEGUARD</small>
+            {t("NileHope")}<small>{t("FILEGUARD")}</small>
           </span>
         </NavLink>
         <div className="workspace-picker">
-          <div className="workspace-mark">NH</div>
+          <div className="workspace-mark">{t("NH")}</div>
           <div>
             <b>{t("Hospital workspace", "مساحة عمل المستشفى")}</b>
-            <small>File protection & recovery</small>
+            <small>{t("File protection & recovery")}</small>
           </div>
           <ShieldCheck size={16} />
         </div>
@@ -656,7 +654,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
             >
               <Icon icon={item.icon} />
               <span>{t(item.en, item.ar)}</span>
-              {item.path === "/devices" && <span className="nav-chip">IT</span>}
+              {item.path === "/devices" && <span className="nav-chip">{t("IT")}</span>}
             </NavLink>
           ))}
         </nav>
@@ -714,7 +712,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
             <button
               className="icon-btn"
               title={t("Sign out", "خروج")}
-              aria-label="Sign out"
+              aria-label={t("Sign out")}
               onClick={onLogout}
             >
               <LogOut size={17} />
@@ -727,7 +725,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
           <div className="breadcrumb">
             <button
               className="icon-btn mobile-menu"
-              aria-label="Open navigation"
+              aria-label={t("Open navigation")}
               onClick={() => setOpen(true)}
             >
               <Menu size={21} />
@@ -748,7 +746,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
             >
               <Search size={16} />
               <input
-                aria-label="Search devices"
+                aria-label={t("Search devices")}
                 placeholder={t("Search endpoints…", "ابحث عن جهاز…")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -757,7 +755,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
             </form>
             <button
               className="icon-btn"
-              aria-label={dark ? "Use light theme" : "Use dark theme"}
+              aria-label={dark ? t("Use light theme") : t("Use dark theme")}
               onClick={() => setDark(!dark)}
             >
               {dark ? <Sun size={18} /> : <Moon size={18} />}
@@ -767,7 +765,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
             </button>
             <NavLink
               className="icon-btn notification-button"
-              aria-label="View access requests"
+              aria-label={t("View access requests")}
               to="/approvals"
             >
               <Bell size={18} />
@@ -779,7 +777,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
         </header>
         {session.environment === "test" && (
           <div className="test-strip">
-            <span className="test-label">TEST WORKSPACE</span>
+            <span className="test-label">{t("TEST WORKSPACE")}</span>
             <span>
               {t(
                 "Synthetic lab devices are clearly labeled. No live hospital connection is implied.",
@@ -817,7 +815,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
                   <Usage />
                 ) : (
                   <Empty
-                    title="Approvers only"
+                    title={t("Approvers only")}
                     description="Share usage names people and what they keep, so it is limited to administrators and approvers."
                     icon={ShieldCheck}
                   />
@@ -831,7 +829,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
                   <Users />
                 ) : (
                   <Empty
-                    title="Administrators only"
+                    title={t("Administrators only")}
                     description="This page manages console accounts."
                   />
                 )
@@ -843,7 +841,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
               path="*"
               element={
                 <Empty
-                  title="Page not found"
+                  title={t("Page not found")}
                   description="Choose a page from the workspace navigation."
                 />
               }
@@ -851,7 +849,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
           </Routes>
           <footer className="workspace-footer">
             <span>
-              Nile of Hope <span className="footer-dot">·</span>{" "}
+              {t("Nile of Hope")} <span className="footer-dot">·</span>{" "}
               {t("FileGuard", "مركز إدارة الملفات")}
             </span>
             <span>
@@ -910,7 +908,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
                 navigate("/system");
               }}
             >
-              View connection status
+              {t("View connection status")}
               <ArrowRight size={16} />
             </button>
           </div>
@@ -1046,9 +1044,8 @@ function ActivityChart({ week }: { week: Row[] }) {
       </svg>
       {hover !== null && (
         <div className="chart-tooltip">
-          {week[hover].label}: {week[hover].allowed} allowed ·{" "}
-          {week[hover].blocked} denied · {week[hover].observed || 0} file
-          changes
+          {week[hover].label}: {week[hover].allowed} {t("allowed ·")}{" "}
+          {week[hover].blocked} {t("denied ·")} {week[hover].observed || 0} {t("file changes")}
         </div>
       )}
     </div>
@@ -1570,6 +1567,7 @@ function Devices({ session }: { session: any }) {
   );
   const online = data.items.filter((d: Row) => d.online).length;
   async function changeRing(value: string) {
+  const { t } = useLang();
     if (!selected) return;
     try {
       await api(`/devices/${selected.id}/ring`, {
@@ -1676,7 +1674,7 @@ function Devices({ session }: { session: any }) {
             <label className="search-input">
               <Search size={16} />
               <input
-                aria-label="Filter endpoints"
+                aria-label={t("Filter endpoints")}
                 placeholder={t(
                   "Search by device, user, or IP…",
                   "ابحث بالجهاز أو المستخدم أو العنوان…",
@@ -1686,17 +1684,17 @@ function Devices({ session }: { session: any }) {
               />
             </label>
             <select
-              aria-label="Filter operating system"
+              aria-label={t("Filter operating system")}
               value={platformFilter}
               onChange={(e) => setPlatformFilter(e.target.value)}
             >
-              <option value="all">All systems</option>
-              <option value="windows">Windows</option>
-              <option value="linux">Linux</option>
-              <option value="unknown">Unknown OS</option>
+              <option value="all">{t("All systems")}</option>
+              <option value="windows">{t("Windows")}</option>
+              <option value="linux">{t("Linux")}</option>
+              <option value="unknown">{t("Unknown OS")}</option>
             </select>
             <select
-              aria-label="Filter deployment ring"
+              aria-label={t("Filter deployment ring")}
               value={ring}
               onChange={(e) => setRing(e.target.value)}
             >
@@ -1762,7 +1760,7 @@ function Devices({ session }: { session: any }) {
                     <Status online={d.online} />
                   </td>
                   <td>
-                    <Badge>{d.agent_version || "Awaiting data"}</Badge>
+                    <Badge>{d.agent_version || t("Awaiting data")}</Badge>
                   </td>
                   <td>
                     <span className="ring-tag">{d.ring}</span>
@@ -1830,7 +1828,7 @@ function Devices({ session }: { session: any }) {
                 }
               />
               {selected.simulated && (
-                <Badge tone="purple">Synthetic lab device</Badge>
+                <Badge tone="purple">{t("Synthetic lab device")}</Badge>
               )}
             </div>
           </div>
@@ -1883,15 +1881,15 @@ function Devices({ session }: { session: any }) {
             <OSBadge device={selected} />
             <p className="helper" style={{ marginTop: 10 }}>
               {selected.monitoring_message ||
-                "Monitoring coverage has not been reported yet."}
+                t("Monitoring coverage has not been reported yet.")}
             </p>
             {selected.monitoring_status === "partial" && (
-              <Badge tone="orange">Partial coverage</Badge>
+              <Badge tone="orange">{t("Partial coverage")}</Badge>
             )}
           </div>
           <div className="detail-section">
             <label>
-              Deployment ring
+              {t("Deployment ring")}
               <select
                 value={selected.ring}
                 onChange={(e) => void changeRing(e.target.value)}
@@ -1919,12 +1917,12 @@ function Devices({ session }: { session: any }) {
             ) : (
               <div className="command-row">
                 <select value={cmd} onChange={(e) => setCmd(e.target.value)}>
-                  <option value="collect_logs">Collect audit metadata</option>
-                  <option value="sync_policy">Refresh Group Policy</option>
-                  <option value="lock_usb">Block USB storage startup</option>
-                  <option value="restore_usb">Restore saved USB setting</option>
+                  <option value="collect_logs">{t("Collect audit metadata")}</option>
+                  <option value="sync_policy">{t("Refresh Group Policy")}</option>
+                  <option value="lock_usb">{t("Block USB storage startup")}</option>
+                  <option value="restore_usb">{t("Restore saved USB setting")}</option>
                   <option value="isolate_smb">
-                    Disconnect all SMB sessions
+                    {t("Disconnect all SMB sessions")}
                   </option>
                 </select>
                 <button
@@ -1932,7 +1930,7 @@ function Devices({ session }: { session: any }) {
                   onClick={sendCommand}
                   disabled={sending}
                 >
-                  Send
+                  {t("Send")}
                 </button>
               </div>
             )}
@@ -1953,7 +1951,7 @@ function Devices({ session }: { session: any }) {
                     >
                       {c.status}
                     </Badge>
-                    <p>{c.output || "Waiting for the device."}</p>
+                    <p>{c.output || t("Waiting for the device.")}</p>
                   </div>
                 ))}
             </div>
@@ -1976,14 +1974,14 @@ function Devices({ session }: { session: any }) {
                 className={agentPlatform === "windows" ? "active" : ""}
               >
                 <Monitor size={14} />
-                Windows
+                {t("Windows")}
               </button>
               <button
                 onClick={() => setAgentPlatform("linux")}
                 className={agentPlatform === "linux" ? "active" : ""}
               >
                 <Terminal size={14} />
-                Linux
+                {t("Linux")}
               </button>
             </div>
             <a
@@ -1991,14 +1989,12 @@ function Devices({ session }: { session: any }) {
               href={`/agents/${agentPlatform}-agent.zip`}
             >
               <ArrowDownToLine size={15} />
-              Download {agentPlatform === "linux" ? "Linux" : "Windows"} agent
+              {t("Download")} {agentPlatform === "linux" ? "Linux" : "Windows"} agent
             </a>
             {agentPlatform === "linux" ? (
               <>
                 <p className="helper">
-                  Python 3.10+ is required. The read-only agent reports Linux
-                  inventory, CPU, memory, disk and uptime. It observes file
-                  metadata in the directories you assign to its hostname.
+                  {t("Python 3.10+ is required. The read-only agent reports Linux inventory, CPU, memory, disk and uptime. It observes file metadata in the directories you assign to its hostname.")}
                 </p>
                 <pre>
                   {
@@ -2006,9 +2002,7 @@ function Devices({ session }: { session: any }) {
                   }
                 </pre>
                 <p className="helper">
-                  Enter the enrollment token locally. Then register a Linux
-                  folder in Shared folders, selecting this enrolled hostname. No
-                  file contents or permission changes are sent.
+                  {t("Enter the enrollment token locally. Then register a Linux folder in Shared folders, selecting this enrolled hostname. No file contents or permission changes are sent.")}
                 </p>
               </>
             ) : (
@@ -2024,13 +2018,11 @@ function Devices({ session }: { session: any }) {
                 </div>
                 <ol>
                   <li>
-                    Copy the supplied <code>agent</code> folder to the Windows
-                    computer.
+                    {t("Copy the supplied")} <code>agent</code> {t("folder to the Windows computer.")}
                   </li>
-                  <li>Open an elevated PowerShell window.</li>
+                  <li>{t("Open an elevated PowerShell window.")}</li>
                   <li>
-                    Run the installer with your console URL and enrollment
-                    token.
+                    {t("Run the installer with your console URL and enrollment token.")}
                   </li>
                 </ol>
                 <pre>
@@ -2039,15 +2031,12 @@ function Devices({ session }: { session: any }) {
                   }
                 </pre>
                 <p className="helper">
-                  For EXAMPLE-FILE01, add <code>-Role fileserver</code> to
-                  forward share audit metadata. Once enrolled, its heartbeat
-                  should appear within 90 seconds.
+                  {t("For EXAMPLE-FILE01, add")} <code>{t("-Role fileserver")}</code> {t("to forward share audit metadata. Once enrolled, its heartbeat should appear within 90 seconds.")}
                 </p>
               </>
             )}
             <p className="helper">
-              Demo devices are labeled. Real Windows and Linux devices appear
-              after their own agents enroll against a reachable console.
+              {t("Demo devices are labeled. Real Windows and Linux devices appear after their own agents enroll against a reachable console.")}
             </p>
           </div>
         </Modal>
@@ -2120,7 +2109,7 @@ function FileActivity() {
           <label className="search-input">
             <Search size={16} />
             <input
-              aria-label="Search activity"
+              aria-label={t("Search activity")}
               placeholder={t(
                 "Search device, user, or file…",
                 "ابحث بالجهاز أو المستخدم أو الملف…",
@@ -2183,7 +2172,7 @@ function FileActivity() {
                   <td>
                     <Result value={e.result} />
                     {e.process === "SIMULATOR" && (
-                      <small className="synthetic-label">Synthetic</small>
+                      <small className="synthetic-label">{t("Synthetic")}</small>
                     )}
                   </td>
                 </tr>
@@ -2208,7 +2197,7 @@ function FileActivity() {
           <div className="pagination">
             <button
               className="icon-btn"
-              aria-label="Previous page"
+              aria-label={t("Previous page")}
               disabled={page === 1}
               onClick={() => setPage(page - 1)}
             >
@@ -2220,7 +2209,7 @@ function FileActivity() {
             </span>
             <button
               className="icon-btn"
-              aria-label="Next page"
+              aria-label={t("Next page")}
               disabled={page * 25 >= data.total}
               onClick={() => setPage(page + 1)}
             >
@@ -2345,7 +2334,7 @@ function Shares() {
             </h2>
             <code>{f.path}</code>
             {f.target_os === "linux" && (
-              <p className="helper">Linux · {f.target_host}</p>
+              <p className="helper">{t("Linux ·")} {f.target_host}</p>
             )}
             <div className="share-card-info">
               <div>
@@ -2407,7 +2396,7 @@ function Shares() {
             action={
               <button className="btn primary" onClick={() => setAdding(true)}>
                 <Plus size={15} />
-                Register share
+                {t("Register share")}
               </button>
             }
           />
@@ -2424,9 +2413,9 @@ function Shares() {
         >
           <form className="modal-form" onSubmit={add}>
             <label>
-              Platform
+              {t("Platform")}
               <select
-                aria-label="Folder platform"
+                aria-label={t("Folder platform")}
                 value={targetOS}
                 onChange={(e) => {
                   setTargetOS(e.target.value);
@@ -2434,20 +2423,20 @@ function Shares() {
                   setTargetHost("");
                 }}
               >
-                <option value="windows">Windows / SMB</option>
-                <option value="linux">Linux directory</option>
+                <option value="windows">{t("Windows / SMB")}</option>
+                <option value="linux">{t("Linux directory")}</option>
               </select>
             </label>
             {targetOS === "linux" && (
               <label>
-                Linux device
+                {t("Linux device")}
                 <select
-                  aria-label="Linux target device"
+                  aria-label={t("Linux target device")}
                   value={targetHost}
                   onChange={(e) => setTargetHost(e.target.value)}
                   required
                 >
-                  <option value="">Select an enrolled Linux device</option>
+                  <option value="">{t("Select an enrolled Linux device")}</option>
                   {(fleet.data?.items || [])
                     .filter((d: Row) => d.os_family === "linux")
                     .map((d: Row) => (
@@ -2471,9 +2460,7 @@ function Shares() {
               />
             </label>
             <p className="helper">
-              The matching file-server agent receives this path on its next
-              configuration refresh. Wildcards and administrative share
-              discovery are not automatic.
+              {t("The matching file-server agent receives this path on its next configuration refresh. Wildcards and administrative share discovery are not automatic.")}
             </p>
             {formError && (
               <div className="form-error" role="alert">
@@ -2486,7 +2473,7 @@ function Shares() {
                 className="btn secondary"
                 onClick={() => setAdding(false)}
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 className="btn primary"
@@ -2497,7 +2484,7 @@ function Shares() {
                 ) : (
                   <Plus size={16} />
                 )}
-                Register share
+                {t("Register share")}
               </button>
             </div>
           </form>
@@ -2610,12 +2597,12 @@ function Approvals({ session }: { session: any }) {
           <table>
             <thead>
               <tr>
-                <th>REQUEST</th>
-                <th>REQUESTER</th>
-                <th>FILE / REASON</th>
-                <th>STATUS</th>
-                <th>CREATED</th>
-                <th>DECISION</th>
+                <th>{t("REQUEST")}</th>
+                <th>{t("REQUESTER")}</th>
+                <th>{t("FILE / REASON")}</th>
+                <th>{t("STATUS")}</th>
+                <th>{t("CREATED")}</th>
+                <th>{t("DECISION")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2654,13 +2641,13 @@ function Approvals({ session }: { session: any }) {
                           disabled={!session.directory_writes}
                           onClick={() => void decide(r, "approve")}
                         >
-                          Approve
+                          {t("Approve")}
                         </button>
                         <button
                           className="btn small-btn text"
                           onClick={() => void decide(r, "reject")}
                         >
-                          Reject
+                          {t("Reject")}
                         </button>
                       </div>
                     ) : r.status === "approved" ? (
@@ -2669,10 +2656,10 @@ function Approvals({ session }: { session: any }) {
                         disabled={!session.directory_writes}
                         onClick={() => void decide(r, "revoke")}
                       >
-                        Revoke
+                        {t("Revoke")}
                       </button>
                     ) : (
-                      <span className="text-muted">Reviewed</span>
+                      <span className="text-muted">{t("Reviewed")}</span>
                     )}
                   </td>
                 </tr>
@@ -2700,7 +2687,7 @@ function Approvals({ session }: { session: any }) {
           <form className="modal-form" onSubmit={submit}>
             <div className="form-grid">
               <label>
-                Windows username
+                {t("Windows username")}
                 <input
                   autoFocus
                   required
@@ -2712,7 +2699,7 @@ function Approvals({ session }: { session: any }) {
                 />
               </label>
               <label>
-                Requested operation
+                {t("Requested operation")}
                 <select
                   value={form.action}
                   onChange={(e) => setForm({ ...form, action: e.target.value })}
@@ -2724,23 +2711,23 @@ function Approvals({ session }: { session: any }) {
               </label>
             </div>
             <label>
-              File path
+              {t("File path")}
               <input
                 required
                 value={form.path}
                 onChange={(e) => setForm({ ...form, path: e.target.value })}
-                placeholder="\\EXAMPLE-FILE01\E\folder\file.pdf"
+                placeholder={t("\\\\EXAMPLE-FILE01\\E\\folder\\file.pdf")}
               />
             </label>
             <label>
-              Reason
+              {t("Reason")}
               <textarea
                 required
                 minLength={3}
                 maxLength={300}
                 value={form.reason}
                 onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                placeholder="Explain the operation and the business reason."
+                placeholder={t("Explain the operation and the business reason.")}
               />
             </label>
             {formError && <div className="form-error">{formError}</div>}
@@ -2750,10 +2737,10 @@ function Approvals({ session }: { session: any }) {
                 className="btn secondary"
                 onClick={() => setAdding(false)}
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button className="btn primary" disabled={busy}>
-                Record request
+                {t("Record request")}
                 <ArrowRight size={15} />
               </button>
             </div>
@@ -2961,7 +2948,7 @@ function Audit({ session }: { session: any }) {
       >
         <button className="btn secondary" onClick={load}>
           <RefreshCw size={15} />
-          Verify & refresh
+          {t("Verify & refresh")}
         </button>
       </PageHeader>
       <div className={`integrity-banner ${data.integrity ? "" : "bad"}`}>
@@ -2985,24 +2972,23 @@ function Audit({ session }: { session: any }) {
           </p>
         </div>
         <Badge tone={data.integrity ? "green" : "rose"}>
-          {data.integrity ? "Intact" : "Review required"}
+          {data.integrity ? t("Intact") : t("Review required")}
         </Badge>
       </div>
       {canExport && (
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <h2>Export the trail</h2>
+              <h2>{t("Export the trail")}</h2>
               <p>
-                Take a copy for an auditor or a folder. The range and filters you use,
-                and the fact that you exported, are written to the trail itself.
+                {t("Take a copy for an auditor or a folder. The range and filters you use, and the fact that you exported, are written to the trail itself.")}
               </p>
             </div>
             <Download size={22} />
           </div>
           <div className="export-form">
             <label>
-              <span>From</span>
+              <span>{t("From")}</span>
               <input
                 type="date"
                 value={exportForm.from}
@@ -3012,7 +2998,7 @@ function Audit({ session }: { session: any }) {
               />
             </label>
             <label>
-              <span>To</span>
+              <span>{t("To")}</span>
               <input
                 type="date"
                 value={exportForm.to}
@@ -3020,7 +3006,7 @@ function Audit({ session }: { session: any }) {
               />
             </label>
             <label>
-              <span>Actor contains</span>
+              <span>{t("Actor contains")}</span>
               <input
                 placeholder="it.supervisor"
                 value={exportForm.actor}
@@ -3030,9 +3016,9 @@ function Audit({ session }: { session: any }) {
               />
             </label>
             <label>
-              <span>Action contains</span>
+              <span>{t("Action contains")}</span>
               <input
-                placeholder="alert or login"
+                placeholder={t("alert or login")}
                 value={exportForm.action}
                 onChange={(e) =>
                   setExportForm({ ...exportForm, action: e.target.value })
@@ -3043,28 +3029,26 @@ function Audit({ session }: { session: any }) {
           <div className="inline-row" style={{ marginTop: 12 }}>
             <a className="btn" href={exportUrl("csv")} download>
               <Download size={15} />
-              Download CSV
+              {t("Download CSV")}
             </a>
             <a className="btn secondary" href={exportUrl("pdf")} download>
               <Download size={15} />
-              Download PDF
+              {t("Download PDF")}
             </a>
           </div>
           <p className="text-muted">
-            Empty dates mean the whole trail. Up to 5,000 rows per file, 50,000 at most.
-            An approver or administrator can export; a viewer can read the trail and
-            cannot take a copy.
+            {t("Empty dates mean the whole trail. Up to 5,000 rows per file, 50,000 at most. An approver or administrator can export; a viewer can read the trail and cannot take a copy.")}
           </p>
         </section>
       )}
       <section className="panel">
         <div className="list-toolbar">
-          <h2>Recent entries</h2>
+          <h2>{t("Recent entries")}</h2>
           <label className="search-input">
             <Search size={16} />
             <input
-              aria-label="Search audit trail"
-              placeholder="Search actor, action, or target…"
+              aria-label={t("Search audit trail")}
+              placeholder={t("Search actor, action, or target…")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -3074,13 +3058,13 @@ function Audit({ session }: { session: any }) {
           <table>
             <thead>
               <tr>
-                <th>TIME</th>
-                <th>WHO</th>
-                <th>FROM (MACHINE)</th>
-                <th>FROM (IP)</th>
-                <th>ACTION</th>
-                <th>TARGET</th>
-                <th>OUTCOME</th>
+                <th>{t("TIME")}</th>
+                <th>{t("WHO")}</th>
+                <th>{t("FROM (MACHINE)")}</th>
+                <th>{t("FROM (IP)")}</th>
+                <th>{t("ACTION")}</th>
+                <th>{t("TARGET")}</th>
+                <th>{t("OUTCOME")}</th>
               </tr>
             </thead>
             <tbody>
@@ -3092,7 +3076,7 @@ function Audit({ session }: { session: any }) {
                       <span className="mini-avatar">
                         {(r.actor || "?").slice(0, 1).toUpperCase()}
                       </span>
-                      {r.actor || "Anonymous"}
+                      {r.actor || t("Anonymous")}
                     </div>
                   </td>
                   <td>{r.source_machine || "—"}</td>
@@ -3123,14 +3107,13 @@ function Audit({ session }: { session: any }) {
         </div>
         {!rows.length && (
           <Empty
-            title="No matching audit entries"
+            title={t("No matching audit entries")}
             description="Try another search term."
             icon={FileCheck2}
           />
         )}
         <div className="table-footer">
-          Showing up to 200 recent entries · Hash verification covers the
-          complete stored chain.
+          {t("Showing up to 200 recent entries · Hash verification covers the complete stored chain.")}
         </div>
       </section>
     </>
@@ -3217,7 +3200,7 @@ function System() {
             </div>
             <Status
               online={s.ok}
-              label={s.ok ? "Connected" : "Awaiting heartbeat"}
+              label={s.ok ? t("Connected") : t("Awaiting heartbeat")}
             />
             <h2>{s.name}</h2>
             <p>{s.sub}</p>
@@ -3237,7 +3220,7 @@ function System() {
               href="/api/console/system/schema"
             >
               <ArrowDownToLine size={14} />
-              SQL schema
+              {t("SQL schema")}
             </a>
           }
         >
@@ -3245,9 +3228,9 @@ function System() {
             <table>
               <thead>
                 <tr>
-                  <th>TABLE</th>
-                  <th>RECORDS</th>
-                  <th>CONTENT</th>
+                  <th>{t("TABLE")}</th>
+                  <th>{t("RECORDS")}</th>
+                  <th>{t("CONTENT")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -3286,7 +3269,7 @@ function System() {
           </div>
           <div className="table-footer">
             <ShieldCheck size={14} />
-            Credentials, password hashes, and device keys are not displayed.
+            {t("Credentials, password hashes, and device keys are not displayed.")}
           </div>
         </Panel>
         <div className="system-right">
@@ -3306,7 +3289,7 @@ function System() {
                 <div key={String(label)}>
                   <span>{String(label)}</span>
                   <Badge tone={enabled ? "green" : "muted"}>
-                    {enabled ? "Enabled" : "Off"}
+                    {enabled ? t("Enabled") : t("Off")}
                   </Badge>
                 </div>
               ))}
@@ -3315,8 +3298,8 @@ function System() {
               <Eye size={17} />
               <p>
                 {data.configuration.monitoring_only
-                  ? "Connection testing and monitoring only. No blocking or permission changes are applied."
-                  : "Controls are enabled by the server configuration. Review every command before sending."}
+                  ? t("Connection testing and monitoring only. No blocking or permission changes are applied.")
+                  : t("Controls are enabled by the server configuration. Review every command before sending.")}
               </p>
             </div>
           </Panel>
@@ -3326,11 +3309,11 @@ function System() {
           >
             <form className="preferences-form" onSubmit={save}>
               <label>
-                Default grant duration
+                {t("Default grant duration")}
                 <div className="duration-input">
                   <input
                     type="number"
-                    aria-label="Approval duration in minutes"
+                    aria-label={t("Approval duration in minutes")}
                     min="5"
                     max="120"
                     value={minutes}
@@ -3345,7 +3328,7 @@ function System() {
                 ) : (
                   <Check size={14} />
                 )}
-                Save preference
+                {t("Save preference")}
               </button>
             </form>
           </Panel>
@@ -3367,17 +3350,14 @@ function System() {
               <Database size={26} />
             </div>
             <div>
-              <h3>Inspect the same database behind your console.</h3>
+              <h3>{t("Inspect the same database behind your console.")}</h3>
               <p>
-                For this local test: Standard TCP/IP, host{" "}
-                <code>127.0.0.1</code>, port <code>13306</code>, schema{" "}
-                <code>nilehope_fileguard</code>. Use the application database account
-                from the generated environment file.
+                {t("For this local test: Standard TCP/IP, host")}{" "}
+                <code>127.0.0.1</code>{t(", port")} <code>13306</code>{t(", schema")}{" "}
+                <code>nilehope_fileguard</code>{t(". Use the application database account from the generated environment file.")}
               </p>
               <p className="helper">
-                When deployed to your VM, publish the database to the intended
-                hospital interface and use the VM address from your PC. The
-                cloud lab has no connection to your hospital network.
+                {t("When deployed to your VM, publish the database to the intended hospital interface and use the VM address from your PC. The cloud lab has no connection to your hospital network.")}
               </p>
             </div>
           </div>
@@ -3393,8 +3373,9 @@ function System() {
 }
 
 function App() {
-  const [lang, setLang] = useState(
-      localStorage.getItem("nile-language") || "en",
+  const { t } = useLang();
+  const [lang, setLang] = useState<Lang>(
+      (localStorage.getItem("nile-language") as Lang) || "en",
     ),
     [session, setSession] = useState<any>(null),
     [ready, setReady] = useState(false),
@@ -3453,7 +3434,7 @@ function App() {
     <Language.Provider
       value={{
         lang,
-        t: (en, ar) => (lang === "ar" && ar ? ar : en),
+        t: (en, ar) => translate(lang as Lang, en, ar),
         toggle: () => setLang(lang === "en" ? "ar" : "en"),
       }}
     >
@@ -3480,7 +3461,7 @@ function App() {
             <button
               className="icon-btn"
               onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
+              aria-label={t("Dismiss notification")}
             >
               <X size={15} />
             </button>
