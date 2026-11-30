@@ -225,6 +225,7 @@ function BurstPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(BURST_DEFAULTS);
+  const [ovr, setOvr] = useState<any>({});
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
@@ -264,6 +265,24 @@ function BurstPanel() {
       setBusy(false);
     }
   }
+  async function saveOvr(id: number) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api(`/alerts/${id}/ovr`, {
+        method: "POST",
+        body: JSON.stringify({ reference: ovr[id] ?? "" }),
+      });
+      await load();
+      setNotice("OVR reference saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function acknowledge(id: number) {
     setBusy(true);
     setError("");
@@ -280,6 +299,7 @@ function BurstPanel() {
 
   const canEdit = Boolean(data?.can_edit);
   const alerts: Row[] = data?.alerts || [];
+  const recent: Row[] = data?.recent || [];
   return (
     <section className="panel">
       <div className="panel-heading">
@@ -372,6 +392,63 @@ function BurstPanel() {
           {t("Refused attempts do not count: nothing was destroyed. A burst can also be a migration or a backup job, so check the machine before acting. The scan runs in the management worker every 30 seconds and never slows the agent.")}
         </p>
       </form>
+      <h3 className="burst-alerts-title">{t("Filed incidents (most recent 12)")}</h3>
+      {recent.length ? (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>{t("WHEN")}</th>
+                <th>{t("MACHINE")}</th>
+                <th>{t("WHAT HAPPENED")}</th>
+                <th>{t("OVR REFERENCE")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((alert: any) => (
+                <tr key={`ovr-${alert.id}`}>
+                  <td className="text-muted">{relative(alert.ts)}</td>
+                  <td>
+                    <b>{alert.device}</b>
+                  </td>
+                  <td>{alert.detail}</td>
+                  <td>
+                    <input
+                      value={ovr[alert.id] ?? alert.ovr_ref ?? ""}
+                      placeholder={t("e.g. OVR-2026-014")}
+                      disabled={!canEdit}
+                      onChange={(e) => setOvr({ ...ovr, [alert.id]: e.target.value })}
+                      style={{ width: 150 }}
+                    />
+                  </td>
+                  <td>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "nowrap" }}>
+                      {canEdit && (
+                        <button
+                          className="btn secondary"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void saveOvr(alert.id)}
+                        >
+                          <Save size={14} />
+                          {t("Save OVR")}
+                        </button>
+                      )}
+                      <a className="btn secondary" href={`/api/console/alerts/${alert.id}/ovr.pdf`} download>
+                        <FileText size={14} />
+                        {t("Incident sheet (PDF)")}
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="hint">{t("No alerts recorded yet.")}</p>
+      )}
       <h3 className="burst-alerts-title">{t("Open alerts")}</h3>
       {alerts.length ? (
         <div className="table-scroll">

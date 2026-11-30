@@ -70,7 +70,8 @@ SOURCES = {
     "(Oracle RMAN and datapump, run by DXC, 15-day retention) is the backup of record; this page is the "
     "file-level layer that sits under it and does not replace it.",
     "QPI.08": "Alert record and per-server activity, as also printed in the weekly report.",
-    "QPI.10": "Security alert record with acknowledgement.",
+    "QPI.10": "Security alert record with acknowledgement and, once filed, the OVR reference; each "
+    "alert also prints as a one-page incident sheet for the quality department.",
     "QPI.11": "Confirmed ransomware bursts and the automatic responses taken.",
 }
 
@@ -350,7 +351,7 @@ def evidence(days=None):
     alert_rows = [
         dict(row)
         for row in db.q(
-            "SELECT ts,kind,device,detail,notified,acknowledged_by FROM security_alerts "
+            "SELECT ts,kind,device,detail,notified,acknowledged_by,ovr_ref FROM security_alerts "
             "WHERE ts>=? AND drill=0 ORDER BY id DESC LIMIT 12",
             (since,),
         )
@@ -607,9 +608,15 @@ def evidence(days=None):
                 ],
                 "table": (
                     "INCIDENT RECORD (MOST RECENT 12)",
-                    ("WHEN (UTC)", "WHAT", "SERVER", "NOTIFIED"),
+                    ("WHEN (UTC)", "WHAT", "SERVER", "NOTIFIED", "OVR"),
                     [
-                        (_when(a["ts"]), a["kind"], a["device"], str(a["notified"])[:52])
+                        (
+                            _when(a["ts"]),
+                            a["kind"],
+                            a["device"],
+                            str(a["notified"])[:40],
+                            a["ovr_ref"] or "not filed",
+                        )
                         for a in alert_rows
                     ],
                 ),

@@ -261,6 +261,7 @@ def migrate_monitoring():
         },
         "security_alerts": {
             "drill": "INTEGER NOT NULL DEFAULT 0",
+            "ovr_ref": "VARCHAR(64) NOT NULL DEFAULT ''",
         },
         "security_responses": {
             "drill": "INTEGER NOT NULL DEFAULT 0",

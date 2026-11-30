@@ -1777,6 +1777,7 @@ def burst_get():
         settings=burst.current(),
         can_edit=auth.permitted(g.account["role"], "approver"),
         alerts=burst.list_alerts(),
+        recent=burst.list_alerts(limit=12, include_acknowledged=True),
         environment=current_app.config["CONSOLE_ENVIRONMENT"],
     )
 
@@ -1787,6 +1788,36 @@ def burst_save():
     from . import burst
 
     return jsonify(settings=burst.save(body(), session["admin"]))
+
+
+@console.post("/alerts/<int:alert_id>/ovr")
+@requires("approver")
+def alert_ovr(alert_id):
+    """The OVR number the quality department gave this incident, or an empty string to clear it."""
+    from . import ovr
+
+    try:
+        alert = ovr.set_reference(alert_id, (request.get_json(silent=True) or {}).get("reference", ""), session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(alert=alert)
+
+
+@console.get("/alerts/<int:alert_id>/ovr.pdf")
+@authenticated
+def alert_ovr_pdf(alert_id):
+    """The printable one-page incident sheet for one alert."""
+    from . import ovr
+
+    try:
+        payload, filename, _ = ovr.sheet(alert_id)
+    except ValueError:
+        return jsonify(error="That alert is not here anymore."), 404
+    return Response(
+        payload,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @console.post("/burst/alerts/<int:alert_id>/acknowledge")

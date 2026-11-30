@@ -817,4 +817,11 @@ export const ar: Record<string, string> = {
   "Restore verification settings saved.": "تم حفظ إعدادات التحقق.",
   "Verification requested. The file server picks it up on its next heartbeat.": "تم طلب التحقق، وملف السيرفر يستلمه في أول نبضة.",
   "never": "لم يحدث",
+  "Filed incidents (most recent 12)": "الحوادث المسجّلة (آخر 12)",
+  "OVR REFERENCE": "رقم OVR",
+  "e.g. OVR-2026-014": "مثال: OVR-2026-014",
+  "Save OVR": "حفظ رقم OVR",
+  "Incident sheet (PDF)": "صحيفة الحادث (PDF)",
+  "No alerts recorded yet.": "لا توجد تنبيهات مسجّلة بعد.",
+  "OVR reference saved.": "تم حفظ رقم OVR.",
 };
