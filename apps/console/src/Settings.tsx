@@ -5125,6 +5125,174 @@ function RestorePanel() {
   );
 }
 
+function RepositoryPanel() {
+  const { t } = useLang();
+  const [data, setData] = useState<any>(null);
+  const [path, setPath] = useState("");
+  const [override, setOverride] = useState("");
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const value = await api("/repository");
+      setData(value);
+      setPath(value.repository_root || "");
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function test() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/repository/test", {
+        method: "POST",
+        body: JSON.stringify({ repository_root: path }),
+      });
+      setData(result);
+      setNotice("Test finished. Each check below shows the machine it ran on.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const saved = await api("/repository", {
+        method: "POST",
+        body: JSON.stringify({ repository_root: path, override_reason: override }),
+      });
+      setData(saved);
+      setOverride("");
+      setNotice("Repository location saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const tests: any[] = data?.tests || [];
+  const newest = new Map<string, any>();
+  for (const row of tests) if (!newest.has(row.check_name)) newest.set(row.check_name, row);
+  const order = ["ping", "traceroute", "resolve", "write"];
+  const label: Record<string, string> = {
+    ping: "Ping",
+    traceroute: "Traceroute",
+    resolve: "Path resolves",
+    write: "Write check",
+  };
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Repository location")}</h2>
+          <p>
+            {t("The folder the recovery copies live in. Test it before saving: ping, traceroute, then the path resolve and a write check, each shown with the machine it ran from. Nothing is saved unless the test passes.")}
+          </p>
+        </div>
+        <Archive size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(notice)}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label>
+          <span>{t("Repository storage path (absolute path or UNC share)")}</span>
+          <input
+            value={path}
+            onChange={(e) => setPath(e.target.value)}
+            placeholder="\\HOSP-FILESRV01\FileGuardRepository"
+          />
+        </label>
+        <p className="text-muted">
+          {t("It cannot sit inside the protected hospital share, inside the FileGuard state folder, or inside the repository itself, and it cannot be reached through a shortcut (reparse point).")}
+        </p>
+        {data?.repository_root && (
+          <p className="text-muted">
+            {t("Current location")}: <code>{data.repository_root}</code>
+            {data.verified_at ? ` — ${t("tested")} ${clock(data.verified_at)}` : ""}
+            {data.updated_by ? ` — ${t("set by")} ${data.updated_by}` : ""}
+          </p>
+        )}
+        <div className="form-actions">
+          <button
+            type="button"
+            className="btn secondary"
+            disabled={busy || !path.trim()}
+            onClick={() => void test()}
+          >
+            <Activity size={15} /> {t("Test the destination")}
+          </button>
+          <button className="btn" type="submit" disabled={busy || !path.trim()}>
+            <Save size={15} /> {t("Save repository location")}
+          </button>
+        </div>
+        <label>
+          <span>{t("Override reason (only if a check failed and you are saving anyway)")}</span>
+          <input value={override} onChange={(e) => setOverride(e.target.value)} placeholder="" />
+        </label>
+      </form>
+      {order.filter((name) => newest.has(name)).length > 0 && (
+        <div className="probe-results">
+          {order
+            .filter((name) => newest.has(name))
+            .map((name) => {
+              const row = newest.get(name);
+              return (
+                <div className="probe-result" key={name}>
+                  <div>
+                    <b>{t(label[name])}</b>{" "}
+                    <span
+                      className={`badge ${row.status === "ok" ? "green" : row.status === "skipped" ? "blue" : "orange"}`}
+                    >
+                      {row.status === "ok" ? t("Passed") : row.status === "skipped" ? t("Not run") : t("Failed")}
+                    </span>{" "}
+                    <small>
+                      {t("ran from")} <code>{row.ran_from}</code>
+                      {row.elapsed_ms ? ` · ${row.elapsed_ms} ms` : ""}
+                    </small>
+                  </div>
+                  {row.detail && <pre>{row.detail}</pre>}
+                </div>
+              );
+            })}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function OffsitePanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -7099,6 +7267,8 @@ export default function Settings({ session }: { session: any }) {
       <VerifyPanel />
 
       <VeeamPanel />
+
+      <RepositoryPanel />
 
       <OffsitePanel />
 

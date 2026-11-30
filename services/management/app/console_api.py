@@ -1058,6 +1058,39 @@ def offsite_save():
     return jsonify(settings)
 
 
+@console.get("/repository")
+@requires("approver")
+def repository_get():
+    from . import repository
+
+    return jsonify(repository.current(), can_edit=True)
+
+
+@console.post("/repository/test")
+@requires("admin")
+def repository_test():
+    from . import repository
+
+    try:
+        result = repository.run_test((request.get_json(silent=True) or {}).get("repository_root"),
+                                     session["admin"])
+    except (ValueError, TypeError) as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(result)
+
+
+@console.post("/repository")
+@requires("admin")
+def repository_save():
+    from . import repository
+
+    try:
+        settings = repository.save(request.get_json(silent=True) or {}, session["admin"])
+    except (ValueError, TypeError) as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings)
+
+
 @console.get("/lockdown")
 @requires("approver")
 def lockdown_get():

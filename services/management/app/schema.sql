@@ -36,6 +36,13 @@ CREATE TABLE IF NOT EXISTS recovery_events (
   kind VARCHAR(32) NOT NULL, relative_path VARCHAR(4000) NOT NULL, version_id VARCHAR(64),
   sha256 VARCHAR(64), bytes BIGINT, grant_id VARCHAR(64), message TEXT NOT NULL,
   received_at VARCHAR(40) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS repository_settings (
+  id {PK}, repository_root VARCHAR(400) NOT NULL DEFAULT '', verified_at VARCHAR(40) NOT NULL DEFAULT '',
+  updated_at VARCHAR(40) NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS repository_tests (
+  id {PK}, ts VARCHAR(40) NOT NULL, path VARCHAR(400) NOT NULL, check_name VARCHAR(16) NOT NULL,
+  status VARCHAR(16) NOT NULL, ran_from VARCHAR(63) NOT NULL DEFAULT '', detail TEXT NOT NULL,
+  elapsed_ms INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS recovery_agents (
   device_id INTEGER PRIMARY KEY, host_name VARCHAR(63) NOT NULL, mode VARCHAR(16) NOT NULL,
   protected_root VARCHAR(400) NOT NULL, monitoring_status VARCHAR(20) NOT NULL,
