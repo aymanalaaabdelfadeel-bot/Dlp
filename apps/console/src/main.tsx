@@ -3377,6 +3377,14 @@ function Usage() {
   );
 }
 
+const OUTCOME: Record<string, [string, string, "success" | "warning" | "info"]> = {
+  success: ["Succeeded", "ناجح", "success"],
+  completed: ["Completed", "مكتمل", "success"],
+  failed: ["Failed", "فاشل", "warning"],
+  error: ["Failed", "فاشل", "warning"],
+  denied: ["Denied", "مرفوض", "warning"],
+};
+
 function Audit({ session }: { session: any }) {
   const { t } = useLang();
   const { data, error, load } = useData("/audit", 15000);
@@ -3417,174 +3425,219 @@ function Audit({ session }: { session: any }) {
       >
         <button className="btn secondary" onClick={load}>
           <RefreshCw size={15} />
-          {t("Verify & refresh")}
+          {t("Verify & refresh", "تحقق وتحديث")}
         </button>
       </PageHeader>
-      <div className={`integrity-banner ${data.integrity ? "" : "bad"}`}>
-        <ShieldCheck size={24} />
-        <div>
-          <b>
-            {data.integrity
-              ? t("Audit chain verified", "تم التحقق من سلسلة التدقيق")
-              : t(
-                  "Audit integrity requires review",
-                  "تتطلب سلامة السجل المراجعة",
-                )}
-          </b>
-          <p>
-            {data.integrity
-              ? t(
-                  "Stored entries match their recorded hash links.",
-                  "السجلات متطابقة مع روابط البصمات المخزنة.",
-                )
-              : `First broken entry: #${data.broken_at}`}
-          </p>
-        </div>
-        <Badge tone={data.integrity ? "green" : "rose"}>
-          {data.integrity ? t("Intact") : t("Review required")}
-        </Badge>
-      </div>
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 2,
+          mb: 2,
+          borderRadius: 3,
+          borderColor: data.integrity ? "divider" : "warning.main",
+        }}
+      >
+        <Stack direction="row" spacing={1.5} alignItems="flex-start">
+          <Box sx={{ color: data.integrity ? "success.main" : "warning.main", display: "flex" }}>
+            <ShieldCheck size={24} />
+          </Box>
+          <Box sx={{ flex: 1 }}>
+            <Typography variant="h4" component="h2">
+              {data.integrity
+                ? t("Audit chain verified", "تم التحقق من سلسلة التدقيق")
+                : t("Audit integrity requires review", "تتطلب سلامة السجل المراجعة")}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {data.integrity
+                ? t(
+                    "Stored entries match their recorded hash links.",
+                    "السجلات متطابقة مع روابط البصمات المخزنة.",
+                  )
+                : t(
+                    `First broken entry: #${data.broken_at}`,
+                    `أول سجل مكسور: رقم ${data.broken_at}`,
+                  )}
+            </Typography>
+          </Box>
+          <Chip
+            size="small"
+            variant="outlined"
+            color={data.integrity ? "success" : "warning"}
+            label={data.integrity ? t("Intact", "سليم") : t("Review required", "يحتاج مراجعة")}
+          />
+        </Stack>
+      </Paper>
       {canExport && (
-        <section className="panel">
-          <div className="panel-heading">
-            <div>
-              <h2>{t("Export the trail")}</h2>
-              <p>
-                {t("Take a copy for an auditor or a folder. The range and filters you use, and the fact that you exported, are written to the trail itself.")}
-              </p>
-            </div>
-            <Download size={22} />
-          </div>
-          <div className="export-form">
-            <label>
-              <span>{t("From")}</span>
-              <input
-                type="date"
-                value={exportForm.from}
-                onChange={(e) =>
-                  setExportForm({ ...exportForm, from: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              <span>{t("To")}</span>
-              <input
-                type="date"
-                value={exportForm.to}
-                onChange={(e) => setExportForm({ ...exportForm, to: e.target.value })}
-              />
-            </label>
-            <label>
-              <span>{t("Actor contains")}</span>
-              <input
-                placeholder="it.supervisor"
-                value={exportForm.actor}
-                onChange={(e) =>
-                  setExportForm({ ...exportForm, actor: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              <span>{t("Action contains")}</span>
-              <input
-                placeholder={t("alert or login")}
-                value={exportForm.action}
-                onChange={(e) =>
-                  setExportForm({ ...exportForm, action: e.target.value })
-                }
-              />
-            </label>
-          </div>
-          <div className="inline-row" style={{ marginTop: 12 }}>
-            <a className="btn" href={exportUrl("csv")} download>
-              <Download size={15} />
-              {t("Download CSV")}
-            </a>
-            <a className="btn secondary" href={exportUrl("pdf")} download>
-              <Download size={15} />
-              {t("Download PDF")}
-            </a>
-          </div>
-          <p className="text-muted">
-            {t("Empty dates mean the whole trail. Up to 5,000 rows per file, 50,000 at most. An approver or administrator can export; a viewer can read the trail and cannot take a copy.")}
-          </p>
-        </section>
-      )}
-      <section className="panel">
-        <div className="list-toolbar">
-          <h2>{t("Recent entries")}</h2>
-          <label className="search-input">
-            <Search size={16} />
-            <input
-              aria-label={t("Search audit trail")}
-              placeholder={t("Search actor, action, or target…")}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+        <Paper variant="outlined" sx={{ p: 2, mb: 2, borderRadius: 3 }}>
+          <Stack direction="row" spacing={1.5} alignItems="flex-start" sx={{ mb: 1.5 }}>
+            <Box sx={{ flex: 1 }}>
+              <Typography variant="h3" component="h2">
+                {t("Export the trail", "تصدير السجل")}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {t(
+                  "Take a copy for an auditor or a folder. The range and filters you use, and the fact that you exported, are written to the trail itself.",
+                  "خذ نسخة للمراجع أو للأرشيف. النطاق والمرشحات التي استخدمتها، وواقعة التصدير نفسها، تُكتب في السجل.",
+                )}
+              </Typography>
+            </Box>
+            <Box sx={{ color: "primary.main", display: "flex" }}>
+              <Download size={22} />
+            </Box>
+          </Stack>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" },
+              gap: 1.5,
+            }}
+          >
+            <TextField
+              type="date"
+              size="small"
+              label={t("From", "من")}
+              value={exportForm.from}
+              onChange={(e) => setExportForm({ ...exportForm, from: e.target.value })}
+              slotProps={{ inputLabel: { shrink: true } }}
             />
-          </label>
-        </div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>{t("TIME")}</th>
-                <th>{t("WHO")}</th>
-                <th>{t("FROM (MACHINE)")}</th>
-                <th>{t("FROM (IP)")}</th>
-                <th>{t("ACTION")}</th>
-                <th>{t("TARGET")}</th>
-                <th>{t("OUTCOME")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r: Row) => (
-                <tr key={r.id}>
-                  <td className="text-muted nowrap">{clock(r.ts)}</td>
-                  <td>
-                    <div className="audit-actor">
-                      <span className="mini-avatar">
-                        {(r.actor || "?").slice(0, 1).toUpperCase()}
-                      </span>
-                      {r.actor || t("Anonymous")}
-                    </div>
-                  </td>
-                  <td>{r.source_machine || "—"}</td>
-                  <td>
-                    <code>{r.source_ip || "—"}</code>
-                  </td>
-                  <td>
-                    <code className="audit-code">{r.action}</code>
-                  </td>
-                  <td className="audit-target">{r.target}</td>
-                  <td className="audit-outcome">
-                    <Badge
-                      tone={
-                        ["success", "completed"].includes(r.outcome)
-                          ? "green"
-                          : ["failed", "error", "denied"].includes(r.outcome)
-                            ? "rose"
-                            : "muted"
-                      }
-                    >
-                      {r.outcome}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            <TextField
+              type="date"
+              size="small"
+              label={t("To", "إلى")}
+              value={exportForm.to}
+              onChange={(e) => setExportForm({ ...exportForm, to: e.target.value })}
+              slotProps={{ inputLabel: { shrink: true } }}
+            />
+            <TextField
+              size="small"
+              label={t("Actor contains", "المستخدم يحتوي")}
+              placeholder="it.supervisor"
+              value={exportForm.actor}
+              onChange={(e) => setExportForm({ ...exportForm, actor: e.target.value })}
+              slotProps={{ htmlInput: { dir: "auto" } }}
+            />
+            <TextField
+              size="small"
+              label={t("Action contains", "الإجراء يحتوي")}
+              placeholder={t("alert or login", "alert أو login")}
+              value={exportForm.action}
+              onChange={(e) => setExportForm({ ...exportForm, action: e.target.value })}
+              slotProps={{ htmlInput: { dir: "auto" } }}
+            />
+          </Box>
+          <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: "wrap", gap: 1 }}>
+            <Button variant="outlined" href={exportUrl("csv")} download startIcon={<Download size={15} />}>
+              {t("Download CSV", "تنزيل CSV")}
+            </Button>
+            <Button variant="outlined" href={exportUrl("pdf")} download startIcon={<Download size={15} />}>
+              {t("Download PDF", "تنزيل PDF")}
+            </Button>
+          </Stack>
+          <Typography variant="caption" sx={{ display: "block", mt: 1.5 }}>
+            {t(
+              "Empty dates mean the whole trail. Up to 5,000 rows per file, 50,000 at most. An approver or administrator can export; a viewer can read the trail and cannot take a copy.",
+              "التواريخ الفارغة تعني السجل كله. حتى ٥٠٠٠ سجل في الملف، و٥٠٠٠٠ كحد أقصى. يصدّر المعتمِد أو المسؤول، والمشاهد يقرأ السجل ولا يأخذ نسخة.",
+            )}
+          </Typography>
+        </Paper>
+      )}
+      <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+        <Stack
+          direction={{ xs: "column", md: "row" }}
+          spacing={1.5}
+          alignItems={{ md: "center" }}
+          sx={{ mb: 1.5 }}
+        >
+          <Typography variant="h3" component="h2" sx={{ flex: 1 }}>
+            {t("Recent entries", "أحدث السجلات")}
+          </Typography>
+          <TextField
+            size="small"
+            value={query}
+            placeholder={t("Search actor, action, or target…", "ابحث بالمستخدم أو الإجراء أو الهدف…")}
+            onChange={(e) => setQuery(e.target.value)}
+            slotProps={{
+              input: {
+                "aria-label": t("Search audit trail", "ابحث في سجل التدقيق"),
+                startAdornment: <Search size={16} />,
+              },
+            }}
+            sx={{ minWidth: { md: 320 } }}
+          />
+        </Stack>
+        <TableContainer>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell>{t("TIME", "الوقت")}</TableCell>
+                <TableCell>{t("WHO", "المستخدم")}</TableCell>
+                <TableCell>{t("FROM (MACHINE)", "من (الجهاز)")}</TableCell>
+                <TableCell>{t("FROM (IP)", "من (العنوان)")}</TableCell>
+                <TableCell>{t("ACTION", "الإجراء")}</TableCell>
+                <TableCell>{t("TARGET", "الهدف")}</TableCell>
+                <TableCell>{t("OUTCOME", "النتيجة")}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rows.map((r: Row) => {
+                const outcome = OUTCOME[r.outcome] || [r.outcome, r.outcome, "info"];
+                return (
+                  <TableRow key={r.id} hover>
+                    <TableCell sx={{ whiteSpace: "nowrap", color: "text.secondary" }}>
+                      {clock(r.ts)}
+                    </TableCell>
+                    <TableCell>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <Avatar
+                          variant="rounded"
+                          sx={{
+                            width: 26,
+                            height: 26,
+                            fontSize: 12,
+                            bgcolor: "primary.light",
+                            color: "primary.main",
+                          }}
+                        >
+                          {(r.actor || "?").slice(0, 1).toUpperCase()}
+                        </Avatar>
+                        <bdi dir="auto">{r.actor || t("Anonymous", "غير معروف")}</bdi>
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <bdi dir="auto">{r.source_machine || "—"}</bdi>
+                    </TableCell>
+                    <TableCell>
+                      <bdi dir="auto">{r.source_ip || "—"}</bdi>
+                    </TableCell>
+                    <TableCell>
+                      <bdi dir="auto">{r.action}</bdi>
+                    </TableCell>
+                    <TableCell sx={{ maxWidth: 300, wordBreak: "break-all" }}>
+                      <bdi dir="auto">{r.target}</bdi>
+                    </TableCell>
+                    <TableCell>
+                      <Chip size="small" variant="outlined" color={outcome[2]} label={t(outcome[0], outcome[1])} />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </TableContainer>
         {!rows.length && (
           <Empty
-            title={t("No matching audit entries")}
-            description="Try another search term."
+            title={t("No matching audit entries", "لا سجلات مطابقة")}
+            description={t("Try another search term.", "جرّب كلمة بحث أخرى.")}
             icon={FileCheck2}
           />
         )}
-        <div className="table-footer">
-          {t("Showing up to 200 recent entries · Hash verification covers the complete stored chain.")}
-        </div>
-      </section>
+        <Typography variant="caption" sx={{ display: "block", mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
+          {t(
+            "Showing up to 200 recent entries · Hash verification covers the complete stored chain.",
+            "يُعرض حتى ٢٠٠ سجل حديث · التحقق بالبصمات يغطي السلسلة المخزنة كاملة.",
+          )}
+        </Typography>
+      </Paper>
     </>
   );
 }
