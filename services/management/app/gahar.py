@@ -35,12 +35,17 @@ ASKS = {
 # able to find it from the page itself, not from a manual.
 SOURCES = {
     "IMT.05": "Windows file-access audit events collected by the FileGuard agent; security alert record.",
-    "IMT.06": "Recovery repository (one version kept per changed file); ransomware signals; decoy files.",
+    "IMT.06": "Recovery repository (one version kept per changed file); ransomware signals; decoy files. "
+    "The paper-file borrow register stays the medical records department's; the movement log printed "
+    "under IMT.08 is its electronic equivalent for the files on the servers.",
     "IMT.07": "Recovery repository storage; console-approved deletions with approver, reason and expiry.",
     "IMT.08": "File event trail per file and per account, with server, time and action.",
     "IMT.11": "Server heartbeat history and offline alerts recorded by the management console, "
     "and the fire drills run against the alarm chain.",
-    "IMT.12": "Restore history from the recovery repository; restore requests and their decisions.",
+    "IMT.12": "File-level protection and restore evidence supporting EHA-IMT-12: restores performed from "
+    "the recovery repository, and restore requests with their decisions. The hospital's own system backup "
+    "(Oracle RMAN and datapump, run by DXC, 15-day retention) is the backup of record; this page is the "
+    "file-level layer that sits under it and does not replace it.",
     "QPI.08": "Alert record and per-server activity, as also printed in the weekly report.",
     "QPI.10": "Security alert record with acknowledgement.",
     "QPI.11": "Confirmed ransomware bursts and the automatic responses taken.",

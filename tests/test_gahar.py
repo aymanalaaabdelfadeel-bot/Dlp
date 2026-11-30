@@ -196,3 +196,14 @@ def test_the_console_previews_and_downloads_it(app, client):
     assert pdf.mimetype == 'application/pdf'
     assert pdf.data.startswith(b'%PDF-1.4')
     assert 'attachment; filename="gahar-evidence-' in pdf.headers['Content-Disposition']
+
+
+def test_the_two_mapping_corrections_are_in_the_pack(app):
+    data = gahar.evidence()
+    sources = {section['standard']: section['source'] for section in data['sections']}
+    # EHA-IMT-12 is the hospital's Oracle RMAN backup; ours is the file-level layer under it.
+    assert 'supporting EHA-IMT-12' in sources['IMT.12']
+    assert 'Oracle RMAN' in sources['IMT.12']
+    # The paper borrow register is theirs; the movement log is the electronic equivalent.
+    assert 'borrow register stays the medical records department' in sources['IMT.06']
+    assert 'IMT.08' in sources['IMT.06']
