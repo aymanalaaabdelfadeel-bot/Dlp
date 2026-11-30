@@ -22,6 +22,7 @@ import {
   Activity,
   Route,
   Building2,
+  Archive,
 } from "lucide-react";
 import { api, clock, relative, type Row } from "./api";
 import { useLang } from "./lang";
@@ -5516,6 +5517,152 @@ function LockdownPanel() {
   );
 }
 
+function RetentionPanel() {
+  const { t } = useLang();
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({ mode: "forever", days: 3650, record_paths: "" });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/retention");
+      setData(result);
+      setForm({
+        mode: result.settings.mode,
+        days: result.settings.days || result.settings.record_floor_days,
+        record_paths: (result.settings.record_paths || []).join("\n"),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/retention", {
+        method: "POST",
+        body: JSON.stringify({
+          mode: form.mode,
+          days: Number(form.days),
+          record_paths: String(form.record_paths)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+        }),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setNotice("Retention policy saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const settings = data?.settings;
+  const holding = settings?.record_folders_protected || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("How long recovery copies are kept")}</h2>
+          <p>
+            {t("The electronic medical record is kept and never disposed of, so keeping copies forever is the default. A period is for shares that hold no patient record, and a period shorter than the record floor is refused while a record folder is protected.")}
+          </p>
+        </div>
+        <Archive size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <div className="field-row">
+          <label>
+            <span>{t("Retention")}</span>
+            <select
+              value={form.mode}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, mode: e.target.value })}
+            >
+              <option value="forever">{t("Keep copies forever (records)")}</option>
+              <option value="days">{t("Keep for a number of days (non-record shares)")}</option>
+            </select>
+          </label>
+          <label>
+            <span>{t("Days to keep")}</span>
+            <input
+              type="number"
+              min={settings?.min_days ?? 365}
+              max={settings?.max_days ?? 36500}
+              value={form.days}
+              disabled={!canEdit || form.mode !== "days"}
+              onChange={(e) => setForm({ ...form, days: e.target.value })}
+            />
+          </label>
+        </div>
+        <label>
+          <span>{t("Folders that hold medical records, one per line (a period below the floor is refused for these)")}</span>
+          <textarea
+            rows={3}
+            placeholder={"D:\\Shares\\Medical Records"}
+            value={form.record_paths}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, record_paths: e.target.value })}
+          />
+        </label>
+        <p className="hint">
+          {t("The shortest period a record folder may be given is")} {settings?.record_floor_days ?? 3650}{" "}
+          {t("days. Copies stay in the worker's own repository on the file server; the console keeps only their metadata.")}
+        </p>
+        {holding.length > 0 && (
+          <p className="hint">
+            {t("Protected record folders:")} {holding.join(", ")}
+          </p>
+        )}
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              {t("Save retention policy")}
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              {t("Reload")}
+            </button>
+          </div>
+        )}
+      </form>
+    </section>
+  );
+}
+
 function GaharPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -6376,6 +6523,8 @@ export default function Settings({ session }: { session: any }) {
       <SensitivePanel />
 
       <GaharPanel />
+
+      <RetentionPanel />
 
       <OffsitePanel />
 

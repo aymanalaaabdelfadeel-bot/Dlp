@@ -265,6 +265,10 @@ def evidence(days=None):
     ]
 
     # IMT.07 - what was destroyed, and only with a name against it.
+    from . import retention
+
+    retention_row = retention.current()
+    retention_line = retention.statement()
     purges = count("recovery_purges")
     refused = count("recovery_purges", "state='refused'")
     purge_rows = [
@@ -434,9 +438,10 @@ def evidence(days=None):
             {
                 "standard": "IMT.07",
                 "asks": ASKS["IMT.07"],
-                "source": SOURCES["IMT.07"],
+                "source": SOURCES["IMT.07"] + " " + retention_line,
                 "ref": refs.get("IMT.07", ""),
                 "metrics": [
+                    ("Retention", "forever" if retention_row["mode"] == retention.FOREVER else f"{retention_row['days']:,} days"),
                     ("Approved deletions", f"{purges:,}"),
                     ("Deletions refused", f"{refused:,}"),
                     ("Recovery storage", _storage()),

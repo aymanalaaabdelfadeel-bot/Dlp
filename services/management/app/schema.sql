@@ -246,6 +246,10 @@ CREATE TABLE IF NOT EXISTS lockdown_runs (
 CREATE TABLE IF NOT EXISTS lockdown_steps (
   id {PK}, run_id INTEGER NOT NULL, kind VARCHAR(16) NOT NULL, target VARCHAR(160) NOT NULL,
   state VARCHAR(24) NOT NULL, detail TEXT NOT NULL DEFAULT '', ts VARCHAR(40) NOT NULL);
+CREATE TABLE IF NOT EXISTS retention_settings (
+  id {PK}, mode VARCHAR(10) NOT NULL DEFAULT 'forever', days INTEGER NOT NULL DEFAULT 0,
+  record_paths TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS offsite_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 0, destination_root VARCHAR(400) NOT NULL DEFAULT '',
   key_file VARCHAR(400) NOT NULL DEFAULT '', interval_minutes INTEGER NOT NULL DEFAULT 60,

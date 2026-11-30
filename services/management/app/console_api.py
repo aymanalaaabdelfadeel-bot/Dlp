@@ -1459,6 +1459,31 @@ def worker_settings_save():
     return jsonify(settings=settings, agents=worker_settings.agent_state(settings["version"]))
 
 
+@console.get("/retention")
+@authenticated
+def retention_get():
+    """How long recovery copies are kept, and which protected folders hold medical records."""
+    from . import retention
+
+    return jsonify(
+        settings=retention.current(),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+    )
+
+
+@console.post("/retention")
+@requires("approver")
+def retention_save():
+    """Save the retention policy. A period short enough to lose a record is refused here."""
+    from . import retention
+
+    try:
+        settings = retention.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
 @console.get("/alerts")
 @authenticated
 def alerts_get():
