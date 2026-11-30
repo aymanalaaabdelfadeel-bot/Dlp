@@ -216,3 +216,13 @@ CREATE TABLE IF NOT EXISTS baseline_days (
 CREATE TABLE IF NOT EXISTS baseline_state (
   id {PK}, account VARCHAR(160) NOT NULL, day VARCHAR(10) NOT NULL,
   alerted_at VARCHAR(40) NOT NULL, detail VARCHAR(300) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS twofa_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, enforce_after_days INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS admin_2fa (
+  admin_id INTEGER PRIMARY KEY, secret VARCHAR(64) NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
+  confirmed_at VARCHAR(40) NOT NULL DEFAULT '', last_step BIGINT NOT NULL DEFAULT 0,
+  created_at VARCHAR(40) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS admin_recovery_codes (
+  id {PK}, admin_id INTEGER NOT NULL, code_hash VARCHAR(64) NOT NULL,
+  used_at VARCHAR(40) NOT NULL DEFAULT '');

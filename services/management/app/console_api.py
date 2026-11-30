@@ -117,6 +117,16 @@ def login():
     if not account_row["active"]:
         audit.log(None, "login", username, "disabled")
         return jsonify(error="This account is disabled."), 403
+    from . import totp
+
+    admin_id = db.q("SELECT id FROM admins WHERE username=?", (username,), one=True)["id"]
+    if totp.required(admin_id):
+        code = str(data.get("code", "")).strip()
+        if not code:
+            return jsonify(twofa_required=True, error="Enter the code from your authenticator app."), 401
+        if not (totp.verify(admin_id, code) or totp.use_recovery_code(admin_id, code)):
+            audit.log(None, "login", username, "twofa_failed")
+            return jsonify(twofa_required=True, error="That code is not valid."), 401
     session.clear()
     session.permanent = True
     session["admin"], session["csrf"] = username, secrets.token_hex(24)
@@ -727,6 +737,69 @@ def afterhours_save():
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(settings=settings)
+
+
+@console.get("/2fa")
+@authenticated
+def twofa_get():
+    """Your own second factor, and - for an administrator - the rollout across accounts."""
+    from . import totp
+
+    row = db.q("SELECT id FROM admins WHERE username=?", (session["admin"],), one=True)
+    payload = {
+        "mine": totp.status(row["id"]),
+        "rollout": totp.rollout(),
+        "environment": current_app.config["CONSOLE_ENVIRONMENT"],
+    }
+    if session.get("role") == "admin":
+        payload["accounts"] = totp.accounts()
+        payload["can_edit"] = True
+    return jsonify(payload)
+
+
+@console.post("/2fa/start")
+@authenticated
+def twofa_start():
+    from . import totp
+
+    row = db.q("SELECT id FROM admins WHERE username=?", (session["admin"],), one=True)
+    try:
+        return jsonify(totp.start(row["id"], session["admin"]))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+
+
+@console.post("/2fa/confirm")
+@authenticated
+def twofa_confirm():
+    from . import totp
+
+    row = db.q("SELECT id FROM admins WHERE username=?", (session["admin"],), one=True)
+    try:
+        return jsonify(totp.confirm(row["id"], session["admin"], body().get("code")))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+
+
+@console.post("/2fa/disable")
+@authenticated
+def twofa_disable():
+    from . import totp
+
+    row = db.q("SELECT id FROM admins WHERE username=?", (session["admin"],), one=True)
+    totp.disable(row["id"], session["admin"])
+    return jsonify(mine=totp.status(row["id"]))
+
+
+@console.post("/2fa/settings")
+@requires("admin")
+def twofa_settings():
+    from . import totp
+
+    try:
+        return jsonify(rollout=totp.save_rollout(body(), session["admin"]))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
 
 
 @console.get("/baseline")
