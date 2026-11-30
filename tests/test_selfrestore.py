@@ -159,3 +159,14 @@ def test_the_scope_list_is_replaced_not_appended(app):
     assert [row["prefix"] for row in selfrestore.scope_list("ahmed")] == ["Finance/2026", "Projects"]
     selfrestore.set_scopes("ahmed", [], "admin")
     assert selfrestore.scope_list("ahmed") == []
+
+
+def test_a_dot_dot_path_cannot_climb_out_of_the_scope(app):
+    switched_on()
+    event("Finance/../HR/salaries.xlsx")  # recorded under that exact spelling, so only the check stops it
+    selfrestore.set_scopes("ahmed", ["Finance"], "admin")
+    for sneaky in ("Finance/../HR/salaries.xlsx", "Finance\\..\\HR\\salaries.xlsx", "Finance/./../HR/salaries.xlsx"):
+        with pytest.raises(ValueError):
+            selfrestore.request_restore("ahmed", [sneaky], "ahmed")
+    assert db.q("SELECT COUNT(*) AS c FROM restore_requests", one=True)["c"] == 0
+    assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='restore.refused'", one=True)["c"] == 3

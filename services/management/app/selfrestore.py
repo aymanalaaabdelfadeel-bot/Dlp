@@ -261,7 +261,7 @@ def request_restore(account, paths, actor=None):
     wanted, refused = [], []
     for value in paths:
         path = str(value or "").strip().replace("\\", "/").strip("/")
-        if not _under(path, prefixes):
+        if ".." in path.split("/") or not _under(path, prefixes):  # no climbing out of a scope
             refused.append(path)
             continue
         if path not in wanted:

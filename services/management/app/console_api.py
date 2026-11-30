@@ -99,6 +99,11 @@ def session_info():
 
 @console.post("/login")
 def login():
+    from . import ratelimit
+
+    if not ratelimit.allow("console_login"):  # off unless RATE_LIMIT_CONSOLE_LOGIN is set
+        audit.log(None, "login", "-", "rate_limited", dedupe=60)
+        return jsonify(error="Too many sign-in attempts from this address. Try again in a few minutes."), 429
     data = body()
     username = str(data.get("username", "")).strip()[:64]
     password = str(data.get("password", ""))
@@ -557,8 +562,12 @@ def event_query():
     result = request.args.get("result", "")
     where, params = "WHERE 1=1", []
     if query:
-        where += " AND (device LIKE ? OR client_device LIKE ? OR win_user LIKE ? OR ip LIKE ? OR file LIKE ? OR share_name LIKE ?)"
-        params.extend([f"%{query}%"] * 6)
+        # % and _ typed by a person are ordinary characters, not wildcards. "!" is the escape character
+        # because a backslash inside a SQL literal means different things on SQLite, Postgres and MySQL.
+        columns = ("device", "client_device", "win_user", "ip", "file", "share_name")
+        where += " AND (" + " OR ".join(f"{column} LIKE ? ESCAPE '!'" for column in columns) + ")"
+        escaped = query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        params.extend([f"%{escaped}%"] * len(columns))
     if result in ("blocked", "allowed", "observed"):
         where += " AND result=?"
         params.append(result)
@@ -831,13 +840,13 @@ def whatsapp_get():
         settings=settings,
         recent=whatsapp.recent(20),
         ready={"ok": ok, "reason": reason, "reason_code": whatsapp.reason_code(reason)},
-        can_edit=True,
+        can_edit=auth.permitted(g.account["role"], "admin"),
         environment=current_app.config["CONSOLE_ENVIRONMENT"],
     )
 
 
 @console.post("/whatsapp")
-@requires("approver")
+@requires("admin")  # the address is where a service password is sent: admin only
 def whatsapp_save():
     from . import whatsapp
 
@@ -1601,13 +1610,13 @@ def veeam_get():
     return jsonify(
         settings=veeam.current(),
         summary=veeam.summary(),
-        can_edit=auth.permitted(g.account["role"], "approver"),
+        can_edit=auth.permitted(g.account["role"], "admin"),
         password_env=veeam.PASSWORD_ENV,
     )
 
 
 @console.post("/veeam")
-@requires("approver")
+@requires("admin")  # the address is where a service password is sent: admin only
 def veeam_save():
     from . import veeam
 
@@ -1713,13 +1722,13 @@ def alerts_get():
 
     return jsonify(
         settings=alerts.current(),
-        can_edit=auth.permitted(g.account["role"], "approver"),
+        can_edit=auth.permitted(g.account["role"], "admin"),
         environment=current_app.config["CONSOLE_ENVIRONMENT"],
     )
 
 
 @console.post("/alerts")
-@requires("approver")
+@requires("admin")  # the address is where a service password is sent: admin only
 def alerts_save():
     from . import alerts
 
