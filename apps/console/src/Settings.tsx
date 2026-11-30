@@ -6422,7 +6422,9 @@ function VerifyPanel() {
             <tbody>
               {log.map((row: any) => (
                 <tr key={row.id}>
-                  <td className="text-muted">{row.queued_at}</td>
+                  <td className="text-muted">
+                    <bdi dir="ltr">{row.queued_at}</bdi>
+                  </td>
                   <td className="text-muted">{row.finished_at || "-"}</td>
                   <td>{row.server}</td>
                   <td className="text-muted">{row.path}</td>
@@ -6759,8 +6761,9 @@ function GaharPanel() {
       )}
       {preview && (
         <p className="text-muted" style={{ marginTop: 10 }}>
-          {t("The next pack covers")} {String(preview.since).slice(0, 10)} to{" "}
-          {String(preview.generated).slice(0, 10)}{t(", for")} {preview.hospital}.
+          {t("The next pack covers")} <bdi dir="ltr">{String(preview.since).slice(0, 10)}</bdi>{" "}
+          {t("to", "إلى")} <bdi dir="ltr">{String(preview.generated).slice(0, 10)}</bdi>
+          {t(", for", "، لمستشفى")} <bdi dir="auto">{preview.hospital}</bdi>.
         </p>
       )}
     </section>

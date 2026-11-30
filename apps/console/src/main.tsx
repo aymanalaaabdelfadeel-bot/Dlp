@@ -1316,7 +1316,7 @@ function Overview({ session }: { session: any }) {
                   {t(...(HEALTH_TITLES[card.key] || [card.key, card.key]))}
                 </div>
                 <div className="health-value">
-                  <bdi dir="auto">{card.value}</bdi>
+                  <bdi dir="auto">{healthValue(card, t)}</bdi>
                 </div>
                 <p>{healthDetail(card, t)}</p>
               </div>
@@ -1590,6 +1590,44 @@ function ringLabel(value: string, t: (en: string, ar?: string) => string) {
 }
 
 /** The role sentence an agent reports is English; the console says the same thing in Arabic. */
+// The tile's value, in the console's language. Numbers stay as they are and are isolated so a
+// value like "0 of 6" cannot be reordered by the surrounding Arabic.
+function healthValue(card: Row, t: (en: string, ar?: string) => string) {
+  const v = card.value_values || {};
+  switch (card.value_code) {
+    case "unreachable":
+      return t("unreachable", "غير متاح");
+    case "milliseconds":
+      return t(`${v.elapsed} ms`, `${v.elapsed} مللي ثانية`);
+    case "never_reported":
+      return t("never reported", "لم يصل تقرير");
+    case "seconds_ago":
+      return t(`${v.age} s ago`, `قبل ${v.age} ثانية`);
+    case "minutes_ago":
+      return t(`${v.minutes} min ago`, `قبل ${v.minutes} دقيقة`);
+    case "in_process":
+      return t("in this process", "داخل هذه العملية");
+    case "separate_service":
+      return t("separate service", "خدمة منفصلة");
+    case "answering":
+      return t("answering", "يستجيب");
+    case "no_answer":
+      return t("no answer", "لا يستجيب");
+    case "none_enrolled":
+      return t("none enrolled", "لا جهاز مسجل");
+    case "ratio":
+      return t(`${v.online} of ${v.total}`, `${v.online} من ${v.total}`);
+    case "empty":
+      return t("empty", "فارغ");
+    case "waiting":
+      return t(`${v.pending} waiting`, `${v.pending} في الانتظار`);
+    case "gigabytes_free":
+      return t(`${v.gb} GB free`, `${v.gb} جيجابايت فارغة`);
+    default:
+      return card.value;
+  }
+}
+
 // The status tile's sentence is written here, not by the API, so an Arabic tile carries Arabic.
 function healthDetail(card: Row, t: (en: string, ar?: string) => string) {
   const v = card.values || {};
