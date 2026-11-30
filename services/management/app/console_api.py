@@ -1542,6 +1542,27 @@ def report_save():
     return jsonify(settings=report.save(body(), session["admin"]))
 
 
+@console.get("/snooping")
+@authenticated
+def snooping_get():
+    """Cross-folder access: the settings, and the accounts that crossed recently."""
+    from . import snoop
+
+    return jsonify(
+        settings=snoop.current(),
+        recent=snoop.recent(20),
+        can_edit=auth.permitted(g.account["role"], "approver"),
+    )
+
+
+@console.post("/snooping")
+@requires("approver")
+def snooping_save():
+    from . import snoop
+
+    return jsonify(settings=snoop.save(body(), session["admin"]))
+
+
 @console.get("/ad/connection")
 @authenticated
 def ad_connection_get():

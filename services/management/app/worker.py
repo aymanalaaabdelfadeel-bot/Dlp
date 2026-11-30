@@ -12,6 +12,7 @@ from . import (
     digest,
     management,
     report,
+    snoop,
 )
 from .services import expire_grants, save_setting
 
@@ -43,6 +44,10 @@ while True:
                     management.check_once()
                 except Exception as exc:  # a mail problem must not stop the worker heartbeat
                     print("management summary error:", exc, flush=True)
+                try:
+                    snoop.check_once()
+                except Exception as exc:  # a slow query must not stop the worker heartbeat
+                    print("cross-folder check error:", exc, flush=True)
                 try:
                     ad_watch.check_once()
                 except Exception as exc:  # a directory problem must not stop the worker heartbeat

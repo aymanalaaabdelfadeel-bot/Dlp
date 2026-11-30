@@ -3784,6 +3784,192 @@ function DigestPanel() {
   );
 }
 
+function SnoopPanel() {
+  const { t } = useLang();
+  const [state, setState] = useState<any>(null);
+  const [recent, setRecent] = useState<any[]>([]);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const value = await api("/snooping");
+      setState(value.settings);
+      setRecent(value.recent || []);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save(values: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      setState(
+        await api("/snooping", {
+          method: "POST",
+          body: JSON.stringify({
+            enabled: state?.enabled,
+            window_minutes: state?.window_minutes,
+            threshold_files: state?.threshold_files,
+            cooldown_minutes: state?.cooldown_minutes,
+            lookback_days: state?.lookback_days,
+            allow_accounts: (state?.allow_accounts || []).join("\n"),
+            allow_folders: (state?.allow_folders || []).join("\n"),
+            ...values,
+          }),
+        }),
+      );
+      setNotice("Cross-folder settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function setList(field: "allow_accounts" | "allow_folders", text: string) {
+    setState({ ...state, [field]: text.split("\n").map((line) => line.trim()).filter(Boolean) });
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Cross-folder access")}</h2>
+          <p>
+            {t("A finance account opening patient files is not a burst and it is not after hours: it is one folder at a time, in the middle of the day, and it looks like work. FileGuard takes the folder each person works in most as their own, counts what they touch anywhere else, and says so when the count is high enough to be worth a look. It names both folders, so a doctor covering another clinic is told apart from an account rummaging.")}
+          </p>
+        </div>
+        <ShieldAlert size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(notice)}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save({});
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(state?.enabled)}
+            onChange={(e) => void save({ enabled: e.target.checked })}
+          />
+          <span>{t("Watch for work in other folders")}</span>
+        </label>
+        <label>
+          {t("Count files over (minutes)")}
+          <input
+            type="number"
+            min={5}
+            max={1440}
+            value={Number(state?.window_minutes ?? 60)}
+            onChange={(e) => setState({ ...state, window_minutes: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          {t("Files in another folder before it alerts")}
+          <input
+            type="number"
+            min={1}
+            max={5000}
+            value={Number(state?.threshold_files ?? 20)}
+            onChange={(e) => setState({ ...state, threshold_files: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          {t("Repeat at most every (minutes)")}
+          <input
+            type="number"
+            min={15}
+            max={10080}
+            value={Number(state?.cooldown_minutes ?? 240)}
+            onChange={(e) => setState({ ...state, cooldown_minutes: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          {t("Learn each person's folder from the last (days)")}
+          <input
+            type="number"
+            min={1}
+            max={365}
+            value={Number(state?.lookback_days ?? 30)}
+            onChange={(e) => setState({ ...state, lookback_days: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          {t("Accounts never reported, one per line")}
+          <textarea
+            rows={3}
+            value={(state?.allow_accounts || []).join("\n")}
+            onChange={(e) => setList("allow_accounts", e.target.value)}
+          />
+        </label>
+        <label>
+          {t("Shared folders everyone may use, one per line")}
+          <textarea
+            rows={3}
+            value={(state?.allow_folders || []).join("\n")}
+            onChange={(e) => setList("allow_folders", e.target.value)}
+          />
+        </label>
+        <div className="form-actions">
+          <button className="btn save-snooping" disabled={busy}>
+            <Save size={15} /> {t("Save cross-folder settings")}
+          </button>
+        </div>
+      </form>
+      {recent.length > 0 && (
+        <div className="recovery-table-scroll">
+          <table className="recovery-table">
+            <thead>
+              <tr>
+                <th>{t("When")}</th>
+                <th>{t("Account")}</th>
+                <th>{t("Folder")}</th>
+                <th>{t("Files")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((row, index) => (
+                <tr key={`${row.account}-${row.folder}-${index}`}>
+                  <td>{clock(row.alerted_at)}</td>
+                  <td>{row.account}</td>
+                  <td>{row.folder}</td>
+                  <td>{row.files}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {recent.length === 0 && (
+        <div className="recovery-empty">
+          {t("Nobody has crossed into another folder yet. The check reads permissions and file activity the agents already send; it blocks nothing.")}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function AdAlertsPanel() {
   const { t } = useLang();
   const [state, setState] = useState<any>(null);
@@ -5899,6 +6085,8 @@ export default function Settings({ session }: { session: any }) {
       <AdHygienePanel />
 
       <AdAlertsPanel />
+
+      <SnoopPanel />
 
       <RestorePanel />
 
