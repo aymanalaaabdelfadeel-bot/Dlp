@@ -234,6 +234,22 @@ def _closing_page(data, number, total):
             y -= 12
         y -= 3
     y -= 8
+    policy = data.get("policy_set") or {}
+    if policy:
+        lines.append(
+            _text(MARGIN, y, "The hospital's policy set, EHA-IMT-01 to EHA-IMT-12", 10, True, INK)
+        )
+        y -= 14
+        for label, codes in (
+            ("Answered by a page in this pack", policy.get("covered") or []),
+            ("Answered by the hospital's own documents, not by this system", policy.get("elsewhere") or []),
+        ):
+            text = f"{label}: {', '.join(codes) if codes else '-'}"
+            for line in _wrap(text, PAGE_W - 2 * MARGIN, 8):
+                lines.append(_text(MARGIN, y, line, 8, False, INK))
+                y -= 11
+            y -= 3
+        y -= 6
     lines.append(_text(MARGIN, y, "What this pack does not show", 10, True, INK))
     y -= 16
     gaps = [

@@ -18,6 +18,14 @@ MIN_DAYS, MAX_DAYS = 1, 366
 MAX_POLICY_LINES = 40
 SECTIONS = ("IMT.05", "IMT.06", "IMT.07", "IMT.08", "IMT.11", "IMT.12", "QPI.08", "QPI.10", "QPI.11")
 
+# The hospital's information-management policy set runs EHA-IMT-01 to EHA-IMT-12. Each standard in this
+# pack is answered by the policy with the same number, so the pack starts with those references already
+# written in; the hospital replaces a line when its own numbering differs.
+POLICY_CODES = tuple(f"EHA-IMT-{number:02d}" for number in range(1, 13))
+DEFAULT_POLICY_REFS = {
+    standard: f"EHA-IMT-{standard.split('.', 1)[1]}" for standard in SECTIONS if standard.startswith("IMT.")
+}
+
 # The one line each standard asks for, in GAHAR's own words (Handbook 2025 v3).
 ASKS = {
     "IMT.05": "Data and information confidentiality and security are maintained.",
@@ -70,11 +78,24 @@ def _lines(value):
     return [line.strip() for line in (value or "").splitlines() if line.strip()]
 
 
+def _default_refs():
+    return [f"{standard}={reference}" for standard, reference in DEFAULT_POLICY_REFS.items()]
+
+
 def current():
     row = _row()
+    stored = _lines(row["policy_refs"])
+    refs = stored or _default_refs()
+    covered = [DEFAULT_POLICY_REFS[standard] for standard in SECTIONS if standard in DEFAULT_POLICY_REFS]
     return {
         "hospital_name": row["hospital_name"],
-        "policy_refs": _lines(row["policy_refs"]),
+        "policy_refs": refs,
+        "policy_refs_prefilled": not stored,
+        "policy_codes": list(POLICY_CODES),
+        "policy_set": {
+            "covered": covered,
+            "elsewhere": [code for code in POLICY_CODES if code not in covered],
+        },
         "period_days": int(row["period_days"]),
         "updated_at": row["updated_at"],
         "updated_by": row["updated_by"],
@@ -315,6 +336,7 @@ def evidence(days=None):
         "since": since,
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "refs": refs,
+        "policy_set": settings["policy_set"],
         "sections": [
             {
                 "standard": "IMT.05",

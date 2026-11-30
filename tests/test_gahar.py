@@ -58,7 +58,8 @@ def test_it_ships_with_a_working_default(app):
     settings = gahar.current()
     assert settings['hospital_name'] == 'Nile of Hope Hospital'
     assert settings['period_days'] == 30
-    assert settings['policy_refs'] == []
+    assert settings['policy_refs_prefilled'] is True
+    assert settings['policy_refs'][0] == 'IMT.05=EHA-IMT-05'
     assert len(settings['sections']) == 9
     assert settings['asks']['IMT.06'].startswith('Patient records are protected')
 
@@ -207,3 +208,33 @@ def test_the_two_mapping_corrections_are_in_the_pack(app):
     # The paper borrow register is theirs; the movement log is the electronic equivalent.
     assert 'borrow register stays the medical records department' in sources['IMT.06']
     assert 'IMT.08' in sources['IMT.06']
+
+
+def test_all_twelve_policy_codes_are_known_and_the_pack_says_which_it_answers(app):
+    settings = gahar.current()
+    assert len(settings['policy_codes']) == 12
+    assert settings['policy_codes'][0] == 'EHA-IMT-01'
+    assert settings['policy_codes'][-1] == 'EHA-IMT-12'
+    # Every standard in the pack carries its own policy code, prefilled.
+    refs = dict(line.split('=', 1) for line in settings['policy_refs'])
+    assert refs['IMT.05'] == 'EHA-IMT-05'
+    assert refs['IMT.12'] == 'EHA-IMT-12'
+    # A quality standard has no IMT policy of its own: only the IMT standards carry one.
+    assert 'QPI.10' not in refs
+    # The policies FileGuard produces no evidence for are named as the hospital's own.
+    assert settings['policy_set']['covered'] == ['EHA-IMT-05', 'EHA-IMT-06', 'EHA-IMT-07',
+                                                 'EHA-IMT-08', 'EHA-IMT-11', 'EHA-IMT-12']
+    assert len(settings['policy_set']['elsewhere']) == 6
+    assert 'EHA-IMT-01' in settings['policy_set']['elsewhere']
+    body = gahar_pdf.build(gahar.evidence())
+    assert b'EHA-IMT-05' in body
+    assert b'EHA-IMT-01' in body
+
+
+def test_the_hospital_can_overwrite_a_prefilled_reference(app):
+    saved = gahar.save(
+        {'hospital_name': 'Nile of Hope Hospital', 'policy_refs': ['IMT.05=QM-07'], 'period_days': 30},
+        'admin',
+    )
+    assert saved['policy_refs'] == ['IMT.05=QM-07']
+    assert saved['policy_refs_prefilled'] is False
