@@ -708,6 +708,26 @@ Test("off-site copy is encrypted, verified and incremental", lab =>
     var second = copier.Run(DateTime.UtcNow);
     Assert(second.Copied == 0 && second.Present == 20, "A second run copies nothing new: " + second.Message);
 });
+Test("an off-site copy stopped by its ceiling is not a success", lab =>
+{
+    // F-04: the run used to break at MaxFilesPerRun and still return outcome ok, so a copy that was
+    // half made read as a complete one. It now reports degraded with what is left, and the next run
+    // carries on from the manifest instead of starting over.
+    var keyPath = Path.Combine(lab.Base, "offsite.key");
+    File.WriteAllBytes(keyPath, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    var target = Path.Combine(lab.Base, "offsite");
+    for (var index = 0; index < 5; index++) File.WriteAllBytes(Path.Combine(lab.Options.ProtectedRoot, $"doc-{index:00}.txt"), Content(3000 + index));
+    using (var engine = new RecoveryEngine(lab.Options)) { engine.Scan(); }
+    var copier = new OffsiteCopier(new OffsiteOptions { Enabled = true, DestinationRoot = target, KeyFile = keyPath, MaxFilesPerRun = 2 }, lab.Options.RepositoryRoot);
+    var first = copier.Run(DateTime.UtcNow);
+    Assert(first.Outcome != "ok", "A ceiling-stopped run must not report success: " + first.Message);
+    Assert(first.Incomplete && first.Copied == 2 && first.Expected == 5 && first.Remaining == 3,
+        $"The run must say what is left: copied {first.Copied}, expected {first.Expected}, remaining {first.Remaining}.");
+    var second = copier.Run(DateTime.UtcNow);
+    Assert(second.Copied == 2 && second.Remaining == 1, "The next run carries on from the manifest: " + second.Message);
+    var third = copier.Run(DateTime.UtcNow);
+    Assert(third.Outcome == "ok" && third.Copied == 1 && third.Remaining == 0, "The last run finishes the copy: " + third.Message);
+});
 Test("an off-site copy cannot be read without its key", lab =>
 {
     var keyPath = Path.Combine(lab.Base, "offsite.key");

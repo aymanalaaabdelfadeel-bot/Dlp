@@ -30,7 +30,8 @@ public sealed record OffsiteOptions
 public sealed record OffsiteEntry(string Sha256, long Bytes, string CopiedUtc);
 
 public sealed record OffsiteRun(string Outcome, int Copied, int Present, int Failed, long Bytes,
-    string Message, string FinishedUtc);
+    string Message, string FinishedUtc, int Expected = 0, int Remaining = 0, int Verified = 0,
+    string Cursor = "", bool Incomplete = false);
 
 public sealed record OffsiteManifest(List<OffsiteEntry> Entries, OffsiteRun? LastRun);
 
@@ -84,6 +85,8 @@ public sealed class OffsiteCopier
         var known = manifest.Entries.ToDictionary(entry => entry.Sha256, entry => entry, StringComparer.OrdinalIgnoreCase);
         int copied = 0, present = 0, failed = 0;
         long bytes = 0;
+        bool truncated = false;
+        string cursor = "";
         var problems = new List<string>();
         if (!Directory.Exists(source))
             return new OffsiteRun("ok", 0, 0, 0, 0, "Nothing captured yet; the repository has no objects.", nowUtc.ToString("O"));
@@ -101,6 +104,9 @@ public sealed class OffsiteCopier
                 if (verified) { present++; continue; }
                 if (copied >= options.MaxFilesPerRun)
                 {
+                    // The run stopped early, so this is not a success: the caller has to see that
+                    // objects are still waiting, not a green line that hides them.
+                    truncated = true;
                     problems.Add($"run ceiling of {options.MaxFilesPerRun} objects reached");
                     break;
                 }
@@ -118,6 +124,7 @@ public sealed class OffsiteCopier
                 }
                 copied++; bytes += plain.Length;
                 known[hash] = new OffsiteEntry(hash, new FileInfo(target).Length, nowUtc.ToString("O"));
+                cursor = hash;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
             {
@@ -125,11 +132,16 @@ public sealed class OffsiteCopier
             }
         }
 
-        var outcome = failed == 0 ? "ok" : "degraded";
-        var message = failed == 0
-            ? $"{copied} copied, {present} already there, {known.Count} objects off site."
-            : $"{copied} copied, {present} already there, {failed} failed: {string.Join("; ", problems.Take(5))}";
-        var run = new OffsiteRun(outcome, copied, present, failed, bytes, message, nowUtc.ToString("O"));
+        int expected = Directory.EnumerateFiles(source, "*.blob").Count();
+        int remaining = Math.Max(0, expected - copied - present - failed);
+        var outcome = failed == 0 && !truncated ? "ok" : "degraded";
+        var message = outcome == "ok"
+            ? $"{copied} copied, {present} verified already there, {expected} expected, nothing left."
+            : $"{copied} copied, {present} verified already there, {failed} failed, {remaining} still to copy"
+              + (truncated ? $" (the run stopped at its {options.MaxFilesPerRun}-object ceiling)" : "")
+              + $": {string.Join("; ", problems.Take(5))}";
+        var run = new OffsiteRun(outcome, copied, present, failed, bytes, message, nowUtc.ToString("O"),
+            expected, remaining, present, cursor, truncated);
         var entries = known.Values.OrderBy(entry => entry.Sha256, StringComparer.Ordinal).ToList();
         WriteManifest(manifestPath, new OffsiteManifest(entries, run));
         return run;
