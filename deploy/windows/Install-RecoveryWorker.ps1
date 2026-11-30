@@ -38,6 +38,17 @@ pass writes a full copy of everything it protects.
 .PARAMETER StateRoot
 Where the manifest, audit trail and outbox live. Separate from the other two.
 
+.PARAMETER OffsiteDestination
+Optional encrypted copy of the repository: another server, a NAS, or a drive kept off the file
+server. Every object is copied as its own AES-256-GCM file. Leave empty for no copy.
+
+.PARAMETER OffsiteKeyFile
+Key file for the off-site copy. Generated here (32 random bytes) when the copy is enabled and no
+key file exists yet. Keep it off the copy itself: without it the copy cannot be read.
+
+.PARAMETER OffsiteIntervalMinutes
+How often the copy runs. 60 by default.
+
 .EXAMPLE
 .\Install-RecoveryWorker.ps1 -PreflightOnly -ProfilePath .\recovery-profile.json
 
@@ -61,7 +72,12 @@ param(
   [int]$MaxFileBytes = 0,
   [int]$MaxRestoresPerMinute = 0,
   [int]$MaxVersionsPerFile = -1,
-  [string[]]$IncludeExtensions = @()
+  [string[]]$IncludeExtensions = @(),
+  [string]$OffsiteDestination = '',
+  [string]$OffsiteKeyFile = '',
+  [int]$OffsiteIntervalMinutes = 60,
+  [int]$OffsiteMaxFilesPerRun = 2000,
+  [switch]$OffsiteVerifyEverything
 )
 $ErrorActionPreference = 'Stop'
 $taskName = 'NileHopeFileGuard-Recovery'
@@ -103,6 +119,10 @@ if ($ProfilePath) {
   if ($MaxRestoresPerMinute -le 0 -and $profile.maxRestoresPerMinute) { $MaxRestoresPerMinute = [int]$profile.maxRestoresPerMinute }
   if ($MaxVersionsPerFile -lt 0 -and $null -ne $profile.maxVersionsPerFile) { $MaxVersionsPerFile = [int]$profile.maxVersionsPerFile }
   if ($IncludeExtensions.Count -eq 0 -and $profile.includeExtensions) { $IncludeExtensions = @($profile.includeExtensions) }
+  if (-not $OffsiteDestination -and $profile.offsite -and $profile.offsite.destinationRoot) { $OffsiteDestination = [string]$profile.offsite.destinationRoot }
+  if (-not $OffsiteKeyFile -and $profile.offsite -and $profile.offsite.keyFile) { $OffsiteKeyFile = [string]$profile.offsite.keyFile }
+  if ($OffsiteIntervalMinutes -eq 60 -and $profile.offsite -and $profile.offsite.intervalMinutes) { $OffsiteIntervalMinutes = [int]$profile.offsite.intervalMinutes }
+  if ($OffsiteMaxFilesPerRun -eq 2000 -and $profile.offsite -and $profile.offsite.maxFilesPerRun) { $OffsiteMaxFilesPerRun = [int]$profile.offsite.maxFilesPerRun }
 }
 if ($EnrollToken -match 'SET_LOCALLY|CHANGE_ME|YOUR_TOKEN') { throw 'Replace the placeholder enrollment token with the value from the console host.' }
 
@@ -135,6 +155,19 @@ if ((Get-VolumeRoot $ProtectedRoot) -eq $ProtectedRoot) { throw 'Never protect a
 if (Test-Overlap $ProtectedRoot $RepositoryRoot) { throw 'RepositoryRoot must not be inside the protected tree, and must not contain it.' }
 if (Test-Overlap $ProtectedRoot $StateRoot) { throw 'StateRoot must not be inside the protected tree, and must not contain it.' }
 if (Test-Overlap $RepositoryRoot $StateRoot) { throw 'RepositoryRoot and StateRoot must be separate folders.' }
+
+$offsiteEnabled = $false
+if ($OffsiteDestination) {
+  if (-not $OffsiteKeyFile) { $OffsiteKeyFile = Join-Path $env:ProgramData 'NileHopeFileGuard\offsite.key' }
+  $OffsiteDestination = [System.IO.Path]::GetFullPath($OffsiteDestination).TrimEnd('\')
+  if (Test-Overlap $RepositoryRoot $OffsiteDestination) { throw 'OffsiteDestination must not be inside the repository, and must not contain it.' }
+  if (Test-Overlap $ProtectedRoot $OffsiteDestination) { throw 'OffsiteDestination must not be inside the protected tree.' }
+  if ($OffsiteIntervalMinutes -lt 1) { throw 'OffsiteIntervalMinutes must be at least 1.' }
+  if ($OffsiteMaxFilesPerRun -lt 1) { throw 'OffsiteMaxFilesPerRun must be at least 1.' }
+  $offsiteEnabled = $true
+} elseif ($OffsiteKeyFile) {
+  throw 'OffsiteKeyFile was given without OffsiteDestination. Set both, or neither.'
+}
 
 $warnings = @()
 if ((Get-VolumeRoot $ProtectedRoot) -eq (Get-VolumeRoot $RepositoryRoot)) {
@@ -178,6 +211,10 @@ Write-Host "  retention      : $(if ($MaxVersionsPerFile -eq 0) { 'keep every ve
 Write-Host "  max file size  : $([math]::Round($MaxFileBytes / 1MB)) MB"
 Write-Host "  file types     : $(if ($IncludeExtensions.Count -eq 0) { 'every type' } else { $IncludeExtensions -join ', ' })"
 Write-Host "  scan interval  : $ScanSeconds s (the watcher wakes it sooner)"
+Write-Host "  off-site copy  : $(if ($offsiteEnabled) { "$OffsiteDestination every $OffsiteIntervalMinutes min, key $OffsiteKeyFile" } else { 'off' })"
+if ($offsiteEnabled -and -not (Test-Path $OffsiteKeyFile)) {
+  $warnings += "The off-site key file does not exist yet: the install generates one at $OffsiteKeyFile. Copy it off this server afterwards."
+}
 foreach ($warning in $warnings) { Write-Warning $warning }
 
 if ($PreflightOnly) {
@@ -224,6 +261,28 @@ $config = [ordered]@{
   hostname             = $env:COMPUTERNAME
   allowInsecureLoopback = [bool]$AllowInsecureLoopback
 }
+if ($offsiteEnabled) {
+  $config.offsite = [ordered]@{
+    enabled           = $true
+    destinationRoot   = $OffsiteDestination
+    keyFile           = $OffsiteKeyFile
+    intervalMinutes   = $OffsiteIntervalMinutes
+    maxFilesPerRun    = $OffsiteMaxFilesPerRun
+    verifyEverything  = [bool]$OffsiteVerifyEverything
+  }
+}
+if ($offsiteEnabled -and -not (Test-Path $OffsiteKeyFile)) {
+  $keyFolder = Split-Path -Parent $OffsiteKeyFile
+  if ($keyFolder -and -not (Test-Path $keyFolder)) { New-Item -ItemType Directory -Path $keyFolder -Force | Out-Null }
+  $key = New-Object byte[] 32
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $rng.GetBytes($key)
+  [System.IO.File]::WriteAllBytes($OffsiteKeyFile, $key)
+  & icacls.exe $OffsiteKeyFile /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Cannot secure the off-site key file: $OffsiteKeyFile" }
+  Write-Host "Generated the off-site key at $OffsiteKeyFile. Copy it off this server: without it the off-site copy cannot be read, and with it on the same disk a ransomware run takes both." -ForegroundColor Yellow
+}
+
 # Written without a BOM: the worker parses this file as strict JSON.
 [System.IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 & icacls.exe $configPath /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
@@ -239,6 +298,7 @@ $stamp = [ordered]@{
   serverUrl       = $ServerUrl
   autoRestore     = [bool]$EnableAutoRestore
   maxVersionsPerFile = $MaxVersionsPerFile
+  offsiteDestination = $OffsiteDestination
   taskName        = $taskName
 }
 [System.IO.File]::WriteAllText($stampPath, ($stamp | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))

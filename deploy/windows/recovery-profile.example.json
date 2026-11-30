@@ -14,12 +14,23 @@
   "maxVersionsPerFile": 0,
   "includeExtensions": [],
   "allowInsecureLoopback": false,
+  "offsite": {
+    "enabled": false,
+    "destinationRoot": "\\\\nas01\\fileguard-offsite",
+    "keyFile": "C:\\ProgramData\\NileHopeFileGuard\\offsite.key",
+    "intervalMinutes": 60,
+    "maxFilesPerRun": 2000,
+    "verifyEverything": false
+  },
   "_notes": {
     "autoRestore": "false records deletions without restoring. Set true only after the test file round trip works.",
     "repositoryRoot": "Must not sit inside protectedRoot, and should be its own volume: the first pass writes a full copy of everything.",
     "maxVersionsPerFile": "0 keeps every version and grows without limit. 3 keeps the newest three per file. 1 is refused.",
     "maxFileBytes": "Files above this size are skipped by policy and counted, not treated as errors. Raise it deliberately, and size the repository for it.",
     "includeExtensions": "Empty captures every type. For a mixed share, list the document types only, for example [\".docx\", \".xlsx\", \".pdf\"]. The size limit still applies on top.",
-    "enrollToken": "From the console host: ENROLL_TOKEN in .env, or runtime.json on a native Windows install."
+    "enrollToken": "From the console host: ENROLL_TOKEN in .env, or runtime.json on a native Windows install.",
+    "offsite": "An encrypted copy of the repository on another machine or a drive kept off the file server. Every object is copied as its own AES-256-GCM file; without the key file the copy cannot be read. The installer generates the key when the destination is set and the key file does not exist yet.",
+    "offsite.destinationRoot": "A UNC share or a local path. Must not be inside the repository or the protected tree.",
+    "offsite.verifyEverything": "true re-reads and re-hashes every copied object on each run. Slower, and worth it on a first install or after a suspected disk problem."
   }
 }

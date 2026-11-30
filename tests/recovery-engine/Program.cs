@@ -615,6 +615,65 @@ Test("a manifest edited to escape the protected folder stops the agent", lab =>
     try { using var _ = new RecoveryEngine(lab.Options); } catch (InvalidDataException) { refused = true; }
     Assert(refused, "A tampered manifest entry outside the protected folder must stop the agent, not be trusted.");
 });
+Test("off-site copy is encrypted, verified and incremental", lab =>
+{
+    var keyPath = Path.Combine(lab.Base, "offsite.key");
+    File.WriteAllBytes(keyPath, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    var target = Path.Combine(lab.Base, "offsite");
+    for (var index = 0; index < 20; index++) File.WriteAllBytes(Path.Combine(lab.Options.ProtectedRoot, $"doc-{index:00}.txt"), Content(2000 + index));
+    using (var engine = new RecoveryEngine(lab.Options)) { engine.Scan(); }
+    var copier = new OffsiteCopier(new OffsiteOptions { Enabled = true, DestinationRoot = target, KeyFile = keyPath, MaxFilesPerRun = 100 }, lab.Options.RepositoryRoot);
+    var first = copier.Run(DateTime.UtcNow);
+    Assert(first.Outcome == "ok" && first.Copied == 20, "Every captured object must be copied: " + first.Message);
+    var copies = Directory.GetFiles(target, "*.fgo");
+    Assert(copies.Length == 20, "One encrypted file per object, found " + copies.Length);
+    var key = OffsiteCopier.ReadKey(keyPath);
+    Assert(copies.All(path => OffsiteCopier.DecryptsTo(path, key, Path.GetFileNameWithoutExtension(path))),
+        "Every copy must decrypt under the key and hash to the object it is named after.");
+    var raw = File.ReadAllBytes(copies[0]);
+    Assert(System.Text.Encoding.ASCII.GetString(raw, 0, 4) == "FGO1", "Copies carry the FileGuard off-site header.");
+    var second = copier.Run(DateTime.UtcNow);
+    Assert(second.Copied == 0 && second.Present == 20, "A second run copies nothing new: " + second.Message);
+});
+Test("an off-site copy cannot be read without its key", lab =>
+{
+    var keyPath = Path.Combine(lab.Base, "offsite.key");
+    File.WriteAllBytes(keyPath, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    var target = Path.Combine(lab.Base, "offsite");
+    File.WriteAllText(lab.File, "patient record");
+    using (var engine = new RecoveryEngine(lab.Options)) { engine.Scan(); }
+    var copier = new OffsiteCopier(new OffsiteOptions { Enabled = true, DestinationRoot = target, KeyFile = keyPath }, lab.Options.RepositoryRoot);
+    copier.Run(DateTime.UtcNow);
+    var copy = Directory.GetFiles(target, "*.fgo").Single();
+    var hash = Path.GetFileNameWithoutExtension(copy);
+    Assert(!OffsiteCopier.DecryptsTo(copy, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), hash),
+        "A different key must not decrypt the copy.");
+    var bytes = File.ReadAllBytes(copy);
+    Assert(!System.Text.Encoding.UTF8.GetString(bytes).Contains("patient record"), "The copy must not contain readable file content.");
+});
+Test("a missing key file refuses the copy instead of writing it in the clear", lab =>
+{
+    File.WriteAllText(lab.File, "content");
+    using (var engine = new RecoveryEngine(lab.Options)) { engine.Scan(); }
+    var target = Path.Combine(lab.Base, "offsite");
+    var copier = new OffsiteCopier(new OffsiteOptions { Enabled = true, DestinationRoot = target, KeyFile = Path.Combine(lab.Base, "absent.key") }, lab.Options.RepositoryRoot);
+    bool refused = false;
+    try { copier.Run(DateTime.UtcNow); } catch (InvalidDataException) { refused = true; }
+    Assert(refused, "Without a key the copy must be refused.");
+    Assert(!Directory.Exists(target) || Directory.GetFiles(target, "*.fgo").Length == 0, "No unencrypted or unkeyed copy may be written.");
+});
+Test("the off-site destination cannot be inside the repository", lab =>
+{
+    var keyPath = Path.Combine(lab.Base, "offsite.key");
+    File.WriteAllBytes(keyPath, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    bool refused = false;
+    try
+    {
+        _ = new OffsiteCopier(new OffsiteOptions { Enabled = true, DestinationRoot = Path.Combine(lab.Options.RepositoryRoot, "copy"), KeyFile = keyPath }, lab.Options.RepositoryRoot);
+    }
+    catch (InvalidDataException) { refused = true; }
+    Assert(refused, "A destination inside the repository would double the data and be wiped with it.");
+});
 Console.WriteLine($"{passed} recovery engine scenarios passed.");
 
 static class Paths

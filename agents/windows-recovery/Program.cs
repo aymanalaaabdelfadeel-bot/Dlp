@@ -36,6 +36,8 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
         watcher.Deleted += (_, _) => Wake(); watcher.Renamed += (_, _) => Wake();
         watcher.EnableRaisingEvents = true;
         using var reporter = new Reporter(options, engine, logger);
+        var offsite = options.Offsite is { Enabled: true } settings ? new OffsiteCopier(settings, options.RepositoryRoot) : null;
+        var nextCopy = DateTime.MinValue;
         using var reportStop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         // Management latency cannot hold up the local scan/restore loop.
         var reports = Task.Run(async () =>
@@ -54,6 +56,20 @@ sealed class RecoveryWorker(RecoveryOptions options, ILogger<RecoveryWorker> log
             while (!stoppingToken.IsCancellationRequested)
             {
                 engine.Scan();
+                if (offsite is not null && DateTime.UtcNow >= nextCopy)
+                {
+                    // The copy runs on its own schedule and never holds up capture or restore.
+                    nextCopy = DateTime.UtcNow.AddMinutes(Math.Max(1, options.Offsite!.IntervalMinutes));
+                    try
+                    {
+                        var run = await Task.Run(() => offsite.Run(DateTime.UtcNow), stoppingToken);
+                        logger.Log(run.Outcome == "ok" ? LogLevel.Information : LogLevel.Warning,
+                            "Off-site copy: {Message}", run.Message);
+                        engine.NoteOffsite(run.Message);
+                    }
+                    catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                    { logger.LogWarning("Off-site copy refused: {Reason}", e.Message); engine.NoteOffsite("refused: " + e.Message); }
+                }
                 try { await changed.WaitAsync(TimeSpan.FromSeconds(options.ScanSeconds), stoppingToken); }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             }

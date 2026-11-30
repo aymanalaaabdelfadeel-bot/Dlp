@@ -24,6 +24,8 @@ public sealed record RecoveryOptions
     public string? EnrollmentToken { get; init; }
     public string Hostname { get; init; } = Environment.MachineName;
     public bool AllowInsecureLoopback { get; init; }
+    /// <summary>Encrypted copy of the repository somewhere else. Absent or disabled means no copy runs.</summary>
+    public OffsiteOptions? Offsite { get; init; }
 }
 
 public sealed record FileVersion(string Id, string Sha256, long Bytes, DateTime ModifiedUtc, DateTime CapturedUtc);
@@ -76,6 +78,9 @@ public sealed class RecoveryEngine : IDisposable
     private readonly List<PurgeGrant> incomingPurges = [];
     private bool purgesDirty;
     public string Status { get; private set; } = "starting";
+    /// <summary>Last off-site copy result, shown beside the agent status so a failing copy is never invisible.</summary>
+    private string? offsiteNote;
+    public void NoteOffsite(string? note) => offsiteNote = note;
     public string StatusMessage { get; private set; } = "Waiting for the first complete scan.";
     private static StringComparison Comparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
@@ -395,7 +400,8 @@ public sealed class RecoveryEngine : IDisposable
             // A size limit or an extension allowlist is configuration, not a fault: it never degrades the agent.
             Status = skipped.Count > 0 || histories.Values.Any(h => h.ProtectionSuspended is not null || h.MissingReported) ? "degraded" : "healthy";
             StatusMessage = $"{histories.Count} versioned files. Auto-restore: {options.AutoRestore}. Skipped files: {skipped.Count}. "
-                + $"Skipped by policy: {policySkips.Count}. Approved deletes active: {purges.Count}. Local lab policy; review recovery issues.";
+                + $"Skipped by policy: {policySkips.Count}. Approved deletes active: {purges.Count}. Local lab policy; review recovery issues."
+                + (offsiteNote is null ? "" : " Off-site copy: " + offsiteNote);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException)
         {
@@ -565,6 +571,8 @@ public sealed class RecoveryEngine : IDisposable
         }
         return Math.Round(entropy, 3);
     }
+
+    public static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     public static string Hash(string path)
     {
