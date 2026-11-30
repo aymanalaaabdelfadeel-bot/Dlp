@@ -1,0 +1,31 @@
+name: Diagnose the Windows recovery-engine failure
+on:
+  push:
+    branches: ['ci-diagnose']
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run the recovery engine scenarios and keep the log
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          dotnet run --project tests/recovery-engine/FileGuard.Recovery.Tests.csproj -c Release *>&1 | Tee-Object -FilePath recovery-log.txt
+          Write-Host "exit: $LASTEXITCODE"
+          Add-Content -Path recovery-log.txt -Value "exit: $LASTEXITCODE"
+      - name: Publish the log on its own branch
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "FileGuard CI"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout -b "ci-log-$env:GITHUB_RUN_ID"
+          git add -f recovery-log.txt
+          git commit -m "Recovery log from run $env:GITHUB_RUN_ID"
+          git push origin "ci-log-$env:GITHUB_RUN_ID"
