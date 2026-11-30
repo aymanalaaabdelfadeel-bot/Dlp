@@ -134,6 +134,38 @@ def test_enrollment_and_api_key_protection(app, client):
     assert client.post('/api/agent/enroll', json={}).status_code == 403
 
 
+def test_a_retried_batch_does_not_run_the_detectors_twice(app, client):
+    """F-03: the detectors ran before the insert and the dedupe, so a retried batch re-alerted.
+
+    An agent that never sees the reply sends the same batch again. The console already holds those
+    events, so the retry must store nothing, write no second observation and raise no second alert.
+    """
+    headers = enroll(client)
+    add_share(app)
+    body = {'events': [
+        {'event_id': 'retryevent0001', 'file': r'\\FILE01\Finance\patient-list.xlsx',
+         'result': 'observed', 'win_user': 'NILEHOPE\\ahmed', 'action': 'ReadData'},
+        {'event_id': 'retryevent0002', 'file': r'\\FILE01\Finance\patient-list-2.xlsx',
+         'result': 'observed', 'win_user': 'NILEHOPE\\ahmed', 'action': 'ReadData'},
+    ]}
+    assert client.post('/api/agent/events', headers=headers, json=body).json == {'stored': 2}
+
+    def state():
+        with app.app_context():
+            return (
+                db.q('SELECT COUNT(*) AS c FROM file_events', one=True)['c'],
+                db.q('SELECT COUNT(*) AS c FROM sensitive_hits', one=True)['c'],
+                db.q('SELECT COUNT(*) AS c FROM security_alerts', one=True)['c'],
+                db.q('SELECT COUNT(*) AS c FROM audit', one=True)['c'],
+            )
+
+    before = state()
+    assert before[0] == 2 and before[1] == 2
+    for _ in range(3):
+        assert client.post('/api/agent/events', headers=headers, json=body).json == {'stored': 0}
+    assert state() == before
+
+
 @pytest.mark.parametrize('payload', [[], 'text', 42, None])
 def test_malformed_agent_payload(client, payload):
     headers = enroll(client)

@@ -382,26 +382,11 @@ def events(dev):
             }
         )
 
-    from . import canary, removable, sensitive, signals
-
-    signals.inspect_events(dev["hostname"], prepared)
-    # A path on a volume the agent told us is removable is a copy to a stick, not a share edit.
-    removable.inspect_events(dev["hostname"], prepared)
-    # Names only: patient-, salary-, passport- and the rest of the configured list.
-    sensitive.inspect_events(dev["hostname"], prepared)
-    for event in prepared:
-        if canary.touched(dev["hostname"], event["path"], event["user"]):
-            signals.record(
-                dev["hostname"],
-                {
-                    "kind": "canary_touch",
-                    "file": event["path"],
-                    "account": event["user"],
-                    "detail": f"a decoy file was opened ({event['action']})",
-                },
-                source="agent-events",
-            )
-    n = 0
+    # Insert and deduplicate first, then let the detectors look at what is genuinely new. A retried
+    # batch (the agent acknowledged nothing, the network dropped the reply) used to re-run the burst,
+    # removable, sensitive and decoy detectors over events the console already had, which could raise a
+    # second alert for the same file activity. A duplicate now stops here and no detector sees it twice.
+    inserted = []
     for e in prepared:
         event_key = (
             hashlib.sha256(f"{dev['id']}:{e['uid']}".encode()).hexdigest()
@@ -438,9 +423,31 @@ def events(dev):
                 "SELECT id FROM file_events WHERE event_key=?", (event_key,), one=True
             ):
                 raise
-            # A retried, acknowledged Linux batch must not duplicate its observations.
-        n += 1
-    return jsonify(stored=n)
+            # A retried, acknowledged batch must not duplicate its observations or its alerts.
+            continue
+        inserted.append(e)
+
+    if inserted:
+        from . import canary, removable, sensitive, signals
+
+        signals.inspect_events(dev["hostname"], inserted)
+        # A path on a volume the agent told us is removable is a copy to a stick, not a share edit.
+        removable.inspect_events(dev["hostname"], inserted)
+        # Names only: patient-, salary-, passport- and the rest of the configured list.
+        sensitive.inspect_events(dev["hostname"], inserted)
+        for event in inserted:
+            if canary.touched(dev["hostname"], event["path"], event["user"]):
+                signals.record(
+                    dev["hostname"],
+                    {
+                        "kind": "canary_touch",
+                        "file": event["path"],
+                        "account": event["user"],
+                        "detail": f"a decoy file was opened ({event['action']})",
+                    },
+                    source="agent-events",
+                )
+    return jsonify(stored=len(inserted))
 
 
 @api.post("/signal")
