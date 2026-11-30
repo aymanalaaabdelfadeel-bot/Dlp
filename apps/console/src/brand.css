@@ -332,3 +332,31 @@ textarea:focus {
   white-space: pre-wrap;
   color: #4a4f57;
 }
+
+/* Sophos correlation: the token shown once, and the feed line under the panel. */
+.token-reveal {
+  display: grid;
+  gap: 6px;
+  border: 1px solid #ecd9e4;
+  background: #fdf6f9;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.token-reveal code {
+  font-size: 12px;
+  word-break: break-all;
+}
+.sophos-feed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.settings-form .btn.save-sophos {
+  justify-self: start;
+}
+
+.sophos-summary {
+  margin-top: 14px;
+}

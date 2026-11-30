@@ -340,6 +340,30 @@ def offsite_probe_list():
     return jsonify(items=offsite.probes())
 
 
+@console.get("/sophos/settings")
+@requires("approver")
+def sophos_settings_get():
+    from . import sophos
+
+    return jsonify(sophos.settings())
+
+
+@console.post("/sophos/settings")
+@requires("approver")
+def sophos_settings_save():
+    from . import sophos
+
+    return jsonify(sophos.save(body(), session["admin"]))
+
+
+@console.get("/sophos/events")
+@authenticated
+def sophos_events():
+    from . import sophos
+
+    return jsonify(items=sophos.events(), summary=sophos.summary())
+
+
 @console.get("/restore")
 @authenticated
 def restore_mine():

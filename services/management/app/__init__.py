@@ -59,12 +59,14 @@ def create_app(config=None):
     from .agent_api import api
     from .console_api import console
     from .routes import bp
+    from .sophos import sophos_bp
     role = app.config["SERVICE_ROLE"]
     if role not in ("all", "console", "agent"):
         raise RuntimeError("SERVICE_ROLE must be all, console, or agent")
     if role in ("all", "console"):
         app.register_blueprint(bp)
         app.register_blueprint(console)
+        app.register_blueprint(sophos_bp)
     if role in ("all", "agent"):
         app.register_blueprint(api)
     from .routes import healthz
@@ -73,7 +75,10 @@ def create_app(config=None):
     @app.before_request
     def csrf_protect():
         # Agents use API keys, everything else that changes data needs the CSRF token.
-        if request.method in ("POST", "PUT", "PATCH", "DELETE") and not request.path.startswith("/api/agent/"):
+        # The Sophos feed authenticates with its own shared token instead of a session and CSRF pair.
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and not request.path.startswith(
+            ("/api/agent/", "/api/sophos/")
+        ):
             sent, expected = request.headers.get("X-CSRF-Token") or request.form.get("csrf", ""), session.get("csrf", "")
             if not expected or not secrets.compare_digest(sent.encode(), expected.encode()):
                 abort(400, "Bad CSRF token")

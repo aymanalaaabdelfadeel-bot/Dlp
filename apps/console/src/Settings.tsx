@@ -3635,6 +3635,183 @@ function DrillPanel() {
 }
 
 /** GAHAR evidence pack: the record a surveyor reads, standard by standard. */
+function SophosPanel() {
+  const { t } = useLang();
+  const [state, setState] = useState<any>(null);
+  const [events, setEvents] = useState<any[]>([]),
+    [summary, setSummary] = useState<any>(null);
+  const [window, setWindow] = useState(60);
+  const [fresh, setFresh] = useState("");
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [settings, feed] = await Promise.all([api("/sophos/settings"), api("/sophos/events")]);
+      setState(settings);
+      setWindow(Number(settings.window_minutes || 60));
+      setEvents(feed.items || []);
+      setSummary(feed.summary || null);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save(values: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const saved = await api("/sophos/settings", {
+        method: "POST",
+        body: JSON.stringify({ enabled: state?.enabled, window_minutes: window, ...values }),
+      });
+      setState(saved);
+      if (saved.token) {
+        setFresh(saved.token);
+        setNotice("A new token was created. Copy it into Sophos Central now: it is shown once and cannot be read again.");
+      } else setNotice("Sophos correlation settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Sophos correlation")}</h2>
+          <p>
+            {t("FileGuard sees a burst of file changes; Sophos sees what caused it. A detection from Sophos Central is kept here and shown beside any FileGuard alert on the same machine inside the window, so one incident reads as one story instead of two records in two systems.")}
+          </p>
+        </div>
+        <ShieldAlert size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {t(notice)}
+        </div>
+      )}
+      {fresh && (
+        <div className="token-reveal">
+          <code>{fresh}</code>
+          <small>{t("Send it as the X-Sophos-Token header. Keep it in Sophos Central: it is not shown again.")}</small>
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save({});
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(state?.enabled)}
+            onChange={(e) => void save({ enabled: e.target.checked })}
+          />
+          <span>{t("Keep Sophos detections beside FileGuard alerts")}</span>
+        </label>
+        <label>
+          <span>{t("Minutes either side of an alert to look for a detection")}</span>
+          <input
+            type="number"
+            min={state?.min_window || 1}
+            max={state?.max_window || 1440}
+            value={window}
+            onChange={(e) => setWindow(Number(e.target.value))}
+          />
+        </label>
+        <div className="sophos-feed">
+          <p className="muted">
+            {t("Sophos Central posts detections to")} <code>{state?.ingest_url || "/api/sophos/events"}</code>{" "}
+            {t("with the header")} <code>X-Sophos-Token</code>.{" "}
+            {state?.token_set
+              ? `${t("Current token")}: ${state.token_masked}`
+              : t("No token yet; one is created when correlation is switched on.")}
+          </p>
+          <button type="button" className="btn secondary" onClick={() => void save({ rotate_token: true })} disabled={busy}>
+            <KeyRound size={15} /> {t("Create a new token")}
+          </button>
+        </div>
+        <button className="btn save-sophos" disabled={busy}>
+          <Save size={15} /> {t("Save Sophos settings")}
+        </button>
+      </form>
+      {summary && (
+        <p className="muted sophos-summary">
+          {summary.recent} {t("detections kept")} · {summary.corroborated} {t("corroborated by a FileGuard alert")} ·{" "}
+          {summary.unmatched} {t("without one")}
+        </p>
+      )}
+      {events.length > 0 && (
+        <div className="recovery-table-scroll">
+          <table className="recovery-table">
+            <thead>
+              <tr>
+                <th>{t("When")}</th>
+                <th>{t("Machine")}</th>
+                <th>{t("Threat")}</th>
+                <th>{t("Sophos action")}</th>
+                <th>{t("FileGuard side")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((row) => (
+                <tr key={row.id}>
+                  <td>{clock(row.ts)}</td>
+                  <td>
+                    <code>{row.host}</code>
+                    {row.account && <small>{row.account}</small>}
+                  </td>
+                  <td>
+                    {row.threat}
+                    {row.path && <small>{row.path}</small>}
+                  </td>
+                  <td>{row.action || "—"}</td>
+                  <td>
+                    {row.alerts.length === 0 ? (
+                      <span className="badge blue">{t("No alert on this machine in the window")}</span>
+                    ) : (
+                      row.alerts.map((alert: any) => (
+                        <div key={alert.id}>
+                          <span className="badge orange">{t(alert.kind === "burst" ? "Burst" : alert.kind)}</span>
+                          <small className="recovery-message">
+                            {alert.file_count} {t("files")} · {clock(alert.ts)}
+                          </small>
+                        </div>
+                      ))
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {events.length === 0 && (
+        <div className="recovery-empty">
+          {t("No Sophos detections yet. Once the token is in Sophos Central, detections arrive here and pair themselves with FileGuard alerts on the same machine.")}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function RestorePanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -5224,6 +5401,8 @@ export default function Settings({ session }: { session: any }) {
       <GaharPanel />
 
       <OffsitePanel />
+
+      <SophosPanel />
 
       <RestorePanel />
 
