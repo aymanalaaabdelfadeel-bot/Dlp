@@ -6,3 +6,4 @@ waitress>=3.0,<4
 cheroot>=11.1.2,<12
 cryptography>=48,<51
 PyMySQL[rsa]>=1.1,<2
+weasyprint>=62,<71
