@@ -34,8 +34,9 @@ def _row():
     try:
         db.q(
             "INSERT INTO response_settings (id,auto_respond,cut_smb,disable_ad,allow_accounts,"
-            "allow_machines,backup_window_enabled,backup_start_hour,backup_end_hour,updated_at,updated_by) "
-            "VALUES (1,1,1,1,'','',1,?,?,'','')",
+            "allow_machines,backup_window_enabled,backup_start_hour,backup_end_hour,armed,kill_switch,"
+            "updated_at,updated_by) "
+            "VALUES (1,1,1,1,'','',1,?,?,0,0,'','')",
             (DEFAULT_BACKUP_START, DEFAULT_BACKUP_END),
         )
     except db.IntegrityError:
@@ -58,6 +59,8 @@ def current():
         "backup_window_enabled": bool(row["backup_window_enabled"]),
         "backup_start_hour": int(row["backup_start_hour"]),
         "backup_end_hour": int(row["backup_end_hour"]),
+        "armed": bool(row["armed"]),
+        "kill_switch": bool(row["kill_switch"]),
         "updated_at": row["updated_at"],
         "updated_by": row["updated_by"],
     }
@@ -67,8 +70,9 @@ def normalize(payload):
     if not isinstance(payload, dict):
         raise ValueError("Send the response settings as a JSON object.")
     flags = {}
-    for key in ("auto_respond", "cut_smb", "disable_ad", "backup_window_enabled"):
-        value = payload.get(key, True)
+    for key in ("auto_respond", "cut_smb", "disable_ad", "backup_window_enabled", "armed", "kill_switch"):
+        default = False if key in ("armed", "kill_switch") else True
+        value = payload.get(key, default)
         if not isinstance(value, bool):
             raise ValueError(f"{key} must be true or false.")
         flags[key] = 1 if value else 0
@@ -107,11 +111,12 @@ def save(payload, actor):
         db.q(
             "UPDATE response_settings SET auto_respond=?,cut_smb=?,disable_ad=?,allow_accounts=?,"
             "allow_machines=?,backup_window_enabled=?,backup_start_hour=?,backup_end_hour=?,"
-            "updated_at=?,updated_by=? WHERE id=1",
+            "armed=?,kill_switch=?,updated_at=?,updated_by=? WHERE id=1",
             (
                 values["auto_respond"], values["cut_smb"], values["disable_ad"],
                 values["allow_accounts"], values["allow_machines"], values["backup_window_enabled"],
-                values["backup_start_hour"], values["backup_end_hour"], audit.now(), actor,
+                values["backup_start_hour"], values["backup_end_hour"],
+                values["armed"], values["kill_switch"], audit.now(), actor,
             ),
         )
         audit.log(
@@ -120,6 +125,11 @@ def save(payload, actor):
             + f", cut={'on' if values['cut_smb'] else 'off'}, ad={'on' if values['disable_ad'] else 'off'}, "
             + f"{len(_split(values['allow_accounts']))} accounts and "
             + f"{len(_split(values['allow_machines']))} machines allowlisted",
+        )
+        audit.log(
+            actor, "response.settings.armed", "ransomware response",
+            ("armed" if values["armed"] else "not armed")
+            + (" - emergency stop engaged" if values["kill_switch"] else ""),
         )
     return current()
 
@@ -219,6 +229,26 @@ def _email(settings, response, reasons, drill=False):
     return "email sent"
 
 
+def armed_block(settings):
+    """Why the automatic response must not run, or None when every gate is open.
+
+    Four independent gates, so no single switch can start cutting sessions or disabling accounts on
+    a fresh install: the host has to allow remote commands, an operator has to confirm the response,
+    an allowlist has to exist, and the emergency stop has to be released. The emergency stop lives in
+    the console database, not in the same setting that turns the response on, so it still works when
+    the setting was changed by mistake or by an installer.
+    """
+    if settings["kill_switch"]:
+        return "the emergency stop is engaged"
+    if not settings["armed"]:
+        return "automatic response has not been confirmed on this installation"
+    if not (settings["allow_accounts"] or settings["allow_machines"]):
+        return "no allowlist is set, so automatic response stays off"
+    if not settings["auto_respond"]:
+        return "automatic response is off"
+    return None
+
+
 def respond(alert_id, device, account, trigger_file, files, events, now=None, reason=None,
             drill=False):
     """The automatic response to one confirmed burst, or to one high-confidence signal.
@@ -230,9 +260,10 @@ def respond(alert_id, device, account, trigger_file, files, events, now=None, re
     if drill:
         # A drill walks the same decision and the same record, and stops before anything real.
         return _drill_respond(alert_id, device, account, trigger_file, files, events, settings)
-    if not settings["auto_respond"]:
-        audit.log("response", "response.skipped", device, "automatic response is off")
-        return {"skipped": "automatic response is off"}
+    blocked = armed_block(settings)
+    if blocked:
+        audit.log("response", "response.skipped", device, blocked)
+        return {"skipped": blocked}
     blocked = allowlisted(settings, account, device)
     if blocked:
         audit.log("response", "response.skipped", device, f"{account}: {blocked}")

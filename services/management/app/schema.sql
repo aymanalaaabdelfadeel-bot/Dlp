@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS response_settings (
   disable_ad INTEGER NOT NULL DEFAULT 1, allow_accounts TEXT NOT NULL DEFAULT '',
   allow_machines TEXT NOT NULL DEFAULT '', backup_window_enabled INTEGER NOT NULL DEFAULT 1,
   backup_start_hour INTEGER NOT NULL DEFAULT 20, backup_end_hour INTEGER NOT NULL DEFAULT 6,
+  armed INTEGER NOT NULL DEFAULT 0, kill_switch INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS security_responses (
   id {PK}, ts VARCHAR(40) NOT NULL, alert_id INTEGER, device VARCHAR(63) NOT NULL,

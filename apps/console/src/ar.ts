@@ -856,4 +856,6 @@ export const ar: Record<string, string> = {
   "Veeam settings saved.": "تم حفظ إعدادات Veeam.",
   "Asked the Veeam server for its jobs.": "تم سؤال سيرفر Veeam عن جوباته.",
   "Job report read.": "تم قراءة تقرير الجوب.",
+  "Emergency stop: no automatic response at all": "وقف طارئ: لا رد تلقائي إطلاقاً",
+  "I have confirmed this installation may respond automatically": "أؤكد أن هذا التنصيب يمكنه الرد تلقائياً",
 };

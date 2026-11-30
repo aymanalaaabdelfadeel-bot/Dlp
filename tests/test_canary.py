@@ -50,6 +50,8 @@ def test_touching_a_decoy_alerts_and_cuts_the_account(app):
         add_device()
         no_backup_window()
         app.config['ENABLE_REMOTE_COMMANDS'] = True
+        from app import response
+        response.save({**response.current(), 'armed': True, 'allow_accounts': 'svc-veeam'}, 'admin')
         canary.save({'enabled': True, 'names': ['Payroll-2026.xlsx']}, 'admin')
         canary.plant('HOSP-FILESRV01', 'admin', [r'\\HOSP-FILESRV01\Finance'])
         db.q("UPDATE canaries SET state='planted' WHERE device=?", ('HOSP-FILESRV01',))

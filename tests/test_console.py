@@ -226,10 +226,10 @@ def test_production_cannot_use_mock_approvals(monkeypatch):
         create_app({'ENABLE_DIRECTORY_WRITES': True})
 
 
-def test_remote_commands_are_on_unless_turned_off(monkeypatch):
-    """The ransomware response needs remote commands, so a fresh install is not monitoring-only."""
+def test_remote_commands_are_off_unless_turned_on(monkeypatch):
+    """A fresh install monitors only: no remote command, so no SMB cut and no AD disable."""
     monkeypatch.delenv('FC_ENV', raising=False)
     monkeypatch.delenv('ENABLE_REMOTE_COMMANDS', raising=False)
-    assert create_app({'TESTING': True, 'SECRET_KEY': 'x'}).config['ENABLE_REMOTE_COMMANDS'] is True
-    monkeypatch.setenv('ENABLE_REMOTE_COMMANDS', '0')
     assert create_app({'TESTING': True, 'SECRET_KEY': 'x'}).config['ENABLE_REMOTE_COMMANDS'] is False
+    monkeypatch.setenv('ENABLE_REMOTE_COMMANDS', '1')
+    assert create_app({'TESTING': True, 'SECRET_KEY': 'x'}).config['ENABLE_REMOTE_COMMANDS'] is True

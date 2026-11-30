@@ -105,8 +105,8 @@ def test_a_shadow_copy_signal_with_an_account_enters_the_response_chain(app):
              ('HOSP-FILESRV01', 'x' * 64, audit.now(), audit.now()))
         from app import response
         response.save({'auto_respond': True, 'cut_smb': True, 'disable_ad': True,
-                       'allow_accounts': '', 'allow_machines': '', 'backup_window_enabled': False,
-                       'backup_start_hour': 20, 'backup_end_hour': 6}, 'admin')
+                       'allow_accounts': 'svc-veeam', 'allow_machines': '', 'backup_window_enabled': False,
+                       'backup_start_hour': 20, 'backup_end_hour': 6, 'armed': True}, 'admin')
         app.config['ENABLE_REMOTE_COMMANDS'] = True
         result = signals.record(
             'HOSP-FILESRV01',
@@ -140,7 +140,7 @@ def test_an_allowlisted_account_is_never_cut_by_a_signal(app):
         from app import response
         response.save({'auto_respond': True, 'cut_smb': True, 'disable_ad': True,
                        'allow_accounts': 'svc-veeam', 'allow_machines': '', 'backup_window_enabled': False,
-                       'backup_start_hour': 20, 'backup_end_hour': 6}, 'admin')
+                       'backup_start_hour': 20, 'backup_end_hour': 6, 'armed': True}, 'admin')
         db.q("INSERT INTO devices (hostname,api_key_hash,created_at,last_seen) VALUES (?,?,?,?)",
              ('HOSP-FILESRV01', 'y' * 64, audit.now(), audit.now()))
         app.config['ENABLE_REMOTE_COMMANDS'] = True
@@ -198,8 +198,8 @@ def test_a_signal_from_an_unenrolled_host_alerts_and_queues_nothing(app):
         box = Mailbox()
         from app import response
         response.save({'auto_respond': True, 'cut_smb': True, 'disable_ad': False,
-                       'allow_accounts': '', 'allow_machines': '', 'backup_window_enabled': False,
-                       'backup_start_hour': 20, 'backup_end_hour': 6}, 'admin')
+                       'allow_accounts': 'svc-veeam', 'allow_machines': '', 'backup_window_enabled': False,
+                       'backup_start_hour': 20, 'backup_end_hour': 6, 'armed': True}, 'admin')
         app.config['ENABLE_REMOTE_COMMANDS'] = True
         result = signals.record(
             'HOSP-NOT-ENROLLED',

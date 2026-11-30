@@ -737,6 +737,8 @@ const RESPONSE_DEFAULTS = {
   backup_window_enabled: true,
   backup_start_hour: 20,
   backup_end_hour: 6,
+  armed: false,
+  kill_switch: false,
 };
 
 /** Automatic response to a confirmed burst: what it cuts, what it never touches, and how to undo it. */
@@ -831,6 +833,24 @@ function ResponsePanel() {
           void save();
         }}
       >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.kill_switch)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, kill_switch: e.target.checked })}
+          />
+          <span>{t("Emergency stop: no automatic response at all")}</span>
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.armed)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, armed: e.target.checked })}
+          />
+          <span>{t("I have confirmed this installation may respond automatically")}</span>
+        </label>
         <label className="inline-check">
           <input
             type="checkbox"

@@ -18,10 +18,10 @@ def create_app(config=None):
         ENROLL_TOKEN=os.environ.get("ENROLL_TOKEN", ""),
         AD_GROUP_PREFIX=os.environ.get("AD_GROUP_PREFIX", "FC-"),
         ENABLE_DIRECTORY_WRITES=os.environ.get("ENABLE_DIRECTORY_WRITES", "0") == "1",
-        # On by default: the automatic ransomware response cuts SMB sessions through a remote
-        # command, and a monitoring-only console cannot stop a burst. The installer writes 1 and
-        # keeps an operator's explicit 0 on reinstall.
-        ENABLE_REMOTE_COMMANDS=os.environ.get("ENABLE_REMOTE_COMMANDS", "1") == "1",
+        # Off by default: a fresh installation monitors only. Turning this on is one of four gates
+        # the automatic response needs (see response.py: confirmation, allowlist, emergency stop),
+        # so no single setting can start cutting sessions or disabling accounts on its own.
+        ENABLE_REMOTE_COMMANDS=os.environ.get("ENABLE_REMOTE_COMMANDS", "0") == "1",
         STAFF_REQUESTS_ENABLED=os.environ.get("STAFF_REQUESTS_ENABLED", "0") == "1",
         # Console-approved deletes: off unless an administrator turns it on.
         ENABLE_APPROVED_DELETE=os.environ.get("ENABLE_APPROVED_DELETE", "0") == "1",

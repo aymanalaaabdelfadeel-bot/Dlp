@@ -83,7 +83,11 @@ def application_context(app, monkeypatch):
 
 
 def settings(client, headers, **overrides):
-    payload = {**response.current(), **overrides}
+    # A test that saves the response settings and then expects a cut has to open every gate the way an
+    # operator would: confirm the response and name at least one allowlisted account. The gate tests
+    # below turn each of those off on purpose.
+    base = {'armed': True, 'allow_accounts': 'svc-veeam', 'kill_switch': False}
+    payload = {**response.current(), **base, **overrides}
     result = client.post('/api/console/response', json=payload, headers=headers)
     assert result.status_code == 200, result.json
     return result.json['settings']
@@ -102,13 +106,50 @@ def fake_directory(monkeypatch, state=None):
     return state
 
 
-def test_the_defaults_are_automatic_and_on(app):
+def test_the_defaults_monitor_only_until_someone_confirms(app):
     settings_ = response.current()
     assert settings_['auto_respond'] is True
     assert settings_['cut_smb'] is True
     assert settings_['disable_ad'] is True
     assert settings_['backup_window_enabled'] is True
     assert (settings_['backup_start_hour'], settings_['backup_end_hour']) == (20, 6)
+    # A fresh installation holds the response back: nothing is cut or disabled until an operator
+    # confirms it, and the emergency stop is released separately.
+    assert settings_['armed'] is False
+    assert settings_['kill_switch'] is False
+    assert response.armed_block(settings_) == 'automatic response has not been confirmed on this installation'
+
+
+def test_a_fresh_install_cuts_nothing_until_it_is_confirmed(app, client, monkeypatch):
+    sign_in(client)
+    state = fake_directory(monkeypatch)
+    app.config['ENABLE_REMOTE_COMMANDS'] = True
+    result = response.respond(None, 'HOSP-FILE01', 'NILEHOPE\\ahmed', 'a.docx', 300, 40)
+    assert result == {'skipped': 'automatic response has not been confirmed on this installation'}
+    assert state['calls'] == []
+    assert db.q('SELECT COUNT(*) AS c FROM security_responses', one=True)['c'] == 0
+
+
+def test_the_response_needs_an_allowlist_before_it_will_cut(app, client, monkeypatch):
+    headers = sign_in(client)
+    state = fake_directory(monkeypatch)
+    settings(client, headers, armed=True, allow_accounts='', allow_machines='')
+    app.config['ENABLE_REMOTE_COMMANDS'] = True
+    result = response.respond(None, 'HOSP-FILE01', 'NILEHOPE\\ahmed', 'a.docx', 300, 40)
+    assert result == {'skipped': 'no allowlist is set, so automatic response stays off'}
+    assert state['calls'] == []
+
+
+def test_the_emergency_stop_stops_the_response_even_with_everything_else_on(app, client, monkeypatch):
+    headers = sign_in(client)
+    state = fake_directory(monkeypatch)
+    settings(client, headers, armed=True, allow_accounts='svc-veeam', kill_switch=False)
+    app.config['ENABLE_REMOTE_COMMANDS'] = True
+    settings(client, headers, armed=True, allow_accounts='svc-veeam', kill_switch=True)
+    result = response.respond(None, 'HOSP-FILE01', 'NILEHOPE\\ahmed', 'a.docx', 300, 40)
+    assert result == {'skipped': 'the emergency stop is engaged'}
+    assert state['calls'] == []
+    assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='response.skipped'", one=True)['c'] >= 1
 
 
 def test_a_burst_cuts_the_account_cuts_the_sessions_and_mails_it(app, client, monkeypatch):

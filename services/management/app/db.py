@@ -269,6 +269,10 @@ def migrate_monitoring():
         "security_responses": {
             "drill": "INTEGER NOT NULL DEFAULT 0",
         },
+        "response_settings": {
+            "armed": "INTEGER NOT NULL DEFAULT 0",
+            "kill_switch": "INTEGER NOT NULL DEFAULT 0",
+        },
         "file_events": {
             "event_key": "VARCHAR(64)",
             "source_event_id": "INTEGER",
