@@ -2485,7 +2485,7 @@ function Shares() {
                     ? f.probe.result.replaceAll("_", " ")
                     : f.target_os === "linux"
                       ? t("Metadata changes", "تغييرات البيانات الوصفية")
-                      : t("Awaiting agent", "بانتظار العميل")}
+                      : t("Not seen yet", "لم يصل تقرير بعد")}
                 </b>
                 {!f.probe && f.awaiting_reason && (
                   <p className="helper">{f.awaiting_reason}</p>
@@ -2534,8 +2534,8 @@ function Shares() {
           <Empty
             title={t("Bring your shares into view", "أضف مشاركاتك للمراقبة")}
             description={t(
-              "Register a UNC path and connect its file-server agent.",
-              "سجل مسار UNC واربط عميل خادم الملفات.",
+              "Pick an enrolled device, then give it a share or a folder on it.",
+              "اختر جهازاً مسجلاً ثم حدد له مشاركة أو مجلداً عليه.",
             )}
             action={
               <button className="btn primary" onClick={() => setAdding(true)}>
@@ -2591,20 +2591,68 @@ function Shares() {
                 </select>
               </label>
             )}
+            {targetOS === "windows" && (
+              <label>
+                {t("Device that holds it")}
+                <select
+                  aria-label={t("Device that holds the folder")}
+                  value={targetHost}
+                  onChange={(e) => {
+                    setTargetHost(e.target.value);
+                    setPath("");
+                  }}
+                  required
+                >
+                  <option value="">{t("Select an enrolled device")}</option>
+                  {(fleet.data?.items || [])
+                    .filter((d: Row) => d.os_family !== "linux")
+                    .map((d: Row) => (
+                      <option key={d.id} value={d.hostname}>
+                        {d.hostname}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {targetOS === "windows" && targetHost && (
+              <div className="path-chips">
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => setPath(`\\\\${targetHost}\\`)}
+                >
+                  {t("A share on this device", "مشاركة على هذا الجهاز")}
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => setPath("C:\\")}
+                >
+                  {t("A folder on this device", "مجلد على هذا الجهاز")}
+                </button>
+              </div>
+            )}
             <label>
-              {t("Share path", "مسار المشاركة")}
+              {t("Folder or share", "المجلد أو المشاركة")}
               <input
                 autoFocus
                 value={path}
                 onChange={(e) => setPath(e.target.value)}
                 placeholder={
-                  targetOS === "linux" ? "/srv/shared" : "\\\\EXAMPLE-FILE01\\E"
+                  targetOS === "linux"
+                    ? "/srv/shared"
+                    : targetHost
+                      ? `\\\\${targetHost}\\` + t("Share", "مشاركة")
+                      : "C:\\Records"
                 }
                 required
               />
             </label>
             <p className="helper">
-              {t("The matching file-server agent receives this path on its next configuration refresh. Wildcards and administrative share discovery are not automatic.")}
+              {t(
+                "A share on the device (\\\\SERVER\\E) or any folder on it (C:\\Records, D:\\Shares\\HR). Nothing has to be shared and nobody grants permission for it: the agent reads the folder on its next cycle with its own account.",
+                "مشاركة على الجهاز (\\\\SERVER\\E) أو أي مجلد عليه (C:\\Records أو D:\\Shares\\HR). لا حاجة لمشاركة المجلد ولا لموافقة أحد: العميل يقرأ المجلد في دورته التالية بحساب الخدمة نفسه.",
+              )}
             </p>
             {formError && (
               <div className="form-error" role="alert">

@@ -3801,3 +3801,9 @@ td code {
 .notice.warn {
   border-color: #b45309;
 }
+
+.path-chips {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}

@@ -10,7 +10,7 @@ from flask import Blueprint, Response, current_app, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import ad_auth, alerts, audit, auth, db, health, services
-from .shares import valid_linux_path, valid_share
+from .shares import valid_linux_path, valid_local_path, valid_windows_path
 
 console = Blueprint("console", __name__, url_prefix="/api/console")
 
@@ -259,7 +259,7 @@ def _awaiting_reason(path, cutoff):
     if "no file restrictions" in str(device["monitoring_message"] or ""):
         return ("The agent is running as a workstation agent; the ACL review needs the file-server role. "
                 "Re-run the setup and choose File server.")
-    return "The agent is reporting as a file server; its first ACL review arrives within an hour of starting."
+    return "The agent is reporting. Its first review of this folder has not arrived yet."
 
 
 def folder_rows():
@@ -617,8 +617,27 @@ def add_share():
             raise ValueError(
                 "Linux monitoring needs an absolute directory below / and a valid enrolled hostname."
             )
-    elif family != "windows" or not valid_share(path):
-        raise ValueError(r"Enter an exact UNC path, for example \\EXAMPLE-FILE01\E.")
+    elif family != "windows" or not valid_windows_path(path):
+        raise ValueError(
+            r"أدخل مساراً صحيحاً: مشاركة مثل \\EXAMPLE-FILE01\E أو مجلداً على الجهاز مثل C:\Records."
+        )
+    if family == "windows" and valid_local_path(path):
+        # A local folder belongs to one device, so the console must know which one to ask to scan it.
+        if not host:
+            raise ValueError(
+                "اختر الجهاز الذي يحمل هذا المجلد: المسار المحلي لا يحدد جهازه بنفسه."
+            )
+        enrolled = [
+            row["hostname"]
+            for row in db.q("SELECT hostname FROM devices ORDER BY hostname")
+        ]
+        if not any(
+            str(name).split(".")[0].casefold() == host.split(".")[0].casefold()
+            for name in enrolled
+        ):
+            raise ValueError(
+                "الجهاز " + host + " غير مسجل بعد، فلن يقرأ هذا المجلد. سجّل الجهاز أولاً."
+            )
     existing = db.q(
         "SELECT id FROM folders WHERE target_os=? AND LOWER(target_host)=LOWER(?) AND "
         + ("path=?" if family == "linux" else "LOWER(path)=LOWER(?)"),
@@ -630,7 +649,7 @@ def add_share():
     try:
         db.q(
             "INSERT INTO folders (path,target_os,target_host) VALUES (?,?,?)",
-            (path, family, host if family == "linux" else ""),
+            (path, family, host if (family == "linux" or valid_local_path(path)) else ""),
         )
     except db.IntegrityError:
         return jsonify(error="This share is already registered."), 409

@@ -10,6 +10,9 @@ from . import audit, db
 UNC_RE = re.compile(
     r'^\\\\([A-Za-z0-9_.-]+)\\([^\\/<>:"|?*\x00-\x1f]+)(?:\\[^/<>:"|?*\x00-\x1f]+)*$'
 )
+# A local folder on the device is a monitoring target in its own right: C:\Records, D:\Shares\HR.
+# Nothing has to be shared and nobody grants anything; the agent reads what its own account can read.
+LOCAL_RE = re.compile(r'^[A-Za-z]:\\(?:[^\\/<>:"|?*\x00-\x1f]+(?:\\[^\\/<>:"|?*\x00-\x1f]+)*)?$')
 
 
 def valid_share(path):
@@ -21,6 +24,26 @@ def valid_share(path):
     )
 
 
+def valid_windows_path(path):
+    """A UNC share or a local folder on the device. Both are first-class monitoring targets."""
+    return valid_share(path) or valid_local_path(path)
+
+
+def valid_local_path(path):
+    match = LOCAL_RE.fullmatch(path or "")
+    return bool(
+        match
+        and len(path) <= 400
+        and all(p not in (".", "..") for p in path[3:].split("\\") if p)
+    )
+
+
+def host_of(path):
+    """The device a target lives on: the UNC server, or nothing for a local folder."""
+    match = UNC_RE.fullmatch(path or "")
+    return match[1] if match else ""
+
+
 def server_matches(path, hostname):
     match = UNC_RE.fullmatch(path)
     return bool(
@@ -29,14 +52,21 @@ def server_matches(path, hostname):
 
 
 def configured_paths(hostname):
+    """Every target this device must scan: UNC shares on it, and local folders assigned to it."""
     return [
         r["path"]
-        for r in db.q("SELECT path FROM folders ORDER BY path")
+        for r in db.q("SELECT path, target_host FROM folders ORDER BY path")
         if server_matches(r["path"], hostname)
+        or (
+            r["target_host"]
+            and r["target_host"].split(".")[0].casefold() == hostname.split(".")[0].casefold()
+        )
     ]
 
 
 def path_in_scope(path, hostname):
+    if valid_local_path(path):
+        return path.casefold() in {p.casefold() for p in configured_paths(hostname)}
     if not valid_share(path) or not server_matches(path, hostname):
         return False
     # Hostnames may be recorded as FQDN or NetBIOS names. Compare the share and subpath.
