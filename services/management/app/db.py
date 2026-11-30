@@ -258,6 +258,7 @@ def migrate_monitoring():
         },
         "recovery_events": {
             "grant_id": "VARCHAR(64)",
+            "received_at": "VARCHAR(40) NOT NULL DEFAULT ''",
         },
         "veeam_jobs": {
             "alerted_result": "VARCHAR(40) NOT NULL DEFAULT ''",

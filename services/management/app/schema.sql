@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS device_commands (
 CREATE TABLE IF NOT EXISTS recovery_events (
   id {PK}, event_key VARCHAR(64) UNIQUE NOT NULL, ts VARCHAR(40) NOT NULL, device_id INTEGER NOT NULL,
   kind VARCHAR(32) NOT NULL, relative_path VARCHAR(4000) NOT NULL, version_id VARCHAR(64),
-  sha256 VARCHAR(64), bytes BIGINT, grant_id VARCHAR(64), message TEXT NOT NULL);
+  sha256 VARCHAR(64), bytes BIGINT, grant_id VARCHAR(64), message TEXT NOT NULL,
+  received_at VARCHAR(40) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS recovery_agents (
   device_id INTEGER PRIMARY KEY, host_name VARCHAR(63) NOT NULL, mode VARCHAR(16) NOT NULL,
   protected_root VARCHAR(400) NOT NULL, monitoring_status VARCHAR(20) NOT NULL,

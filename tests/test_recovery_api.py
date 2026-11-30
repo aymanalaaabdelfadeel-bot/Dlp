@@ -198,3 +198,23 @@ def test_approved_delete_event_requires_its_grant(app, client):
         if grant is not None:
             event["grantId"] = grant
         assert client.post("/api/agent/recovery-events", headers=headers, json={"events": [event]}).status_code == 400
+
+
+def test_a_repeating_copy_failure_is_recorded_once_per_window(app, client):
+    """F-14: the same file failing every scan wrote one event and one audit line per scan."""
+    headers = agent(client)
+    failure = {"eventId": "scanfail0001", "ts": "2026-11-15T02:00:00Z", "kind": "scan_failed",
+               "relativePath": "department/locked.docx",
+               "message": "File skipped, protection of other files continues: IOException: in use"}
+    assert client.post("/api/agent/recovery-events", headers=headers,
+                       json={"events": [failure]}).json == {"stored": 1}
+    with app.app_context():
+        for index in range(20):
+            repeated = {**failure, "eventId": f"scanfail{index + 2:04d}"}
+            client.post("/api/agent/recovery-events", headers=headers, json={"events": [repeated]})
+        assert db.q("SELECT COUNT(*) AS c FROM recovery_events WHERE kind='scan_failed'", one=True)["c"] == 1
+        assert db.q("SELECT COUNT(*) AS c FROM audit WHERE action='recovery.scan_failed'", one=True)["c"] == 1
+        # A different reason on the same file is a different problem and is recorded.
+        other = {**failure, "eventId": "scanfail0099", "message": "File skipped, protection of other files continues: UnauthorizedAccessException: denied"}
+        client.post("/api/agent/recovery-events", headers=headers, json={"events": [other]})
+        assert db.q("SELECT COUNT(*) AS c FROM recovery_events WHERE kind='scan_failed'", one=True)["c"] == 2

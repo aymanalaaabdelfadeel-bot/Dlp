@@ -78,16 +78,28 @@ def ingest(device, payload):
         validated = [validate_event(item) for item in items]
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
+    window = int(current_app.config.get("SCAN_FAILED_DEDUPE_MINUTES", 15) or 0)
+    cutoff = (datetime.now(UTC) - timedelta(minutes=window)).isoformat(timespec="seconds").replace("+00:00", "Z")
     for event_id, timestamp, kind, path, version, digest, size, message, grant, entropy in validated:
         key = hashlib.sha256(f"recovery:{device['id']}:{event_id}".encode()).hexdigest()
         try:
             with db.transaction():
                 if db.q("SELECT id FROM recovery_events WHERE event_key=?", (key,), one=True):
                     continue
+                # The same file failing to be copied for the same reason, every scan, is one problem
+                # that persists, not a new one every fifteen minutes. The first is recorded and the
+                # repeats inside the window are dropped, so the issue count stays readable.
+                if window > 0 and kind == "scan_failed" and db.q(
+                    "SELECT id FROM recovery_events WHERE device_id=? AND kind='scan_failed' "
+                    "AND relative_path=? AND message=? AND received_at>=?",
+                    (device["id"], path, message, cutoff), one=True,
+                ):
+                    continue
                 db.q(
-                    "INSERT INTO recovery_events (event_key,ts,device_id,kind,relative_path,version_id,sha256,bytes,grant_id,message) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (key, timestamp, device["id"], kind, path, version, digest, size, grant, message),
+                    "INSERT INTO recovery_events (event_key,ts,device_id,kind,relative_path,version_id,sha256,bytes,grant_id,message,received_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (key, timestamp, device["id"], kind, path, version, digest, size, grant, message,
+                     audit.now()),
                 )
                 if kind == "delete_approved" and grant:
                     _mark_applied(grant, device["id"])
