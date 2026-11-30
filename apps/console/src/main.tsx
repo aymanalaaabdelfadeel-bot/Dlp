@@ -435,24 +435,29 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
       <div className="login-art">
         <div className="login-brand">
           <div className="brand-icon">
-            <img src="/brand/nile-of-hope.png" alt={t("Nile of Hope Hospital")} />
+            <img src="/brand/nile-of-hope.png" alt={t("Nile of Hope Hospital", "مستشفى نيل الأمل")} />
           </div>
           <span>
-            {t("NILE OF HOPE")}<small>{t("FILEGUARD")}</small>
+            {t("NILE OF HOPE", "نيل الأمل")}
+            <small>{t("FILEGUARD", "FileGuard")}</small>
           </span>
         </div>
         <div className="login-art-body">
           <Badge tone="glass">
-            <span className="status-dot" /> {t("HOSPITAL SECURITY WORKSPACE")}
+            <span className="status-dot" /> {t("HOSPITAL SECURITY WORKSPACE", "مساحة عمل أمان المستشفى")}
           </Badge>
           <h1>
-            {t("A clearer view.")}
-            <br />{t("A stronger connection.")}
+            {t("A clearer view.", "رؤية أوضح.")}
+            <br />
+            {t("A stronger connection.", "ارتباط أقوى.")}
           </h1>
           <p>
-            {t("Your endpoints, shared files, and access activity.")}
+            {t("Your endpoints, shared files, and access activity.", "أجهزتك وملفاتك المشتركة ونشاط الوصول.")}
             <br />
-            {t("One focused workspace for your hospital IT team.")}
+            {t(
+              "One focused workspace for your hospital IT team.",
+              "مساحة عمل واحدة مركزة لفريق تقنية المعلومات في مستشفاك.",
+            )}
           </p>
           <div className="orbital">
             <div className="orbit orbit-one" />
@@ -471,12 +476,12 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
               <Folder size={22} />
             </div>
             <div className="orbit-label">
-              <span className="status-dot" /> {t("Visibility starts with connection")}
+              <span className="status-dot" /> {t("Visibility starts with connection", "الرؤية تبدأ بالاتصال")}
             </div>
           </div>
         </div>
         <div className="login-art-foot">
-          <ShieldCheck size={15} /> {t("Built for hospital IT operations")}
+          <ShieldCheck size={15} /> {t("Built for hospital IT operations", "مصمم لعمليات تقنية المعلومات في المستشفيات")}
         </div>
       </div>
       <div className="login-form-side">
@@ -488,72 +493,58 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
           <div className="login-symbol">
             <ShieldCheck size={27} />
           </div>
-          <div className="eyebrow">
-            {t("YOUR SECURITY WORKSPACE", "مساحة عمل الأمان")}
-          </div>
+          <div className="eyebrow">{t("YOUR SECURITY WORKSPACE", "مساحة عمل الأمان")}</div>
           <h2>{t("Welcome back.", "مرحباً بعودتك.")}</h2>
-          <p>
-            {t(
-              "Sign in to your FileGuard console.",
-              "سجل الدخول إلى وحدة إدارة الملفات.",
-            )}
-          </p>
-          <form onSubmit={submit}>
-            <label>
-              {t("Username", "اسم المستخدم")}
-              <input
-                autoComplete="username"
-                name="username"
-                autoFocus
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                placeholder={t("Enter your username")}
-              />
-            </label>
-            <label>
-              {t("Password", "كلمة المرور")}
-              <input
-                type="password"
-                autoComplete="current-password"
-                name="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                placeholder={t("Enter your password")}
-              />
-            </label>
+          <p>{t("Sign in to your FileGuard console.", "سجل الدخول إلى وحدة إدارة الملفات.")}</p>
+          <Box component="form" onSubmit={submit} sx={{ display: "grid", gap: 1.5, mt: 2 }}>
+            <TextField
+              autoFocus
+              required
+              name="username"
+              autoComplete="username"
+              label={t("Username", "اسم المستخدم")}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              slotProps={{ htmlInput: { dir: "auto" } }}
+            />
+            <TextField
+              required
+              type="password"
+              name="password"
+              autoComplete="current-password"
+              label={t("Password", "كلمة المرور")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
             {needsCode && (
-              <label>
-                {t("Code from your authenticator app", "الكود من تطبيق المصادقة")}
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  name="code"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder="123456"
-                  required
-                />
-              </label>
+              <TextField
+                required
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                label={t("Code from your authenticator app", "الكود من تطبيق المصادقة")}
+                placeholder="123456"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                slotProps={{ htmlInput: { dir: "ltr" } }}
+              />
             )}
             {error && (
-              <div className="form-error" role="alert">
+              <Alert severity="error" role="alert">
                 {error}
-              </div>
+              </Alert>
             )}
-            <button className="btn primary login-submit" disabled={busy}>
-              {busy ? (
-                <Loader2 className="spin" size={17} />
-              ) : (
-                <>
-                  {t("Sign in to workspace", "تسجيل الدخول")}
-                  <ArrowRight size={17} />
-                </>
-              )}
-            </button>
-          </form>
+            <Button
+              type="submit"
+              variant="contained"
+              size="large"
+              disabled={busy}
+              endIcon={busy ? undefined : <ArrowRight size={17} />}
+              sx={{ mt: 0.5 }}
+            >
+              {busy ? <Loader2 className="spin" size={17} /> : t("Sign in to workspace", "تسجيل الدخول")}
+            </Button>
+          </Box>
           <div className="login-note">
             <Shield size={15} />
             <span>
@@ -565,8 +556,8 @@ function Login({ onLogin }: { onLogin: (value: any) => void }) {
           </div>
         </div>
         <div className="login-copyright">
-          © {new Date().getFullYear()} {t("Nile of Hope Hospital")}{" "}
-          <span>{t("FileGuard")}</span>
+          © {new Date().getFullYear()} {t("Nile of Hope Hospital", "مستشفى نيل الأمل")}{" "}
+          <span>{t("FileGuard", "FileGuard")}</span>
         </div>
       </div>
     </div>
