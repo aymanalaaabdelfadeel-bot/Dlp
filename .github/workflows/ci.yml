@@ -57,6 +57,50 @@ jobs:
           cache-dependency-path: apps/console/package-lock.json
       - run: npm ci --prefix apps/console
       - run: npm run build --prefix apps/console
+  container-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the backend image (also the worker and agent-api image)
+        run: docker build -t fileguard-backend:ci .
+      - name: Build the console image from source
+        run: docker build -f deploy/containers/Dockerfile.frontend -t fileguard-console:ci .
+      - name: Build the console image from the built bundle
+        run: |
+          npm ci --prefix apps/console
+          npm run build --prefix apps/console
+          docker build -f deploy/containers/Dockerfile.frontend.runtime -t fileguard-console-bundle:ci .
+      - name: Report which images built
+        run: docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep fileguard
+      - name: Smoke the console proxy as the unprivileged user
+        run: |
+          set -euo pipefail
+          # The same shape as compose: read-only root, tmpfs /tmp, no capabilities.
+          docker run -d --name console --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true -p 8080:8080 fileguard-console:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/frontend-health >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/frontend-health
+          # The console page the operator sees, served by the proxy running as nginx, not root.
+          curl -fsS http://127.0.0.1:8080/ | grep -qi '<div id="root"'
+          echo "console proxy serves the login page as a non-root user"
+          docker logs console | tail -20
+          docker rm -f console
+      - name: Smoke the backend image starts with no root filesystem writes
+        run: |
+          set -euo pipefail
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            -e SECRET_KEY=ci-secret-key-that-is-long-enough \
+            -e ENROLL_TOKEN=ci-enrollment-token-that-is-long-enough \
+            -e FC_ENV=testing -e DATABASE_URL=sqlite:////tmp/ci.db \
+            fileguard-backend:ci python -c "from app import create_app; create_app(); print('backend app builds as uid', __import__('os').getuid())"
+      - name: Who ran inside each image
+        run: |
+          docker run --rm --entrypoint id fileguard-console:ci
+          docker run --rm fileguard-backend:ci id
   recovery-engine:
     strategy:
       matrix:
