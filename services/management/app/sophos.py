@@ -217,7 +217,9 @@ def for_alert(alert_id):
 
 @sophos_bp.post("/events")
 def receive():
-    token = request.headers.get("X-Sophos-Token", "") or (request.args.get("token") or "")
+    # Header only. A token in the query string ends up in proxy logs, browser history and any
+    # screenshot of the URL, and this endpoint is reachable from outside the console.
+    token = request.headers.get("X-Sophos-Token", "")
     payload = request.get_json(silent=True)
     if not isinstance(payload, (dict, list)):
         return jsonify(error="Expected a JSON object or array."), 400

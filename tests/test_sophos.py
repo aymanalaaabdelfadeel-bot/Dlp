@@ -134,3 +134,12 @@ def test_the_feed_endpoint_accepts_a_push_and_a_list(app, client):
     assert refused.status_code == 401
     health = client.get("/api/sophos/health")
     assert health.get_json()["enabled"] is True
+
+
+def test_the_token_is_only_accepted_in_the_header(app, client):
+    """F-09: a token in the query string lands in proxy logs and history, so it is refused."""
+    saved = switched_on()
+    body = {"events": [detection()]}
+    assert client.post('/api/sophos/events?token=' + saved['token'], json=body).status_code == 401
+    assert client.post('/api/sophos/events', json=body,
+                       headers={'X-Sophos-Token': saved['token']}).status_code == 202
