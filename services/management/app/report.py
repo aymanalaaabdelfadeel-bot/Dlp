@@ -6,13 +6,11 @@ touches the agents, and a mail problem is recorded and retried on the next pass 
 lost.
 """
 
-import csv
-import io
 from datetime import datetime, timedelta, timezone
 
 from flask import current_app
 
-from . import alerts, audit, db, usage
+from . import alerts, audit, db, usage, xlsx
 
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 DEFAULT_WEEKDAY, DEFAULT_HOUR = 0, 8  # Monday, 08:00
@@ -365,7 +363,8 @@ def body(data):
             lines.append(f"  {alert['device']}: {alert['detail']}")
     lines += [
         "",
-        "The per-person detail (share usage, delete activity, console actions) is attached as a CSV.",
+        "The per-person detail (share usage, delete activity, console actions) is attached as an "
+        "Excel workbook.",
         "Access checks describe permissions evaluated, not confirmed deletions. Recovery copies stay "
         "with the agent; the console only holds their metadata.",
         "",
@@ -503,7 +502,7 @@ def body_ar(data):
             lines.append(f"  {alert['device']}: {alert['detail']}")
     lines += [
         "",
-        "تفصيل كل شخص (استخدام المشاركات، نشاط الحذف، إجراءات الكونسول) مرفق كملف CSV.",
+        "تفصيل كل شخص (استخدام المشاركات، نشاط الحذف، إجراءات الكونسول) مرفق كملف Excel.",
         "فحوص الوصول تصف صلاحيات جرى تقييمها، وليست تأكيدًا لحذف. نسخ الاستعادة تبقى مع الوكيل، "
         "والكونسول يحتفظ ببياناتها الوصفية فقط.",
         "",
@@ -521,36 +520,99 @@ def body_for(data, language="en"):
     return body(data)
 
 
-def detail_csv(data):
-    """The per-person detail behind the summary, as one CSV: usage, deletes, console actions."""
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["section", "person", "metric", "value", "detail"])
-    for row in data["top_owners"]:
-        writer.writerow(["share usage", row["owner"], "files", row["files"], ""])
-        writer.writerow(["share usage", row["owner"], "bytes", row["bytes"], ""])
-    for row in data["top_deletes"]:
-        writer.writerow(["delete activity", row["owner"], "files", row["files"], row["device"]])
-        writer.writerow(["delete activity", row["owner"], "last seen", row["last_seen"], row["device"]])
-    for row in data["it_activity"]:
-        writer.writerow(["console actions", row["actor"], "actions", row["actions"], row["last_seen"]])
+def detail_rows(data):
+    """The per-person detail behind the summary: one list of rows per sheet.
+
+    The email body stays a summary a person can read on a phone; this is the part a manager or an
+    auditor opens in Excel to sort and filter.
+    """
+    rows = [
+        (
+            "Summary",
+            [
+                ["FileGuard weekly report"],
+                ["From", data["start"]],
+                ["To", data["end"]],
+                ["Files protected", data["protected_versions"]],
+                ["Restores finished and checked", data["restored"]],
+                ["Deletes approved", data["deleted_approved"]],
+                ["Problems to look at", data["issues"]],
+                ["Storage used (bytes)", data["storage_bytes"]],
+                ["Files in storage", data["storage_files"]],
+                ["File changes seen", data["observed"]],
+                ["Access checks allowed", data["allowed"]],
+                ["Machines enrolled", data["devices"]],
+                ["Machines online now", data["online"]],
+                [],
+                [
+                    "Access checks are permissions evaluated, not proof of a delete. "
+                    "Recovery copies stay with the agent; the console keeps only their metadata."
+                ],
+            ],
+        ),
+        (
+            "Share usage",
+            [["Person", "Files", "Bytes"]]
+            + [[row["owner"], row["files"], row["bytes"]] for row in data["top_owners"]],
+        ),
+        (
+            "Delete activity",
+            [["Person", "Files deleted", "Machine", "Last seen"]]
+            + [
+                [row["owner"], row["files"], row["device"], row["last_seen"]]
+                for row in data["top_deletes"]
+            ],
+        ),
+        (
+            "Console actions",
+            [["Account", "Actions", "Last seen"]]
+            + [[row["actor"], row["actions"], row["last_seen"]] for row in data["it_activity"]],
+        ),
+    ]
     directory = data.get("directory") or {}
-    for slot in directory.get("by_id") or []:
-        writer.writerow([
-            "directory events", "", slot["title"], slot["total"],
-            f"event {slot['event_id']} / {slot['alerted']} alerted",
-        ])
-    for event in directory.get("recent") or []:
-        writer.writerow([
-            "directory alerts", event["actor"], f"event {event['event_id']}", event["target"],
-            f"{event['ts']} {event['host']}",
-        ])
-    for item in directory.get("hygiene_items") or []:
-        writer.writerow([
-            "directory hygiene", ", ".join(item["items"]), item["title"], item["count"],
-            item["severity"],
-        ])
-    return output.getvalue().encode("utf-8")
+    if directory:
+        rows.append(
+            (
+                "Directory events",
+                [["Event", "What it was", "Count", "Alerted"]]
+                + [
+                    [slot["event_id"], slot["title"], slot["total"], slot["alerted"]]
+                    for slot in directory.get("by_id") or []
+                ],
+            )
+        )
+        rows.append(
+            (
+                "Directory alerts",
+                [["Account", "Event", "Target", "When", "Machine"]]
+                + [
+                    [
+                        event["actor"],
+                        event["event_id"],
+                        event["target"],
+                        event["ts"],
+                        event["host"],
+                    ]
+                    for event in directory.get("recent") or []
+                ],
+            )
+        )
+        rows.append(
+            (
+                "Directory hygiene",
+                [["Severity", "Finding", "Count", "Objects"]]
+                + [
+                    [item["severity"], item["title"], item["count"], ", ".join(item["items"])]
+                    for item in directory.get("hygiene_items") or []
+                ],
+            )
+        )
+    return rows
+
+
+def detail_xlsx(data):
+    """The detail as one workbook, for the people who open it in Excel."""
+    return xlsx.build(detail_rows(data))
 
 
 def _due(settings, now=None):
@@ -582,7 +644,7 @@ def send(sender=None, force=False, actor="reporting", now=None):
         else f"[FileGuard] Weekly report {start} to {end}"
     )
     text = body_for(data, language)
-    attachment = (f"fileguard-weekly-detail-{start}.csv", detail_csv(data))
+    attachment = (f"fileguard-weekly-detail-{start}.xlsx", detail_xlsx(data))
     try:
         if sender is None:
             alerts.deliver(mail_settings, subject, text, attachments=[attachment])

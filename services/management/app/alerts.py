@@ -145,11 +145,26 @@ def save(payload, actor):
     return current()
 
 
+# The attachment types this service actually sends. Anything else goes out as a generic binary,
+# which every mail client saves rather than opens: wrong-but-safe beats a guessed type.
+ATTACHMENT_TYPES = {
+    ".csv": ("text", "csv"),
+    ".txt": ("text", "plain"),
+    ".xlsx": ("application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+}
+
+
+def attachment_type(filename):
+    """(maintype, subtype) for a filename, from its extension."""
+    suffix = os.path.splitext(str(filename))[1].lower()
+    return ATTACHMENT_TYPES.get(suffix, ("application", "octet-stream"))
+
+
 def deliver(settings, subject, body, attachments=()):
     """Send one plain-text message, optionally with attachments. Raises on any SMTP problem.
 
     An attachment is a (filename, bytes) pair. The weekly report uses it to keep the mail a summary
-    while the per-user detail travels as a CSV.
+    while the per-user detail travels as an Excel workbook.
     """
     message = EmailMessage()
     message["Subject"] = subject
@@ -157,9 +172,8 @@ def deliver(settings, subject, body, attachments=()):
     message["To"] = ", ".join(settings["recipients"])
     message.set_content(body)
     for filename, content in attachments:
-        message.add_attachment(
-            content, maintype="text", subtype="csv", filename=filename
-        )
+        maintype, subtype = attachment_type(filename)
+        message.add_attachment(content, maintype=maintype, subtype=subtype, filename=filename)
     password = os.environ.get("FC_SMTP_PASSWORD", "")
     if settings["smtp_security"] == "ssl":
         client = smtplib.SMTP_SSL(

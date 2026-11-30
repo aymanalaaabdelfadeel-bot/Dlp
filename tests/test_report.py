@@ -1,5 +1,7 @@
 """The weekly email report: what it counts, when it is due, and who may change it."""
 
+import io
+import zipfile
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -224,7 +226,7 @@ def test_switching_the_report_off_stops_the_worker(app, client):
     assert mailbox.messages == []
 
 
-def test_the_detail_rides_as_a_csv_attachment_not_in_the_email(app, client):
+def test_the_detail_rides_as_a_workbook_attachment_not_in_the_email(app, client):
     headers = sign_in(client)
     configure_smtp(client, headers)
     device = add_device()
@@ -253,15 +255,42 @@ def test_the_detail_rides_as_a_csv_attachment_not_in_the_email(app, client):
     assert 'NILEHOPE\\mona' in text and 'by delete activity' in text
     assert 'What the console accounts did' in text
 
-    csv_bytes = report.detail_csv(data).decode()
-    assert csv_bytes.splitlines()[0] == 'section,person,metric,value,detail'
-    assert 'share usage,NILEHOPE\\ahmed,files,40,' in csv_bytes
-    assert 'delete activity,NILEHOPE\\mona,files,3,HOSP-FILE02' in csv_bytes
-    assert 'console actions,admin,actions' in csv_bytes
+    sheets = dict(report.detail_rows(data))
+    assert sheets['Share usage'][0] == ['Person', 'Files', 'Bytes']
+    assert ['NILEHOPE\\ahmed', 40, 4096] in sheets['Share usage']
+    assert sheets['Delete activity'][0] == ['Person', 'Files deleted', 'Machine', 'Last seen']
+    assert any(
+        row[0] == 'NILEHOPE\\mona' and row[1] == 3 and row[2] == 'HOSP-FILE02'
+        for row in sheets['Delete activity']
+    )
+    assert sheets['Console actions'][0] == ['Account', 'Actions', 'Last seen']
     assert device  # the enrolled machine is in the counts
+
+    workbook = report.detail_xlsx(data)
+    with zipfile.ZipFile(io.BytesIO(workbook)) as archive:
+        assert 'xl/workbook.xml' in archive.namelist()
+        assert 'NILEHOPE\\ahmed' in archive.read('xl/worksheets/sheet2.xml').decode()
 
     report.send(mailbox, force=True)
     assert mailbox.messages  # a sender that cannot take attachments still gets the summary
+
+
+def test_the_report_hands_the_workbook_to_the_mailer(app, client, monkeypatch):
+    from app import alerts as alerts_module
+
+    headers = sign_in(client)
+    configure_smtp(client, headers)
+    sent = {}
+
+    def fake_deliver(settings, subject, text, attachments=()):
+        sent['attachments'] = list(attachments)
+
+    monkeypatch.setattr(alerts_module, 'deliver', fake_deliver)
+    data = report.summary()
+    assert report.send(force=True)['sent'] is True
+    name, content = sent['attachments'][0]
+    assert name == f'fileguard-weekly-detail-{data["start"]}.xlsx'
+    assert content[:2] == b'PK'
 
 
 def test_top_n_is_configurable_and_bounded(app, client):
@@ -350,14 +379,18 @@ def test_the_hygiene_findings_ride_in_the_same_report(app, client, monkeypatch):
     assert 'FileGuard-Admins' in text
 
 
-def test_the_directory_events_are_in_the_csv_too(app, client):
+def test_the_directory_events_are_in_the_workbook_too(app, client):
     from app import ad_alerts
 
     ad_alerts.save({'enabled': True, 'watch': [4728]}, 'admin')
     forward()
-    csv_bytes = report.detail_csv(report.summary()).decode('utf-8')
-    assert 'directory events,,An account was added to a group,1,event 4728 / 1 alerted' in csv_bytes
-    assert 'directory alerts,NILEHOPE\\helpdesk,event 4728,FileGuard Admins' in csv_bytes
+    sheets = dict(report.detail_rows(report.summary()))
+    assert [4728, 'An account was added to a group', 1, 1] in sheets['Directory events']
+    assert any(
+        row[0] == 'NILEHOPE\\helpdesk' and row[1] == 4728 and row[2] == 'FileGuard Admins'
+        for row in sheets['Directory alerts']
+    )
+    assert 'Directory hygiene' in sheets
 
 
 # --- the report in Arabic -----------------------------------------------------------
