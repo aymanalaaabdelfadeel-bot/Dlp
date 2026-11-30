@@ -2424,6 +2424,225 @@ E:"
   );
 }
 
+const SENSITIVE_DEFAULTS = {
+  enabled: true,
+  patterns_text: "",
+  min_files: 10,
+  window_minutes: 10,
+  cooldown_minutes: 60,
+  allow_accounts_text: "",
+};
+
+/** Sensitive file names: names, never contents. */
+function SensitivePanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>(SENSITIVE_DEFAULTS);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/sensitive");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        patterns_text: (result.settings.patterns || []).join("\n"),
+        min_files: result.settings.min_files,
+        window_minutes: result.settings.window_minutes,
+        cooldown_minutes: result.settings.cooldown_minutes,
+        allow_accounts_text: (result.settings.allow_accounts || []).join("\n"),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/sensitive", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: form.enabled,
+          patterns: String(form.patterns_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+          min_files: Number(form.min_files),
+          window_minutes: Number(form.window_minutes),
+          cooldown_minutes: Number(form.cooldown_minutes),
+          allow_accounts: String(form.allow_accounts_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+        }),
+      });
+      setData((current: any) => ({ ...current, settings: result.settings }));
+      setNotice("Sensitive-file settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const recent = data?.recent || [];
+  const top = data?.top_patterns || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Sensitive file names</h2>
+          <p>
+            Patient lists, payroll, passports, lab results: the files a hospital cannot afford to
+            lose quietly. Names only, never contents.
+          </p>
+        </div>
+        <ShieldAlert size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Watch file names for sensitive patterns</span>
+        </label>
+        <label>
+          <span>Patterns, one per line (a name fragment, or re: for a regular expression)</span>
+          <textarea
+            rows={6}
+            value={form.patterns_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, patterns_text: e.target.value })}
+          />
+        </label>
+        <div className="inline-row">
+          <label>
+            <span>Files before it reports</span>
+            <input
+              type="number"
+              min={1}
+              value={form.min_files}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, min_files: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Counted over (minutes)</span>
+            <input
+              type="number"
+              min={1}
+              value={form.window_minutes}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, window_minutes: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Repeat at most every (minutes)</span>
+            <input
+              type="number"
+              min={15}
+              value={form.cooldown_minutes}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, cooldown_minutes: e.target.value })}
+            />
+          </label>
+        </div>
+        <label>
+          <span>Accounts that work with these files all day, one per line</span>
+          <textarea
+            rows={2}
+            placeholder="NILEHOPE\hr.team"
+            value={form.allow_accounts_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, allow_accounts_text: e.target.value })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save sensitive-file settings
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+        <p className="text-muted">
+          Only the file name is read, never the file. One account reading ten patient files in ten
+          minutes can be a ward round or a copy being taken; the account and the folder tell you
+          which.
+        </p>
+      </form>
+      {top.length > 0 && (
+        <div className="inline-row" style={{ marginTop: 12 }}>
+          {top.map((row: Row) => (
+            <span key={row.pattern} className="badge muted">
+              {row.pattern}: {row.files} in 7 days
+            </span>
+          ))}
+        </div>
+      )}
+      {recent.length > 0 && (
+        <div className="table-scroll" style={{ marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>WHEN</th>
+                <th>SERVER</th>
+                <th>WHAT WAS SEEN</th>
+                <th>NOTIFIED</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((row: Row) => (
+                <tr key={row.id}>
+                  <td className="text-muted nowrap">{clock(row.ts)}</td>
+                  <td>{row.device}</td>
+                  <td>{row.detail}</td>
+                  <td className="text-muted">{row.notified}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ScanPanel() {
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>({
@@ -3117,6 +3336,8 @@ export default function Settings({ session }: { session: any }) {
       <AfterHoursPanel />
 
       <RemovablePanel />
+
+      <SensitivePanel />
 
       <CanaryPanel />
 

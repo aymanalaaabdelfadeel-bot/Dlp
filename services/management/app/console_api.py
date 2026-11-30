@@ -652,6 +652,32 @@ def whatsapp_test():
     return jsonify(result, recent=whatsapp.recent(20))
 
 
+@console.get("/sensitive")
+@requires("approver")
+def sensitive_get():
+    from . import sensitive
+
+    return jsonify(
+        settings=sensitive.current(),
+        recent=sensitive.recent(10),
+        top_patterns=sensitive.top_patterns(10),
+        can_edit=True,
+        environment=current_app.config["CONSOLE_ENVIRONMENT"],
+    )
+
+
+@console.post("/sensitive")
+@requires("approver")
+def sensitive_save():
+    from . import sensitive
+
+    try:
+        settings = sensitive.save(request.get_json(silent=True) or {}, session["admin"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(settings=settings)
+
+
 @console.get("/removable")
 @requires("approver")
 def removable_get():

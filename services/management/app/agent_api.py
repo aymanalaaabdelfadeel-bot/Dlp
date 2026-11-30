@@ -332,11 +332,13 @@ def events(dev):
             }
         )
 
-    from . import canary, removable, signals
+    from . import canary, removable, sensitive, signals
 
     signals.inspect_events(dev["hostname"], prepared)
     # A path on a volume the agent told us is removable is a copy to a stick, not a share edit.
     removable.inspect_events(dev["hostname"], prepared)
+    # Names only: patient-, salary-, passport- and the rest of the configured list.
+    sensitive.inspect_events(dev["hostname"], prepared)
     for event in prepared:
         if canary.touched(dev["hostname"], event["path"], event["user"]):
             signals.record(

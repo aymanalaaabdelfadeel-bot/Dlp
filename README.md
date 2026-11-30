@@ -139,6 +139,22 @@ decides when the console shows a machine offline, so the page and the mail never
 monitor agent heartbeats every 10 seconds so a 30-second threshold does not flap; the recovery worker
 heartbeats every 5 seconds.
 
+## Sensitive file names
+
+FileGuard does not read file contents, and this does not change that: it reads names. Settings ->
+**Sensitive file names** holds a list of fragments (`patient`, `salary`, `payroll`, `passport`,
+`national-id`, `diagnosis`, `discharge`, `lab-result`, `confidential`, ...) and matches them against
+the file name only - never the folder, so a neutral file inside a folder called Patients is not a
+hit. A line that starts with `re:` is a regular expression, for hospitals that number their records.
+
+One account touching `min_files` (10 by default) sensitive names on one server inside the window
+(10 minutes) is reported, once per account per cooldown, with the patterns and counts that made up
+the total. It travels the same channels as a burst and is recorded as `sensitive.detected`.
+
+The point is the volume, not one file: a ward round and a copy of the patient list look identical
+file by file, and different by account and folder. Names are also the honest limit - a sensitive
+document called `report-11-2026.pdf` is invisible to this, which is why the list is editable.
+
 ## Removable drives
 
 A stick plugged into a file server is either a maintenance job or the files leaving the hospital.
