@@ -80,7 +80,9 @@ import "@fontsource/noto-kufi-arabic/700.css";
 import "@fontsource/noto-naskh-arabic/400.css";
 import "@fontsource/noto-naskh-arabic/600.css";
 import { DesignSystem } from "./design/DesignSystem";
+import Alert from "@mui/material/Alert";
 import Avatar from "@mui/material/Avatar";
+import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -88,6 +90,7 @@ import TextField from "@mui/material/TextField";
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import IconButton from "@mui/material/IconButton";
+import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
@@ -2915,6 +2918,18 @@ function Shares() {
   );
 }
 
+const REQUEST_STATE: Record<string, [string, string, "info" | "success" | "warning"]> = {
+  pending: ["Pending", "قيد الانتظار", "warning"],
+  approved: ["Approved", "معتمد", "success"],
+  rejected: ["Rejected", "مرفوض", "info"],
+};
+
+const REQUEST_ACTION: Record<string, [string, string]> = {
+  Delete: ["Delete", "حذف"],
+  Upload: ["Upload", "رفع"],
+  Send: ["Send", "إرسال"],
+};
+
 function Approvals({ session }: { session: any }) {
   const { t } = useLang(),
     toast = useToast();
@@ -2936,7 +2951,7 @@ function Approvals({ session }: { session: any }) {
       await api("/requests", { method: "POST", body: JSON.stringify(form) });
       setAdding(false);
       setForm({ requester: "", action: "Delete", path: "", reason: "" });
-      toast("Request recorded for review.");
+      toast(t("Request recorded for review.", "سُجل الطلب للمراجعة."));
       void load();
     } catch (e) {
       setFormError((e as Error).message);
@@ -2945,15 +2960,23 @@ function Approvals({ session }: { session: any }) {
     }
   }
   async function decide(r: Row, action: string) {
+    const verb = {
+      approve: [t("Approve", "اعتماد"), t("approve", "اعتماد")],
+      reject: [t("Reject", "رفض"), t("reject", "رفض")],
+      revoke: [t("Revoke", "سحب"), t("revoke", "سحب")],
+    }[action] || [action, action];
     if (
       !window.confirm(
-        `${action} request #${r.id}? AD grants apply to the action-wide approval group, not just this file path.`,
+        t(
+          `${verb[0]} request #${r.id}? AD grants apply to the action-wide approval group, not just this file path.`,
+          `${verb[1]} الطلب رقم ${r.id}؟ صلاحيات AD تُمنح لمجموعة الاعتماد الخاصة بالإجراء كله، لا لهذا المسار وحده.`,
+        ),
       )
     )
       return;
     try {
       await api(`/requests/${r.id}/${action}`, { method: "POST", body: "{}" });
-      toast("Request updated.");
+      toast(t("Request updated.", "تم تحديث الطلب."));
       void load();
     } catch (e) {
       toast((e as Error).message, true);
@@ -2964,6 +2987,12 @@ function Approvals({ session }: { session: any }) {
   const rows = data.items.filter(
     (r: Row) => filter === "all" || r.status === filter,
   );
+  const filters: [string, string][] = [
+    ["all", t("All", "الكل")],
+    ["pending", t("Pending", "قيد الانتظار")],
+    ["approved", t("Approved", "معتمد")],
+    ["rejected", t("Rejected", "مرفوض")],
+  ];
   return (
     <>
       <PageHeader
@@ -2986,108 +3015,128 @@ function Approvals({ session }: { session: any }) {
         </button>
       </PageHeader>
       {!session.directory_writes && (
-        <div className="notice activity-notice">
-          <Eye size={18} />
-          <p>
-            {t(
-              "Monitoring mode: requests can be recorded, but approvals will not change Active Directory membership.",
-              "وضع المراقبة: يمكنك تسجيل الطلبات دون تغيير عضوية Active Directory.",
-            )}
-          </p>
-        </div>
+        <Paper variant="outlined" sx={{ p: 2, mb: 2, borderRadius: 3 }}>
+          <Stack direction="row" spacing={1.5} alignItems="flex-start">
+            <Box sx={{ color: "primary.main", display: "flex" }}>
+              <Eye size={20} />
+            </Box>
+            <Typography variant="body2" color="text.secondary">
+              {t(
+                "Monitoring mode: requests can be recorded, but approvals will not change Active Directory membership.",
+                "وضع المراقبة: يمكنك تسجيل الطلبات، لكن الاعتماد لن يغيّر عضوية Active Directory في الدليل.",
+              )}
+            </Typography>
+          </Stack>
+        </Paper>
       )}
-      <section className="panel">
-        <div className="list-toolbar">
-          <div className="tabs">
-            {["all", "pending", "approved", "rejected"].map((value) => (
-              <button
+      <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={1.5}
+          alignItems={{ sm: "center" }}
+          sx={{ mb: 1.5 }}
+        >
+          <Stack direction="row" spacing={1} sx={{ flex: 1, flexWrap: "wrap", gap: 1 }}>
+            {filters.map(([value, label]) => (
+              <Chip
                 key={value}
-                className={filter === value ? "active" : ""}
+                label={
+                  value === "pending" && data.counts.pending
+                    ? `${label} · ${data.counts.pending}`
+                    : label
+                }
+                clickable
+                color={filter === value ? "primary" : "default"}
+                variant={filter === value ? "filled" : "outlined"}
                 onClick={() => setFilter(value)}
-              >
-                {value[0].toUpperCase() + value.slice(1)}
-                {value === "pending" && (
-                  <span className="tab-count">{data.counts.pending}</span>
-                )}
-              </button>
+              />
             ))}
-          </div>
-          <span className="text-muted small">{data.items.length} requests</span>
-        </div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>{t("REQUEST")}</th>
-                <th>{t("REQUESTER")}</th>
-                <th>{t("FILE / REASON")}</th>
-                <th>{t("STATUS")}</th>
-                <th>{t("CREATED")}</th>
-                <th>{t("DECISION")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r: Row) => (
-                <tr key={r.id}>
-                  <td>
-                    <b>#{r.id}</b>
-                    <small className="block text-muted">{r.action}</small>
-                  </td>
-                  <td>{r.requester}</td>
-                  <td>
-                    <div className="stack-cell">
-                      <code>{r.path}</code>
-                      <small>{r.reason}</small>
-                    </div>
-                  </td>
-                  <td>
-                    <Badge
-                      tone={
-                        r.status === "approved"
-                          ? "green"
-                          : r.status === "pending"
-                            ? "orange"
-                            : "muted"
-                      }
-                    >
-                      {r.status}
-                    </Badge>
-                  </td>
-                  <td className="nowrap text-muted">{clock(r.created_at)}</td>
-                  <td>
-                    {r.status === "pending" ? (
-                      <div className="button-pair">
-                        <button
-                          className="btn small-btn secondary"
+          </Stack>
+          <Typography variant="caption">
+            {data.items.length} {t("requests", "طلباً")}
+          </Typography>
+        </Stack>
+        <TableContainer>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell>{t("REQUEST", "الطلب")}</TableCell>
+                <TableCell>{t("REQUESTER", "مقدم الطلب")}</TableCell>
+                <TableCell>{t("FILE / REASON", "الملف / السبب")}</TableCell>
+                <TableCell>{t("STATUS", "الحالة")}</TableCell>
+                <TableCell>{t("CREATED", "أُنشئ")}</TableCell>
+                <TableCell>{t("DECISION", "القرار")}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rows.map((r: Row) => {
+                const state = REQUEST_STATE[r.status] || [r.status, r.status, "info"];
+                return (
+                  <TableRow key={r.id} hover>
+                    <TableCell>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        #{r.id}
+                      </Typography>
+                      <Typography variant="caption" sx={{ display: "block" }}>
+                        {t(REQUEST_ACTION[r.action]?.[0] || r.action, REQUEST_ACTION[r.action]?.[1])}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <bdi dir="auto">{r.requester}</bdi>
+                    </TableCell>
+                    <TableCell sx={{ maxWidth: 340 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, wordBreak: "break-all" }}>
+                        <bdi dir="auto">{r.path}</bdi>
+                      </Typography>
+                      <Typography variant="caption" sx={{ display: "block" }}>
+                        <bdi dir="auto">{r.reason}</bdi>
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Chip size="small" variant="outlined" color={state[2]} label={t(state[0], state[1])} />
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap", color: "text.secondary" }}>
+                      {clock(r.created_at)}
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      {r.status === "pending" ? (
+                        <Stack direction="row" spacing={1}>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            disabled={!session.directory_writes}
+                            onClick={() => void decide(r, "approve")}
+                          >
+                            {t("Approve", "اعتماد")}
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="warning"
+                            onClick={() => void decide(r, "reject")}
+                          >
+                            {t("Reject", "رفض")}
+                          </Button>
+                        </Stack>
+                      ) : r.status === "approved" ? (
+                        <Button
+                          size="small"
+                          variant="outlined"
                           disabled={!session.directory_writes}
-                          onClick={() => void decide(r, "approve")}
+                          onClick={() => void decide(r, "revoke")}
                         >
-                          {t("Approve")}
-                        </button>
-                        <button
-                          className="btn small-btn text"
-                          onClick={() => void decide(r, "reject")}
-                        >
-                          {t("Reject")}
-                        </button>
-                      </div>
-                    ) : r.status === "approved" ? (
-                      <button
-                        className="btn small-btn secondary"
-                        disabled={!session.directory_writes}
-                        onClick={() => void decide(r, "revoke")}
-                      >
-                        {t("Revoke")}
-                      </button>
-                    ) : (
-                      <span className="text-muted">{t("Reviewed")}</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                          {t("Revoke", "سحب")}
+                        </Button>
+                      ) : (
+                        <Typography variant="caption">{t("Reviewed", "تمت المراجعة")}</Typography>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </TableContainer>
         {!rows.length && (
           <Empty
             title={t("Nothing waiting here", "لا توجد طلبات هنا")}
@@ -3098,72 +3147,71 @@ function Approvals({ session }: { session: any }) {
             icon={ClipboardCheck}
           />
         )}
-      </section>
+      </Paper>
       {adding && (
         <Modal
           title={t("Record an access request", "تسجيل طلب وصول")}
-          description="Administrator-entered request. Staff SSO is not configured."
+          description={t(
+            "Administrator-entered request. Staff SSO is not configured.",
+            "طلب يسجله المسؤول. تسجيل دخول الموظفين الموحد غير مهيأ.",
+          )}
           onClose={() => setAdding(false)}
         >
           <form className="modal-form" onSubmit={submit}>
-            <div className="form-grid">
-              <label>
-                {t("Windows username")}
-                <input
-                  autoFocus
-                  required
-                  value={form.requester}
-                  onChange={(e) =>
-                    setForm({ ...form, requester: e.target.value })
-                  }
-                  placeholder="username"
-                />
-              </label>
-              <label>
-                {t("Requested operation")}
-                <select
-                  value={form.action}
-                  onChange={(e) => setForm({ ...form, action: e.target.value })}
-                >
-                  {["Delete", "Upload", "Send"].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label>
-              {t("File path")}
-              <input
-                required
-                value={form.path}
-                onChange={(e) => setForm({ ...form, path: e.target.value })}
-                placeholder={t("\\\\EXAMPLE-FILE01\\E\\folder\\file.pdf")}
-              />
-            </label>
-            <label>
-              {t("Reason")}
-              <textarea
-                required
-                minLength={3}
-                maxLength={300}
-                value={form.reason}
-                onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                placeholder={t("Explain the operation and the business reason.")}
-              />
-            </label>
-            {formError && <div className="form-error">{formError}</div>}
+            <TextField
+              autoFocus
+              required
+              label={t("Windows username", "اسم مستخدم Windows")}
+              value={form.requester}
+              onChange={(e) => setForm({ ...form, requester: e.target.value })}
+              placeholder="username"
+              slotProps={{ htmlInput: { dir: "auto" } }}
+            />
+            <TextField
+              select
+              label={t("Requested operation", "العملية المطلوبة")}
+              value={form.action}
+              onChange={(e) => setForm({ ...form, action: e.target.value })}
+            >
+              {["Delete", "Upload", "Send"].map((x) => (
+                <MenuItem key={x} value={x}>
+                  {t(REQUEST_ACTION[x][0], REQUEST_ACTION[x][1])}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              required
+              label={t("File path", "مسار الملف")}
+              value={form.path}
+              onChange={(e) => setForm({ ...form, path: e.target.value })}
+              placeholder="\\EXAMPLE-FILE01\E\folder\file.pdf"
+              slotProps={{ htmlInput: { dir: "auto" } }}
+            />
+            <TextField
+              required
+              multiline
+              inputProps={{ minLength: 3, maxLength: 300 }}
+              sx={{ "& textarea": { minHeight: "72px" } }}
+              label={t("Reason", "السبب")}
+              value={form.reason}
+              onChange={(e) => setForm({ ...form, reason: e.target.value })}
+              placeholder={t(
+                "Explain the operation and the business reason.",
+                "اشرح العملية والسبب التجاري.",
+              )}
+            />
+            {formError && (
+              <Alert severity="error" role="alert">
+                {formError}
+              </Alert>
+            )}
             <div className="modal-foot">
-              <button
-                type="button"
-                className="btn secondary"
-                onClick={() => setAdding(false)}
-              >
-                {t("Cancel")}
-              </button>
-              <button className="btn primary" disabled={busy}>
-                {t("Record request")}
-                <ArrowRight size={15} />
-              </button>
+              <Button type="button" variant="outlined" onClick={() => setAdding(false)}>
+                {t("Cancel", "إلغاء")}
+              </Button>
+              <Button type="submit" variant="contained" disabled={busy} endIcon={<ArrowRight size={15} />}>
+                {t("Record request", "تسجيل الطلب")}
+              </Button>
             </div>
           </form>
         </Modal>
