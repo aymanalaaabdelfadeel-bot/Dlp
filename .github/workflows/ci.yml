@@ -79,7 +79,8 @@ jobs:
         run: |
           set +e
           out=$(docker run --rm --read-only --tmpfs /tmp --cap-drop ALL \
-            --security-opt no-new-privileges:true --entrypoint nginx fileguard-console:ci -t 2>&1)
+            --security-opt no-new-privileges:true --add-host agent-api:127.0.0.1 --add-host backend:127.0.0.1 \
+            --entrypoint nginx fileguard-console:ci -t 2>&1)
           status=$?
           printf '%s\n' "$out"
           if [ $status -ne 0 ]; then
@@ -91,8 +92,10 @@ jobs:
       - name: "Console image: serves its health check"
         run: |
           set -euo pipefail
+          # nginx resolves its upstreams at startup, so the compose service names must exist here.
           docker run -d --name console --read-only --tmpfs /tmp --cap-drop ALL \
-            --security-opt no-new-privileges:true -p 8080:8080 fileguard-console:ci
+            --security-opt no-new-privileges:true --add-host agent-api:127.0.0.1 --add-host backend:127.0.0.1 \
+            -p 8080:8080 fileguard-console:ci
           ready=no
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8080/frontend-health >/dev/null 2>&1; then ready=yes; break; fi
