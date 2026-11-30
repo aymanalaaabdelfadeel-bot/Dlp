@@ -12,6 +12,11 @@ from . import audit, db, directory
 def create_app(config=None):
     app = Flask(__name__)
     prod = os.environ.get("FC_ENV") == "production"
+    # One name for the directory service password. The Windows installer and older installs wrote
+    # LDAP_PASSWORD; every AD code path now reads FC_LDAP_PASSWORD, so the old name is mapped once here
+    # instead of two code paths disagreeing about which secret they use.
+    if not os.environ.get("FC_LDAP_PASSWORD") and os.environ.get("LDAP_PASSWORD"):
+        os.environ["FC_LDAP_PASSWORD"] = os.environ["LDAP_PASSWORD"]
     app.config.update(
         SECRET_KEY=os.environ.get("SECRET_KEY", "dev-only-change-me"),
         DATABASE_URL=os.environ.get("DATABASE_URL", "sqlite:///file_control.db"),

@@ -78,5 +78,6 @@ def from_env():
     uri = os.environ.get("LDAP_URI")
     if not uri:
         return MockDirectory()
-    return LdapDirectory(uri, os.environ["LDAP_BIND_DN"], os.environ["LDAP_PASSWORD"],
+    return LdapDirectory(uri, os.environ["LDAP_BIND_DN"],
+                         os.environ.get("FC_LDAP_PASSWORD") or os.environ.get("LDAP_PASSWORD", ""),
                          os.environ["LDAP_BASE_DN"], os.environ["AD_GROUP_BASE"])

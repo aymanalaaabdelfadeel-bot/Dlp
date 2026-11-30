@@ -1,7 +1,9 @@
 """Active Directory sign-in over LDAPS: mapped roles, local break-glass, nothing secret in the log."""
 
+import os
+
 import pytest
-from app import ad_auth, audit, db
+from app import ad_auth, audit, db, directory
 from werkzeug.security import generate_password_hash
 
 PASSWORD = 'TestPassword123!'
@@ -301,3 +303,30 @@ def test_each_transport_opens_the_connection_it_promises(app, client, fake_ldap3
     assert fake_ldap3.servers[-1].use_ssl is False
     assert fake_ldap3.servers[-1].tls is None
     assert fake_ldap3.connections[-1].auto_bind is True
+
+
+def test_every_directory_path_reads_the_same_secret(monkeypatch):
+    """F-02: the installer wrote LDAP_PASSWORD while sign-in and account disable read FC_LDAP_PASSWORD.
+
+    One name is canonical now, and the old name is mapped once at startup so an install that was
+    configured before the change keeps signing in instead of silently binding with an empty password.
+    """
+    monkeypatch.delenv('FC_LDAP_PASSWORD', raising=False)
+    monkeypatch.setenv('LDAP_PASSWORD', 'legacy-secret')
+    from app import create_app
+    create_app({'TESTING': True, 'SECRET_KEY': 'x'})
+    assert os.environ['FC_LDAP_PASSWORD'] == 'legacy-secret'
+    assert ad_auth.service_password() == 'legacy-secret'
+    # Group writes go through the adapter, and it must resolve the same secret.
+    monkeypatch.setenv('LDAP_URI', 'ldaps://dc01.hospital.local:636')
+    monkeypatch.setenv('LDAP_BIND_DN', 'CN=svc-fileguard,OU=Service,DC=hospital,DC=local')
+    monkeypatch.setenv('LDAP_BASE_DN', 'DC=hospital,DC=local')
+    monkeypatch.setenv('AD_GROUP_BASE', 'OU=Groups,DC=hospital,DC=local')
+    adapter = directory.from_env()
+    assert isinstance(adapter, directory.LdapDirectory)
+    assert adapter.password == 'legacy-secret'
+    # A new install sets the canonical name only, and everything reads it.
+    monkeypatch.setenv('FC_LDAP_PASSWORD', 'new-secret')
+    assert ad_auth.service_password() == 'new-secret'
+    assert directory.from_env().password == 'new-secret'
+    assert ad_auth.current()['bind_password_set'] is True

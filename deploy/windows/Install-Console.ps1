@@ -105,7 +105,7 @@ $config = @{
 }
 # Preserve established directory connectivity on reinstall so the expiry worker can still revoke grants.
 if ($old) {
-  foreach ($name in @('ENABLE_DIRECTORY_WRITES','LDAP_URI','LDAP_BIND_DN','LDAP_PASSWORD','LDAP_BASE_DN','AD_GROUP_BASE','LDAP_CA_CERT_FILE','ENROLLMENT_ENABLED','STAFF_REQUESTS_ENABLED')) {
+  foreach ($name in @('ENABLE_DIRECTORY_WRITES','LDAP_URI','LDAP_BIND_DN','FC_LDAP_PASSWORD','LDAP_PASSWORD','LDAP_BASE_DN','AD_GROUP_BASE','LDAP_CA_CERT_FILE','ENROLLMENT_ENABLED','STAFF_REQUESTS_ENABLED')) {
     if ($old.PSObject.Properties.Name -contains $name) { $config[$name] = [string]$old.$name }
   }
 }
@@ -119,6 +119,8 @@ if ($EnableDirectoryApprovals) {
   $credential = Get-Credential -UserName $LdapBindDn -Message 'Delegated AD group-membership account (not Domain Admin)'
   if (-not $credential) { throw 'No AD credential supplied.' }
   $config.ENABLE_DIRECTORY_WRITES='1'; $config.LDAP_URI=$LdapUri; $config.LDAP_BIND_DN=$LdapBindDn
+  $config.FC_LDAP_PASSWORD=$credential.GetNetworkCredential().Password
+  # Older builds read LDAP_PASSWORD; keep writing it so a rollback still signs in.
   $config.LDAP_PASSWORD=$credential.GetNetworkCredential().Password
   $config.LDAP_BASE_DN=$LdapBaseDn; $config.AD_GROUP_BASE=$AdGroupBase
   if ($LdapCaCertificate) {

@@ -26,6 +26,16 @@ MAX_GROUPS = 50
 _DN = re.compile(r"[A-Za-z0-9 _.,=+@-]{3,400}")
 
 
+def service_password():
+    """The directory service account password, from the one name every AD path reads.
+
+    FC_LDAP_PASSWORD is canonical. Older installs and the Windows installer wrote LDAP_PASSWORD, so
+    it is still honoured; create_app maps it once at startup, and this keeps a direct import working
+    in a script or a test that never went through create_app.
+    """
+    return os.environ.get("FC_LDAP_PASSWORD") or os.environ.get("LDAP_PASSWORD", "")
+
+
 def _row():
     row = db.q("SELECT * FROM ad_settings WHERE id=1", one=True)
     if row:
@@ -56,7 +66,7 @@ def current():
         "ca_cert_file": row["ca_cert_file"],
         "group_map": groups,
         "plaintext_acknowledged": bool(row["plaintext_acknowledged"]),
-        "bind_password_set": bool(os.environ.get("FC_LDAP_PASSWORD")),
+        "bind_password_set": bool(service_password()),
         "updated_at": row["updated_at"],
         "updated_by": row["updated_by"],
     }
@@ -199,7 +209,7 @@ def _lookup(settings, username, password):
         tls=tls, get_info=ALL, connect_timeout=8,
     )
     service = Connection(
-        server, user=settings["bind_dn"], password=os.environ.get("FC_LDAP_PASSWORD", ""),
+        server, user=settings["bind_dn"], password=service_password(),
         auto_bind=auto_bind, read_only=True, receive_timeout=8,
     )
     try:
@@ -246,7 +256,7 @@ def _snapshot(settings):
         tls=tls, get_info=ALL, connect_timeout=8,
     )
     service = Connection(
-        server, user=settings["bind_dn"], password=os.environ.get("FC_LDAP_PASSWORD", ""),
+        server, user=settings["bind_dn"], password=service_password(),
         auto_bind=auto_bind, read_only=True, receive_timeout=15,
     )
     users, groups = [], []
@@ -302,7 +312,7 @@ def _set_enabled(settings, username, enabled):
         tls=tls, get_info=ALL, connect_timeout=8,
     )
     service = Connection(
-        server, user=settings["bind_dn"], password=os.environ.get("FC_LDAP_PASSWORD", ""),
+        server, user=settings["bind_dn"], password=service_password(),
         auto_bind=auto_bind, read_only=False, receive_timeout=8,
     )
     try:

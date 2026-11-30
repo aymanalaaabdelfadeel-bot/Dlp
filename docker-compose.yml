@@ -16,6 +16,7 @@ x-runtime: &runtime
   HOSPITAL_SHARE_PATH: ${HOSPITAL_SHARE_PATH:-}
   # Offline alert mail: the password is an environment secret, never a database row.
   FC_SMTP_PASSWORD: ${FC_SMTP_PASSWORD:-}
+  FC_LDAP_PASSWORD: ${FC_LDAP_PASSWORD:-}
 services:
   database:
     image: ${MYSQL_IMAGE:-mysql:8.4}
