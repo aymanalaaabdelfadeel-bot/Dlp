@@ -2798,6 +2798,188 @@ function SensitivePanel() {
   );
 }
 
+/** The weekly note to hospital management: plain words, counts only. */
+function ManagementPanel() {
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({
+    enabled: false,
+    weekday: 0,
+    hour: 8,
+    recipients_text: "",
+  });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/management");
+      setData(result);
+      setForm({
+        enabled: result.settings.enabled,
+        weekday: result.settings.weekday,
+        hour: result.settings.hour,
+        recipients_text: (result.settings.recipients || []).join("\n"),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/management", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: form.enabled,
+          weekday: Number(form.weekday),
+          hour: Number(form.hour),
+          recipients: String(form.recipients_text)
+            .split("\n")
+            .map((line: string) => line.trim())
+            .filter(Boolean),
+        }),
+      });
+      setNotice("Management summary settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendNow() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/management/send", { method: "POST", body: JSON.stringify({}) });
+      setNotice("The summary was sent to the management recipients.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Management summary</h2>
+          <p>
+            One plain-language page a week for the hospital's directors: how many records were
+            protected, what was brought back, what IT handled, and whether anything is waiting. Counts
+            only - it names no patient, no file and no account, and it goes to its own list, not the IT
+            alert list.
+          </p>
+        </div>
+        <Mail size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>Send the management summary every week</span>
+        </label>
+        <div className="inline-row">
+          <label>
+            <span>Day</span>
+            <select
+              value={form.weekday}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, weekday: e.target.value })}
+            >
+              {days.map((day, index) => (
+                <option key={day} value={index}>
+                  {day}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Hour (server time, 0-23)</span>
+            <input
+              type="number"
+              min={0}
+              max={23}
+              value={form.hour}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, hour: e.target.value })}
+            />
+          </label>
+        </div>
+        <label>
+          <span>Recipients, one email address per line</span>
+          <textarea
+            rows={3}
+            placeholder="medical.director@hospital.example"
+            value={form.recipients_text}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, recipients_text: e.target.value })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              Save management summary settings
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={sendNow}>
+              <Send size={15} />
+              Send it now
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={load}>
+              <RefreshCw size={15} />
+              Reload
+            </button>
+          </div>
+        )}
+      </form>
+      {data?.body && (
+        <div style={{ marginTop: 12 }}>
+          <h3 style={{ marginBottom: 6 }}>What the next note will say</h3>
+          <pre className="report-preview">{data.body}</pre>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Two-factor authentication: your own code, and the rollout across accounts. */
 function TwoFactorPanel({ session }: { session: any }) {
   const [data, setData] = useState<any>(null);
@@ -4375,6 +4557,8 @@ export default function Settings({ session }: { session: any }) {
       <BaselinePanel />
 
       <TwoFactorPanel session={session} />
+
+      <ManagementPanel />
 
       <CanaryPanel />
 
