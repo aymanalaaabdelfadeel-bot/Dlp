@@ -212,8 +212,12 @@ def _email(settings, response, reasons):
     return "email sent"
 
 
-def respond(alert_id, device, account, trigger_file, files, events, now=None):
-    """The automatic response to one confirmed burst. Returns the recorded response or a skip note."""
+def respond(alert_id, device, account, trigger_file, files, events, now=None, reason=None):
+    """The automatic response to one confirmed burst, or to one high-confidence signal.
+
+    Returns the recorded response or a skip note. `reason` replaces the burst wording for a signal
+    that stands on its own: a deleted shadow copy is not a count of files.
+    """
     settings = current()
     if not settings["auto_respond"]:
         audit.log("response", "response.skipped", device, "automatic response is off")
@@ -223,10 +227,14 @@ def respond(alert_id, device, account, trigger_file, files, events, now=None):
         audit.log("response", "response.skipped", device, f"{account}: {blocked}")
         return {"skipped": blocked}
 
-    reasons = [
-        f"{files} files touched in the detection window on {device} ({events} events)",
-        f"the busiest account on that machine was {account}",
-    ]
+    reasons = (
+        [reason]
+        if reason
+        else [
+            f"{files} files touched in the detection window on {device} ({events} events)",
+            f"the busiest account on that machine was {account}",
+        ]
+    )
     if trigger_file:
         reasons.append(f"the latest file it touched was {trigger_file}")
 

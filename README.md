@@ -166,14 +166,20 @@ Settings page has a block for each:
 
 | Signal | Where it is detected | What it does |
 | --- | --- | --- |
-| Shadow copy deleted or resized | On the file server: the command line of a running `vssadmin`/`wmic` delete, and the shadow copy count dropping between checks | Alerts immediately, one occurrence |
+| Shadow copy deleted or resized | On the file server: the command line of a running `vssadmin`/`wmic` delete (with the account that ran it), and the shadow copy count dropping between checks | Alerts immediately; enters the full response chain when the account is known, otherwise alerts only |
 | File renamed to a known ransomware extension | On the console, from the paths the agent already reports | Alerts immediately, one file |
 | Content turned random (entropy) | On the file server, on a sample of changed files | Adds confidence to a burst, never alerts alone |
 | A listed process name doing the writes | On the console, from the process the agent already reports | Adds confidence to a burst, never alerts alone |
 
 The two lists (extensions, process names) and the entropy threshold are editable. A high-confidence
 signal goes out the same way a burst does: console, email, audit trail (`signal.detected`), and the
-response chain when the account is known. The same file is not emailed twice within the hour.
+full response chain when the account is known - the same session cut and directory disable, under the
+same allowlists, the same backup window and the same off switches. The agent takes the account from
+the process that ran the command (`Win32_Process` + `GetOwner`, which reports `DOMAIN\user` on Server
+2012 and later), so attribution is available whenever the deletion went through a process the agent
+can see. A deletion through a renamed binary or the API leaves no account on that route, and the
+shadow copy count still catches it, but the signal then alerts without acting on anyone - and says so
+in the alert text. The same file is not emailed twice within the hour.
 
 Two limits, stated rather than hidden: entropy is measured on a sample, so it catches bulk encryption
 and not a careful attacker working slowly; and a process name can be copied by any attacker, which is

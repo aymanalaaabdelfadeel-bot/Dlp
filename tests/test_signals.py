@@ -1,5 +1,5 @@
 import pytest
-from app import db, signals
+from app import audit, db, signals
 
 
 def mail_ready():
@@ -97,3 +97,57 @@ def test_the_lists_are_validated(app):
         assert saved['extension_list'] == ['.locky', '.basta']
         assert saved['process_list'] == ['vssadmin.exe']
         assert saved['entropy_threshold'] == 7.2
+
+
+def test_a_shadow_copy_signal_with_an_account_enters_the_response_chain(app):
+    with app.app_context():
+        db.q("INSERT INTO devices (hostname,api_key_hash,created_at,last_seen) VALUES (?,?,?,?)",
+             ('HOSP-FILESRV01', 'x' * 64, audit.now(), audit.now()))
+        from app import response
+        response.save({'auto_respond': True, 'cut_smb': True, 'disable_ad': True,
+                       'allow_accounts': '', 'allow_machines': '', 'backup_window_enabled': False,
+                       'backup_start_hour': 20, 'backup_end_hour': 6}, 'admin')
+        app.config['ENABLE_REMOTE_COMMANDS'] = True
+        result = signals.record(
+            'HOSP-FILESRV01',
+            {'kind': 'shadow_copy_delete', 'account': 'NILEHOPE\\ahmed',
+             'detail': 'command running: vssadmin delete shadows /all /quiet'},
+        )
+        assert result['alerted'] is True
+        assert 'response started' in result['response']
+        row = db.q("SELECT * FROM security_responses ORDER BY id DESC", one=True)
+        assert row and row['account'] == 'NILEHOPE\\ahmed'
+        assert db.q("SELECT COUNT(*) AS c FROM device_commands WHERE command='cut_smb_user'",
+                    one=True)['c'] == 1
+
+
+def test_a_shadow_copy_signal_without_an_account_only_alerts(app):
+    with app.app_context():
+        result = signals.record(
+            'HOSP-FILESRV01',
+            {'kind': 'shadow_copy_delete', 'detail': 'shadow copy count dropped from 4 to 0'},
+        )
+        assert result['alerted'] is True
+        assert 'no account attributed' in result['response']
+        assert db.q("SELECT COUNT(*) AS c FROM security_responses", one=True)['c'] == 0
+        assert db.q("SELECT COUNT(*) AS c FROM device_commands", one=True)['c'] == 0
+
+
+def test_an_allowlisted_account_is_never_cut_by_a_signal(app):
+    with app.app_context():
+        signals.save({'shadow_copy': True, 'entropy': True, 'extensions': True, 'processes': True,
+                      'entropy_threshold': 7.5}, 'admin')
+        from app import response
+        response.save({'auto_respond': True, 'cut_smb': True, 'disable_ad': True,
+                       'allow_accounts': 'svc-veeam', 'allow_machines': '', 'backup_window_enabled': False,
+                       'backup_start_hour': 20, 'backup_end_hour': 6}, 'admin')
+        db.q("INSERT INTO devices (hostname,api_key_hash,created_at,last_seen) VALUES (?,?,?,?)",
+             ('HOSP-FILESRV01', 'y' * 64, audit.now(), audit.now()))
+        app.config['ENABLE_REMOTE_COMMANDS'] = True
+        result = signals.record(
+            'HOSP-FILESRV01',
+            {'kind': 'shadow_copy_delete', 'account': 'NILEHOPE\\svc-veeam', 'detail': 'vssadmin delete'},
+        )
+        assert result['alerted'] is True
+        assert 'not run' in result['response']
+        assert db.q("SELECT COUNT(*) AS c FROM device_commands", one=True)['c'] == 0

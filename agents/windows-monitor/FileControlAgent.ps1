@@ -140,10 +140,11 @@ function Parse-Utc($value) {
   } catch { return $null }
 }
 
-function Send-Signal($kind, $detail, $file) {
-  # One signal at a time: the console decides whether it is high confidence or only weight.
+function Send-Signal($kind, $detail, $file, $account = '') {
+  # One signal at a time: the console decides whether it is high confidence or only weight, and a
+  # signal that names an account enters the automatic response chain.
   try {
-    Send '/api/agent/signal' @{ kind=$kind; detail=$detail; file=$file } | Out-Null
+    Send '/api/agent/signal' @{ kind=$kind; detail=$detail; file=$file; account=$account } | Out-Null
     Write-AgentLog "signal sent: $kind - $detail"
   } catch {
     Write-AgentLog "signal failed ($kind): $($_.Exception.Message)"
@@ -163,7 +164,16 @@ function Check-ShadowCopies {
       )
     } | Select-Object -First 1
     if ($hit) {
-      Send-Signal 'shadow_copy_delete' ("command running: " + $hit.CommandLine) $null
+      # Who ran it: Win32_Process + GetOwner gives DOMAIN\user on Server 2012 and later, including
+      # 2019/2022. Without an owner the console still alerts, it just cannot cut or disable anyone.
+      $owner = ''
+      try {
+        $identity = Invoke-CimMethod -InputObject $hit -MethodName GetOwner -ErrorAction Stop
+        if ($identity.ReturnValue -eq 0 -and $identity.User) {
+          $owner = if ($identity.Domain) { "$($identity.Domain)\$($identity.User)" } else { [string]$identity.User }
+        }
+      } catch { Write-AgentLog "shadow copy owner lookup failed: $($_.Exception.Message)" }
+      Send-Signal 'shadow_copy_delete' ("command running: " + $hit.CommandLine) $null $owner
       return
     }
   } catch { Write-AgentLog "shadow copy command check failed: $($_.Exception.Message)" }

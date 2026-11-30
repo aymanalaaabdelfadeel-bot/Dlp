@@ -16,7 +16,7 @@ Two confidence classes:
 Everything here is a signal about files, never proof of intent; the wording says so.
 """
 
-from . import alerts, audit, db
+from . import alerts, audit, db, response
 
 HIGH = ("shadow_copy_delete", "ransomware_extension")
 WEIGHT = ("entropy", "suspicious_process")
@@ -277,6 +277,30 @@ def record(device, payload, sender=None, source="agent"):
         db.q("UPDATE signal_events SET alert_id=? WHERE id=?", (alert_id, row_id))
         audit.log("alerting", "signal.detected", device, f"{kind}: {detail} ({notified})")
     result.update({"alerted": True, "alert_id": alert_id})
+
+    # A signal that names the account goes into the same response chain a burst does: the session
+    # cut and the directory disable, under the same allowlists and the same off switches. A signal
+    # with no attributable account cannot act on anyone, so it stays an alert and says why.
+    acted = ""
+    if account:
+        outcome = response.respond(
+            alert_id,
+            device,
+            account,
+            file_path,
+            1,
+            1,
+            reason=f"a {kind.replace('_', ' ')} signal on {device} from account {account}",
+        )
+        if outcome.get("skipped"):
+            acted = f"; response not run: {outcome['skipped']}"
+        else:
+            acted = "; response started"
+    else:
+        acted = "; no account attributed, so no response ran"
+    with db.transaction():
+        db.q("UPDATE security_alerts SET detail=? WHERE id=?", (detail + acted, alert_id))
+    result["response"] = acted.strip("; ")
     return result
 
 
