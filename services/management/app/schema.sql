@@ -249,3 +249,17 @@ CREATE TABLE IF NOT EXISTS offsite_settings (
   key_file VARCHAR(400) NOT NULL DEFAULT '', interval_minutes INTEGER NOT NULL DEFAULT 60,
   max_files_per_run INTEGER NOT NULL DEFAULT 2000, verify_everything INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS restore_settings (
+  id {PK}, enabled INTEGER NOT NULL DEFAULT 0, window_days INTEGER NOT NULL DEFAULT 30,
+  daily_files INTEGER NOT NULL DEFAULT 20, approval_over INTEGER NOT NULL DEFAULT 20,
+  folder VARCHAR(120) NOT NULL DEFAULT 'Restored',
+  updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS restore_scopes (
+  id {PK}, account VARCHAR(64) NOT NULL, prefix VARCHAR(400) NOT NULL, added_at VARCHAR(40) NOT NULL,
+  added_by VARCHAR(64) NOT NULL DEFAULT '', UNIQUE(account,prefix));
+CREATE TABLE IF NOT EXISTS restore_requests (
+  id {PK}, requested_by VARCHAR(64) NOT NULL, device_id INTEGER NOT NULL,
+  relative_path VARCHAR(4000) NOT NULL, destination VARCHAR(4000) NOT NULL,
+  status VARCHAR(24) NOT NULL DEFAULT 'pending', created_at VARCHAR(40) NOT NULL,
+  decided_by VARCHAR(64), decided_at VARCHAR(40), completed_at VARCHAR(40),
+  message TEXT NOT NULL DEFAULT '');

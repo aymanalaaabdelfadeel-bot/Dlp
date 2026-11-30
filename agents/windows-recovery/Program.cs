@@ -196,6 +196,21 @@ sealed class Reporter : IDisposable
                 }
                 if (grants.Count > 0) engine.QueueApprovedPurges(grants);
             }
+            // A person asked on the console for one of their own deleted files back: the request rides
+            // the same heartbeat, and this host performs it. The console never connects in.
+            if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("restore_requests", out var restores) && restores.ValueKind == JsonValueKind.Array)
+            {
+                var wanted = new List<RestoreRequest>();
+                foreach (var item in restores.EnumerateArray())
+                {
+                    string? id = item.TryGetProperty("id", out var i) && i.TryGetInt32(out var number) ? number.ToString(CultureInfo.InvariantCulture) : null;
+                    string? path = item.TryGetProperty("relativePath", out var p) ? p.GetString() : null;
+                    string? destination = item.TryGetProperty("destination", out var d) ? d.GetString() : null;
+                    if (id is not null && !string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(destination))
+                        wanted.Add(new RestoreRequest(id!, path!, destination!));
+                }
+                if (wanted.Count > 0) engine.QueueRestoreRequests(wanted);
+            }
             // The console also owns where the off-site copy goes: he changes the destination from the
             // Settings page, so the worker takes it from the same heartbeat. The key stays on this host.
             if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("offsite", out var offsiteReply))
@@ -221,6 +236,24 @@ sealed class Reporter : IDisposable
         {
             int delivered = await OutboxFlusher.FlushAsync(http, options.StateRoot, cancel);
             if (delivered < OutboxFlusher.MaxBatchSize) break;
+        }
+        // What became of each self-service restore goes back to the console that queued it.
+        foreach (var outcome in engine.DrainRestoreResults())
+        {
+            try
+            {
+                using var response = await http.PostAsJsonAsync("api/agent/restore-result", new
+                {
+                    request_id = int.Parse(outcome.Id, CultureInfo.InvariantCulture),
+                    status = outcome.Status, message = outcome.Message
+                }, cancel);
+                if (!response.IsSuccessStatusCode)
+                    logger.LogWarning("Restore request {Id} result was not recorded: HTTP {Status}", outcome.Id, (int)response.StatusCode);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or FormatException)
+            {
+                logger.LogWarning("Restore request {Id} result could not be delivered: {Reason}", outcome.Id, e.Message);
+            }
         }
     }
     private static List<string> Extensions(JsonElement settings, string name)

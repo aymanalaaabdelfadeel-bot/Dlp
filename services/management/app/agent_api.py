@@ -221,9 +221,23 @@ def heartbeat(dev):
     if reported_version is not None:
         record_applied(dev["id"], reported_version)
     from .offsite import for_agent as offsite_for_agent
+    from .selfrestore import pending_for_device
 
     return jsonify(ok=True, command=pending_cmd, approved_purges=approved, settings=for_agent(),
-                   offsite=offsite_for_agent())
+                   offsite=offsite_for_agent(), restore_requests=pending_for_device(dev["id"]))
+
+
+@api.post("/restore-result")
+@agent_required
+def restore_result(dev):
+    """The file server reports what happened to one self-service restore."""
+    from .selfrestore import record_result
+
+    b = _body()
+    request_id = b.get("request_id")
+    if type(request_id) is not int or request_id < 1:
+        raise ValueError("A restore result needs the request ID it belongs to.")
+    return jsonify(record_result(request_id, str(b.get("status", "")), str(b.get("message", "")), dev["id"]))
 
 
 @api.post("/command-result")

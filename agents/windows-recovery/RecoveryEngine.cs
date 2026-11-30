@@ -51,6 +51,12 @@ internal sealed class PolicySkipException : Exception
 /// <summary>A console-approved delete for one path. The console never deletes files; the agent stops protecting this one.</summary>
 public sealed record PurgeGrant(string Id, string Path, DateTime ExpiresUtc);
 
+/// <summary>A restore a person asked for on the console, to be performed here and nowhere else.</summary>
+public sealed record RestoreRequest(string Id, string RelativePath, string Destination);
+
+/// <summary>What became of one request, reported back to the console that queued it.</summary>
+public sealed record RestoreOutcome(string Id, string Status, string Message);
+
 /// <summary>Lab content recovery. Never claims pre-delete blocking or complete NTFS metadata recovery.</summary>
 public sealed class RecoveryEngine : IDisposable
 {
@@ -76,6 +82,10 @@ public sealed class RecoveryEngine : IDisposable
     private readonly Dictionary<string, PurgeGrant> purges = new(StringComparer.Ordinal);
     private readonly object purgeLock = new();
     private readonly List<PurgeGrant> incomingPurges = [];
+    private readonly object restoreLock = new();
+    private readonly List<RestoreRequest> incomingRestores = [];
+    private readonly HashSet<string> appliedRestores = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RestoreOutcome> restoreResults = new(StringComparer.Ordinal);
     private bool purgesDirty;
     public string Status { get; private set; } = "starting";
     /// <summary>Last off-site copy result, shown beside the agent status so a failing copy is never invisible.</summary>
@@ -255,6 +265,83 @@ public sealed class RecoveryEngine : IDisposable
         Console.WriteLine($"{item.Ts} {kind}: {relative} — {message}");
     }
 
+    /// <summary>A self-service restore arrives on the same heartbeat and is applied on the scan thread only.</summary>
+    public void QueueRestoreRequests(IEnumerable<RestoreRequest> requests)
+    {
+        lock (restoreLock) incomingRestores.AddRange(requests);
+    }
+
+    /// <summary>Results for the console. Drained once per heartbeat, so each one is reported once.</summary>
+    public List<RestoreOutcome> DrainRestoreResults()
+    {
+        lock (restoreLock)
+        {
+            var drained = restoreResults.Values.OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
+            restoreResults.Clear();
+            return drained;
+        }
+    }
+
+    private void ApplyQueuedRestores()
+    {
+        List<RestoreRequest> batch;
+        lock (restoreLock)
+        {
+            if (incomingRestores.Count == 0) return;
+            batch = [.. incomingRestores]; incomingRestores.Clear();
+        }
+        foreach (var request in batch)
+        {
+            // A request resent on the next heartbeat before this one reported back is applied once.
+            if (string.IsNullOrWhiteSpace(request.Id) || !appliedRestores.Add(request.Id)) continue;
+            var outcome = RestoreOne(request);
+            lock (restoreLock) restoreResults[request.Id] = outcome;
+        }
+    }
+
+    /// <summary>Copy the newest stored version to the path the console named. Never over an existing file.</summary>
+    private RestoreOutcome RestoreOne(RestoreRequest request)
+    {
+        try
+        {
+            string relative = request.RelativePath.Replace('\\', '/').Trim().Trim('/');
+            string target = request.Destination.Replace('\\', '/').Trim().Trim('/');
+            if (!histories.TryGetValue(relative, out var history) || history.Versions.Count == 0)
+                return new RestoreOutcome(request.Id, "failed", "This server holds no stored version of that file.");
+            if (target.Length == 0)
+                return new RestoreOutcome(request.Id, "failed", "The request named no destination.");
+            var version = history.Versions[^1];
+            var source = Blob(version);
+            var destination = SafePath(target);
+            if (File.Exists(Native(destination)) || Directory.Exists(Native(destination)))
+                return new RestoreOutcome(request.Id, "failed", "The destination already exists; nothing was overwritten.");
+            if (!File.Exists(Native(source)) || Hash(source) != version.Sha256)
+                return new RestoreOutcome(request.Id, "failed", "The stored copy is missing or its SHA-256 is invalid.");
+            var folder = Path.GetDirectoryName(destination)!;
+            Directory.CreateDirectory(Native(folder));
+            var temp = Path.Combine(folder, ".fileguard-restore-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                RejectLinks(temp);
+                using (var input = new FileStream(Native(source), FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var output = new FileStream(Native(temp), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                { input.CopyTo(output); output.Flush(true); }
+                if (Hash(temp) != version.Sha256) return new RestoreOutcome(request.Id, "failed", "The restore copy failed its integrity check.");
+                File.SetLastWriteTimeUtc(Native(temp), version.ModifiedUtc);
+                try { File.Move(Native(temp), Native(destination), false); }
+                catch (IOException) { return new RestoreOutcome(request.Id, "failed", "A same-name file appeared during the restore; nothing was overwritten."); }
+                if (Hash(destination) != version.Sha256) return new RestoreOutcome(request.Id, "failed", "The restored file could not be verified.");
+                Emit("restored", target, version, "Self-service restore of " + relative + ", verified by SHA-256. Post-delete recovery, not prevention.");
+                return new RestoreOutcome(request.Id, "done", "Restored to " + target + " and verified.");
+            }
+            finally { if (File.Exists(Native(temp))) File.Delete(Native(temp)); }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            return new RestoreOutcome(request.Id, "failed", "The restore did not run: " + e.Message);
+        }
+    }
+
     /// <summary>Console-approved deletes arrive on the agent heartbeat; they are applied on the scan thread only.</summary>
     public void QueueApprovedPurges(IEnumerable<PurgeGrant> grants)
     {
@@ -311,6 +398,7 @@ public sealed class RecoveryEngine : IDisposable
                 if (!Directory.Exists(Native(directory))) throw new IOException("A configured directory is unavailable; recovery is paused.");
             }
             ApplyQueuedPurges();
+            ApplyQueuedRestores();
             var suppressed = ActivePurgePaths();
             // A complete traversal is required before any absent file can be called deleted.
             var knownBefore = new HashSet<string>(histories.Keys, histories.Comparer);

@@ -322,6 +322,63 @@ def recovery_purge_revoke(grant_key):
     return revoke_purge(grant_key, session["admin"])
 
 
+@console.get("/restore")
+@authenticated
+def restore_mine():
+    from .selfrestore import mine
+
+    return jsonify(mine(session.get("admin")))
+
+
+@console.post("/restore")
+@authenticated
+def restore_request():
+    from .selfrestore import request_restore
+
+    data = body()
+    return jsonify(request_restore(session.get("admin"), data.get("paths"), session.get("admin"))), 201
+
+
+@console.get("/restore/settings")
+@requires("approver")
+def restore_settings_get():
+    from .selfrestore import scope_list, settings
+
+    return jsonify(settings=settings(), scopes=scope_list())
+
+
+@console.post("/restore/settings")
+@requires("approver")
+def restore_settings_save():
+    from .selfrestore import save_settings, scope_list, set_scopes
+
+    data = body()
+    saved = save_settings(data, session.get("admin"))
+    if isinstance(data.get("scopes"), dict):
+        for account, prefixes in data["scopes"].items():
+            set_scopes(account, prefixes, session.get("admin"))
+    return jsonify(settings=saved, scopes=scope_list())
+
+
+@console.get("/restore/requests")
+@requires("approver")
+def restore_request_list():
+    from .selfrestore import listing
+
+    status = request.args.get("status") or None
+    return jsonify(items=listing(status))
+
+
+@console.post("/restore/requests/<int:request_id>/<action>")
+@requires("approver")
+def restore_request_decide(request_id, action):
+    from .selfrestore import decide
+
+    if action not in ("approve", "reject"):
+        return jsonify(error="Unknown decision."), 404
+    return jsonify(decide(request_id, action == "approve", session.get("admin")))
+
+
 @console.get("/uploads")
 @authenticated
 def upload_list():
