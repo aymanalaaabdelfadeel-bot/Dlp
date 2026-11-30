@@ -400,7 +400,7 @@ AR_MONTH_NAMES = {
 }
 
 
-def _ar_date(value):
+def ar_date(value):
     """`2026-11-23` as `23 نوفمبر 2026`.
 
     A plain ISO date inside an Arabic line gets reordered by the text direction, so the reader can
@@ -421,7 +421,7 @@ def body_ar(data):
     """
     console = current_app.config.get("PUBLIC_CONSOLE_URL", "")
     lines = [
-        f"تقرير FileGuard الأسبوعي، من {_ar_date(data['start'])} إلى {_ar_date(data['end'])}",
+        f"تقرير FileGuard الأسبوعي، من {ar_date(data['start'])} إلى {ar_date(data['end'])}",
         "",
         "ما تم حمايته",
         f"  نسخ محفوظة من الملفات المتغيّرة أو المحذوفة: {data['protected_versions']}",
@@ -639,7 +639,7 @@ def send(sender=None, force=False, actor="reporting", now=None):
     start, end = data["start"], data["end"]
     language = settings.get("language", "en") if hasattr(settings, "get") else settings["language"]
     subject = (
-        f"تقرير FileGuard الأسبوعي، من {_ar_date(start)} إلى {_ar_date(end)}"
+        f"تقرير FileGuard الأسبوعي، من {ar_date(start)} إلى {ar_date(end)}"
         if language == "ar"
         else f"[FileGuard] Weekly report {start} to {end}"
     )

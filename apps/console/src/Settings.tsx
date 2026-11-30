@@ -3694,6 +3694,7 @@ function DigestPanel() {
   const [state, setState] = useState<any>(null);
   const [summary, setSummary] = useState<any>(null);
   const [preview, setPreview] = useState("");
+  const [previewAr, setPreviewAr] = useState("");
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
@@ -3704,6 +3705,7 @@ function DigestPanel() {
       setState(value.settings);
       setSummary(value.summary);
       setPreview(value.preview || "");
+      setPreviewAr(value.preview_ar || "");
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -3725,6 +3727,7 @@ function DigestPanel() {
             enabled: state?.enabled,
             hour: state?.hour,
             timezone: state?.timezone,
+            language: state?.language || "en",
             ...values,
           }),
         }),
@@ -3808,6 +3811,19 @@ function DigestPanel() {
             onBlur={(e) => void save({ timezone: e.target.value })}
           />
         </label>
+        <label>
+          {t("Language of the note")}
+          <select
+            value={state?.language || "en"}
+            onChange={(e) => void save({ language: e.target.value })}
+          >
+            {REPORT_LANGUAGES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {t(label)}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="form-actions">
           <button className="btn save-digest" disabled={busy}>
             <Save size={15} /> {t("Save morning note settings")}
@@ -3831,6 +3847,12 @@ function DigestPanel() {
             {summary.last_sent_date ? ` · ${t("last sent")}: ${summary.last_sent_date}` : ""}
           </p>
           <pre className="digest-text">{preview}</pre>
+        </div>
+      )}
+      {previewAr && (
+        <div className="report-preview" dir="rtl">
+          <h3>{t("The same note in Arabic")}</h3>
+          <pre className="digest-text report-ar">{previewAr}</pre>
         </div>
       )}
     </section>

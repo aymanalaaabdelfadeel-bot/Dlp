@@ -189,3 +189,43 @@ def test_the_console_reads_it_and_a_viewer_cannot_change_it(app, client):
     assert "morning note" in read.json["preview"]
     assert read.json["can_edit"] is False
     assert client.post("/api/console/digest", json={"hour": 6}, headers=headers).status_code == 403
+
+
+# --- the note in Arabic -------------------------------------------------------------
+
+
+def test_the_language_defaults_to_english_and_is_validated(app):
+    assert digest.current()["language"] == "en"
+    with pytest.raises(ValueError):
+        digest.save({**digest.current(), "language": "fr"}, "admin")
+    saved = digest.save({**digest.current(), "language": "ar"}, "admin")
+    assert saved["language"] == "ar"
+
+
+def test_the_arabic_note_carries_the_same_numbers(app):
+    night_ts()
+    db.q(
+        "INSERT INTO security_alerts (ts,kind,device,detail,acknowledged_by,acknowledged_at,drill) "
+        "VALUES (?,?,?,?,?,?,0)",
+        (night_ts(), "burst", "HOSP-FILESRV01", "412 files in 60 s by NILEHOPE\\ahmed", "", ""),
+    )
+    data = digest.summary()
+    text = digest.body_ar(data)
+    assert "ملاحظة FileGuard الصباحية" in text
+    assert f"تنبيهات: {data['alert_total']}" in text
+    assert "هذه الملاحظة ملخص" in text
+
+
+def test_both_sends_english_first_then_arabic(app):
+    text = digest.body_for(digest.summary(), "both")
+    assert text.index("FileGuard morning note") < text.index("ملاحظة FileGuard الصباحية")
+
+
+def test_an_arabic_note_is_mailed_with_an_arabic_subject(app):
+    smtp()
+    digest.save({**digest.current(), "language": "ar"}, "admin")
+    mailbox = Mailbox()
+    assert digest.send(mailbox, force=True)["sent"] is True
+    message = mailbox.messages[0]
+    assert message["subject"].startswith("ملاحظة FileGuard الصباحية")
+    assert "لا شيء يحتاج إليك هذا الصباح" in message["body"] or "خلال الليل" in message["body"]

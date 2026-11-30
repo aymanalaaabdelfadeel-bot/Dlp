@@ -1673,6 +1673,7 @@ def digest_get():
         settings=digest.current(),
         summary=digest.summary(),
         preview=digest.body(digest.summary()),
+        preview_ar=digest.body_ar(digest.summary()),
         can_edit=auth.permitted(g.account["role"], "approver"),
     )
 

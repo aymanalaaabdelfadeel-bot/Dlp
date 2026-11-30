@@ -18,6 +18,7 @@ from flask import current_app
 from . import alerts, audit, db
 
 DEFAULT_HOUR = 7
+LANGUAGES = ("en", "ar", "both")
 DEFAULT_TIMEZONE = "Africa/Cairo"
 # The night starts the evening before, so an alert at 23:00 and one at 03:00 land in the same note.
 NIGHT_START_HOUR = 18
@@ -45,6 +46,7 @@ def current():
         "enabled": bool(row["enabled"]),
         "hour": int(row["hour"]),
         "timezone": row["timezone"] or DEFAULT_TIMEZONE,
+        "language": (row["language"] if "language" in row.keys() else "en") or "en",
         "last_sent_date": row["last_sent_date"],
         "updated_at": row["updated_at"],
         "updated_by": row["updated_by"],
@@ -68,7 +70,10 @@ def normalize(payload):
         ZoneInfo(zone)
     except (ZoneInfoNotFoundError, ValueError):
         raise ValueError(f"{zone} is not a time zone the server knows.") from None
-    return {"enabled": 1 if enabled else 0, "hour": hour, "timezone": zone}
+    language = str(payload.get("language") or "en").strip().lower()
+    if language not in LANGUAGES:
+        raise ValueError("The language is en, ar or both.")
+    return {"enabled": 1 if enabled else 0, "hour": hour, "timezone": zone, "language": language}
 
 
 def save(payload, actor):
@@ -76,12 +81,17 @@ def save(payload, actor):
     _row()
     with db.transaction():
         db.q(
-            "UPDATE digest_settings SET enabled=?,hour=?,timezone=?,updated_at=?,updated_by=? WHERE id=1",
-            (values["enabled"], values["hour"], values["timezone"], audit.now(), actor),
+            "UPDATE digest_settings SET enabled=?,hour=?,timezone=?,language=?,updated_at=?,"
+            "updated_by=? WHERE id=1",
+            (
+                values["enabled"], values["hour"], values["timezone"], values["language"],
+                audit.now(), actor,
+            ),
         )
         audit.log(
             actor, "digest.settings.save", "morning digest",
-            ("on" if values["enabled"] else "off") + f", {values['hour']:02d}:00 {values['timezone']}",
+            ("on" if values["enabled"] else "off")
+            + f", {values['hour']:02d}:00 {values['timezone']}, {values['language']}",
         )
     return current()
 
@@ -225,6 +235,79 @@ def body(data):
     return "\n".join(lines) + "\n"
 
 
+AR_MONTHS = (
+    "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+    "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+)
+
+
+def ar_day(value):
+    """`2026-11-30` as `30 نوفمبر 2026`, because a bare ISO date reorders inside Arabic text."""
+    try:
+        year, month, day = (int(part) for part in str(value)[:10].split("-"))
+        return f"{day} {AR_MONTHS[month - 1]} {year}"
+    except (ValueError, IndexError):
+        return str(value)
+
+
+def body_ar(data):
+    """The morning note in Arabic: the same facts, in the order the English one puts them."""
+    zone = _zone(data["timezone"])
+    lines = [f"ملاحظة FileGuard الصباحية، {ar_day(data['local_day'])}", ""]
+    quiet = not (
+        data["alert_total"] or data["restore_failed"] or data["directory"] or data["offline"]
+        or data["restore_waiting"]
+    )
+    if quiet:
+        lines += [
+            "لا شيء يحتاج إليك هذا الصباح.",
+            "  لا تنبيهات، ولا استعادات فاشلة، ولا تغييرات في الدليل، وكل الأجهزة تُرسل.",
+            f"  منذ الساعة {data['night_start_hour']:02d}:00 ليلة أمس.",
+        ]
+    else:
+        lines.append(f"خلال الليل، منذ الساعة {data['night_start_hour']:02d}:00:")
+    if data["alert_total"]:
+        lines.append(f"  تنبيهات: {data['alert_total']}، منها {data['unacknowledged']} لم يُقرّ بعد")
+        for kind, count in data["by_kind"]:
+            lines.append(f"    {kind}: {count}")
+        for alert in data["alerts"]:
+            mark = "" if (alert["acknowledged_by"] or "").strip() else "  (مفتوح)"
+            lines.append(
+                f"    {_when(alert['ts'], zone)}  {alert['device']}  {alert['detail']}{mark}"
+            )
+        if data["alert_total"] > len(data["alerts"]):
+            lines.append(f"    ... و{data['alert_total'] - len(data['alerts'])} غيرها في الكونسول")
+    if data["directory"]:
+        lines.append("  تغييرات في الدليل أنتجت تنبيهًا:")
+        for row in data["directory"]:
+            lines.append(f"    الحدث {row['event_id']}: {row['count']}")
+    if data["restore_failed"]:
+        lines.append(f"  استعادات لم تكتمل بنجاح: {data['restore_failed']}")
+    if data["restore_waiting"]:
+        lines.append(f"  طلبات استعادة في انتظار الموافقة: {data['restore_waiting']}")
+    if data["offline"]:
+        lines.append(f"  أجهزة لا تُرسل: {len(data['offline'])}")
+        for host in data["offline"][:10]:
+            lines.append(f"    {host}")
+    if not quiet:
+        lines += ["", "والباقي عمل كما ينبغي: ملفات محمية، واستعادات تم التحقق منها، وأجهزة تُرسل."]
+    lines += [
+        "",
+        f"الكونسول: {current_app.config.get('PUBLIC_CONSOLE_URL', '')}",
+        "هذه الملاحظة ملخص. الكونسول يحتفظ بتفاصيل كل سطر.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def body_for(data, language="en"):
+    """The note in the language the console asked for. 'both' sends English first, then Arabic."""
+    if language == "ar":
+        return body_ar(data)
+    if language == "both":
+        return body(data) + "\n" + "-" * 60 + "\n\n" + body_ar(data)
+    return body(data)
+
+
 def _due(settings, now=None):
     if not settings["enabled"]:
         return False
@@ -244,8 +327,13 @@ def send(sender=None, force=False, actor="digest", now=None):
     if not force and not _due(settings, now):
         return {"sent": False, "reason": "not due"}
     data = summary(settings, now)
-    subject = f"[FileGuard] Morning note {data['local_day']}"
-    text = body(data)
+    language = settings.get("language", "en")
+    subject = (
+        f"ملاحظة FileGuard الصباحية، {ar_day(data['local_day'])}"
+        if language == "ar"
+        else f"[FileGuard] Morning note {data['local_day']}"
+    )
+    text = body_for(data, language)
     try:
         if sender is None:
             alerts.deliver(mail_settings, subject, text)

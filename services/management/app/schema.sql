@@ -315,7 +315,7 @@ CREATE TABLE IF NOT EXISTS ad_watch_state (
   last_alert_at VARCHAR(40) NOT NULL DEFAULT '', error VARCHAR(300) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS digest_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 1, hour INTEGER NOT NULL DEFAULT 7,
-  timezone VARCHAR(64) NOT NULL DEFAULT 'Africa/Cairo',
+  timezone VARCHAR(64) NOT NULL DEFAULT 'Africa/Cairo', language VARCHAR(8) NOT NULL DEFAULT 'en',
   last_sent_date VARCHAR(10) NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT '', updated_by VARCHAR(64) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS ad_alert_settings (
