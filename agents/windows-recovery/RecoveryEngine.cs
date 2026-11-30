@@ -574,7 +574,7 @@ public sealed class RecoveryEngine : IDisposable
             // A size limit or an extension allowlist is configuration, not a fault: it never degrades the agent.
             Status = skipped.Count > 0 || histories.Values.Any(h => h.ProtectionSuspended is not null || h.MissingReported) ? "degraded" : "healthy";
             StatusMessage = $"{histories.Count} versioned files. Auto-restore: {options.AutoRestore}. Skipped files: {skipped.Count}. "
-                + $"Skipped by policy: {policySkips.Count}. Approved deletes active: {purges.Count}. Local lab policy; review recovery issues."
+                + $"Left out by your settings (size limit or excluded type): {policySkips.Count}. Approved deletes active: {purges.Count}. Local lab policy; review recovery issues."
                 + (offsiteNote is null ? "" : " Off-site copy: " + offsiteNote);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException)

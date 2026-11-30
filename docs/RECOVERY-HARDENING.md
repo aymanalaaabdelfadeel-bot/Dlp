@@ -38,7 +38,8 @@ Tested: 28 recovery-engine scenarios and 77 Python tests, ruff clean, console pr
 
 1. **Policy skips are not faults.** A file over `maxFileBytes`, or of a type outside `includeExtensions`, is a
    configuration skip. It is counted, it no longer sets the agent to `degraded`, and the status line reports
-   `Skipped by policy: N`. Real faults (locked, unreadable, invalid path, suspended protection) still degrade.
+   `Left out by your settings (size limit or excluded type): N`. Real faults (locked, unreadable, invalid
+   path, suspended protection) still degrade.
 2. **Skip summaries instead of one event per file.** The first pass over a media-heavy tree used to write one
    `scan_failed` event per oversized file: measured 20,000 events and about 5 s of fsynced writes for 20,000
    skipped files. Now one summary per kind is written at most every 15 minutes, carrying the total and how many

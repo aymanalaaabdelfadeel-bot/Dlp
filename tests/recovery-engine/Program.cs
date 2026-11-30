@@ -231,7 +231,7 @@ Test("an oversized sibling does not stop restoration of other deleted files", la
     File.Delete(lab.File); engine.Scan();
     Assert(File.ReadAllText(lab.File) == "important", "A deleted file must still be restored when another file is skipped.");
     Assert(engine.Status == "healthy", "A size policy must not mark the agent degraded.");
-    Assert(engine.StatusMessage.Contains("Skipped by policy: 1"), "The status must count policy skips: " + engine.StatusMessage);
+    Assert(engine.StatusMessage.Contains("Left out by your settings"), "The status must count files left out by configuration, not as a fault: " + engine.StatusMessage);
     int reported = lab.Events().Count(e => e.Kind == "scan_failed");
     Assert(reported == 1, "A policy skip is summarised once, not per file.");
     Assert(lab.Events().Single(e => e.Kind == "scan_failed").Message.StartsWith("Policy, not a fault"), "The summary must say it is policy, not a fault.");
