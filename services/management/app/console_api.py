@@ -239,15 +239,42 @@ def device_rows():
     ]
 
 
+def _awaiting_reason(path, cutoff):
+    """Why a target has no ACL review yet. The card used to say "Awaiting agent" and nothing else.
+
+    Each answer names the one thing to fix, in the order the agent has to satisfy it: a device with
+    that hostname, a device that is reporting, the file-server role that runs the review, and then
+    the wait for the first review.
+    """
+    server = str(path or "").lstrip("\\").split("\\")[0].split(".")[0].casefold()
+    device = None
+    for row in db.q("SELECT hostname,last_seen,monitoring_message FROM devices ORDER BY id"):
+        if str(row["hostname"] or "").split(".")[0].casefold() == server:
+            device = row
+            break
+    if device is None:
+        return "No agent is enrolled with this hostname, so nothing here can be reviewed."
+    if not device["last_seen"] or device["last_seen"] < cutoff:
+        return "The agent on this server is not reporting (last seen " + (device["last_seen"] or "never") + ")."
+    if "no file restrictions" in str(device["monitoring_message"] or ""):
+        return ("The agent is running as a workstation agent; the ACL review needs the file-server role. "
+                "Re-run the setup and choose File server.")
+    return "The agent is reporting as a file server; its first ACL review arrives within an hour of starting."
+
+
 def folder_rows():
     rows = []
+    cutoff = audit.since(alerts.offline_seconds())
     for row in db.q("SELECT * FROM folders ORDER BY path"):
         probe = db.q(
             "SELECT ts,result FROM probes WHERE folder=? ORDER BY id DESC LIMIT 1",
             (row["path"],),
             one=True,
         )
-        rows.append({**dict(row), "probe": dict(probe) if probe else None})
+        reason = ""
+        if probe is None and str(row["target_os"] or "") != "linux":
+            reason = _awaiting_reason(row["path"], cutoff)
+        rows.append({**dict(row), "probe": dict(probe) if probe else None, "awaiting_reason": reason})
     return rows
 
 

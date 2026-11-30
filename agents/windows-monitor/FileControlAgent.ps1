@@ -6,7 +6,11 @@ param(
   [ValidateSet('workstation','fileserver')][string]$Role = 'workstation',
   [switch]$AllowInsecureLocalhost,
   [switch]$DirectConnection,
-  [string]$StateDir=''
+  [string]$StateDir='',
+  # Optional split of where things live: settings a person edits, the agent's own state, and the log.
+  # When they are empty everything stays beside the state folder, which is what older installs do.
+  [string]$SettingsFile='',
+  [string]$LogDir=''
 )
 $ErrorActionPreference = 'Stop'
 $Server = $Server.TrimEnd('/')
@@ -25,7 +29,9 @@ $CursorFile = Join-Path $Dir 'event-record.txt'
 $CorrelationFile = Join-Path $Dir 'event-correlation.json'
 $ResultFile = Join-Path $Dir 'pending-result.json'
 $UsbFile = Join-Path $Dir 'usb-before.json'
-$LogFile = Join-Path $Dir 'agent.log'
+$LogDir = if ($LogDir) { $LogDir } else { $Dir }
+$SettingsFile = if ($SettingsFile) { $SettingsFile } else { Join-Path $Dir 'agent-config.json' }
+$LogFile = Join-Path $LogDir 'agent.log'
 $UsageStateFile = Join-Path $Dir 'usage-state.json'
 $ShadowStateFile = Join-Path $Dir 'shadow-state.json'
 $RemovableStateFile = Join-Path $Dir 'removable-state.json'
@@ -34,6 +40,8 @@ $Device = $env:COMPUTERNAME
 $script:Folders = @()
 $script:Usage = $null
 New-Item -ItemType Directory -Force $Dir | Out-Null
+New-Item -ItemType Directory -Force $LogDir | Out-Null
+New-Item -ItemType Directory -Force (Split-Path -Parent $SettingsFile) | Out-Null
 function Write-AgentLog($Message) {
   if ((Test-Path $LogFile) -and (Get-Item $LogFile).Length -gt 5MB) { Move-Item $LogFile "$LogFile.1" -Force }
   Add-Content $LogFile "$(Get-Date -Format s) $Message"
@@ -503,12 +511,19 @@ function Probe {
       })
       if ($risky.Count -gt 0) { $result = 'broad_delete_detected' }
     } catch { $result = 'unreadable' }
-    Send '/api/agent/probe' @{folder=$folder;result=$result} | Out-Null
+    try {
+      Send '/api/agent/probe' @{folder=$folder;result=$result} | Out-Null
+      Write-AgentLog "probe $folder -> $result"
+    } catch {
+      # The console refuses a folder it does not have for this host; that used to be invisible.
+      Write-AgentLog "probe $folder was refused or failed: $($_.Exception.Message)"
+    }
   }
 }
 # The console treats a machine as offline after 30 seconds of silence by default, so the heartbeat
 # runs every 10 seconds and the heavier work keeps its own cadence: event forwarding every 30 s,
 # probe every hour. Three missed heartbeats before anything is called offline.
+Write-AgentLog "started: role=$Role ring=$Ring server=$Server settings=$SettingsFile state=$Dir log=$LogFile"
 $tick = 0
 while ($true) {
   try {
@@ -521,6 +536,7 @@ while ($true) {
       if ($tick % 3 -eq 0) { Forward-Events }
       if ($tick % 360 -eq 0) { Probe }
     }
+    if ($tick -gt 0 -and $tick % 360 -eq 0) { Write-AgentLog "reporting: heartbeat ok, role=$Role, folders=$($script:Folders.Count)" }
   } catch { Write-AgentLog $_.Exception.Message }
   $tick++
   Start-Sleep -Seconds 10

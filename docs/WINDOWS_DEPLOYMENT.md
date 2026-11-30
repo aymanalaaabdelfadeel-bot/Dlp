@@ -125,15 +125,26 @@ Imports are validated before writing, are deduplicated, and only register monito
 
 ## 7. Install one PC agent and one file-server agent
 
-Copy the `agent` folder to an approved deployment location. On one pilot PC, in elevated PowerShell:
+Copy the downloaded folder to the machine and double-click `Setup-FileGuard.cmd`, or run that one file from a prompt:
 
-```powershell
-$token = Read-Host 'Enrollment token from the protected console runtime configuration'
-.\agents\windows-monitor\Install-LocalAgent.ps1 -ServerUrl 'https://YOUR-CONSOLE-HOSTNAME' -EnrollToken $token -Ring pilot -DirectConnection
-Remove-Variable token
+```
+.\Setup-FileGuard.cmd
 ```
 
-Repeat on one actual file server with `-Role fileserver`. The agent polls every 30 seconds, retrieves share paths for its own hostname, and forwards metadata only for those registered paths. Endpoint agents do not automatically see file-server Security logs: deploy a file-server agent for share auditing.
+It asks for the console address (https://...) and whether the machine is a workstation or a file server, then installs, restarts the agent cleanly, and prints one line saying whether it is running. It needs no parameters, no PowerShell knowledge and no execution-policy change; it asks Windows for administrator rights itself. A machine that already enrolled keeps its key, so no token is needed on a re-run; a first install asks for the token shown once under Settings, Agent enrollment.
+
+It keeps four things apart, so a person can find them and an upgrade cannot overwrite the settings:
+
+| What | Where |
+| --- | --- |
+| Settings (console address, role, ring) | `C:\ProgramData\FileGuard\settings\agent.json` |
+| Agent state (key, cursors, bookkeeping) | `C:\ProgramData\FileGuard\state\` |
+| Log | `C:\ProgramData\FileGuard\logs\agent.log` |
+| Program files, replaced on upgrade | `C:\ProgramData\FileGuard\program\` |
+
+The recovery repository is not on this list: it is a separate folder the recovery worker owns, sized for churn and kept off the protected share, as section 3 describes. An install from the older layout (everything in `C:\ProgramData\FileControl`) is detected and its key reused; the old folder is left as it was.
+
+The log is written at start, every hour while reporting, and for every ACL review and every refusal, so a machine that reports nothing can be diagnosed from the file instead of guessed at. The agent polls every 30 seconds, retrieves share paths for its own hostname, and forwards metadata only for those registered paths. Endpoint agents do not automatically see file-server Security logs: deploy a file-server agent for share auditing.
 
 On the file server, enable **Advanced Audit Policy: Detailed File Share** success/failure auditing under the hospital's existing GPO process. Validate both allowed and denied DELETE access checks using disposable files on a test share. Event volume and Security log capacity must be reviewed before extending auditing to all shares. No audit policy or NTFS permissions are changed by the agent installer.
 

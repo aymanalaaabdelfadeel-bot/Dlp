@@ -2359,6 +2359,9 @@ function Shares() {
                       ? t("Metadata changes", "تغييرات البيانات الوصفية")
                       : t("Awaiting agent", "بانتظار العميل")}
                 </b>
+                {!f.probe && f.awaiting_reason && (
+                  <p className="helper">{f.awaiting_reason}</p>
+                )}
               </div>
               <div>
                 <span>
