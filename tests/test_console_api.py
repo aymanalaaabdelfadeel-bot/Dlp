@@ -102,3 +102,15 @@ def test_service_role_route_isolation(app, role, agent_status, console_status):
     assert client.get('/api/agent/config').status_code == agent_status
     assert client.get('/api/console/session').status_code == console_status
 
+
+
+def test_event_search_treats_percent_and_underscore_as_plain_characters(app, client):
+    authenticated(client)
+    with app.app_context():
+        for name in ('budget_50%.xlsx', 'budgetX50Y.xlsx', 'plain.txt'):
+            db.q('INSERT INTO file_events (ts,device,win_user,action,file,result) VALUES (?,?,?,?,?,?)',
+                 (audit.now(), 'SIM-FILE', 'ahmed', 'Delete access check', name, 'allowed'))
+    assert client.get('/api/console/events?q=%25').json['total'] == 1       # a literal %
+    assert client.get('/api/console/events?q=_50').json['total'] == 1       # a literal _
+    assert client.get('/api/console/events?q=budget').json['total'] == 2    # ordinary text still matches
+    assert client.get('/api/console/events?q=50%25.xlsx').json['total'] == 1

@@ -562,8 +562,12 @@ def event_query():
     result = request.args.get("result", "")
     where, params = "WHERE 1=1", []
     if query:
-        where += " AND (device LIKE ? OR client_device LIKE ? OR win_user LIKE ? OR ip LIKE ? OR file LIKE ? OR share_name LIKE ?)"
-        params.extend([f"%{query}%"] * 6)
+        # % and _ typed by a person are ordinary characters, not wildcards. "!" is the escape character
+        # because a backslash inside a SQL literal means different things on SQLite, Postgres and MySQL.
+        columns = ("device", "client_device", "win_user", "ip", "file", "share_name")
+        where += " AND (" + " OR ".join(f"{column} LIKE ? ESCAPE '!'" for column in columns) + ")"
+        escaped = query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        params.extend([f"%{escaped}%"] * len(columns))
     if result in ("blocked", "allowed", "observed"):
         where += " AND result=?"
         params.append(result)
