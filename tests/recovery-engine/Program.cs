@@ -708,6 +708,31 @@ Test("off-site copy is encrypted, verified and incremental", lab =>
     var second = copier.Run(DateTime.UtcNow);
     Assert(second.Copied == 0 && second.Present == 20, "A second run copies nothing new: " + second.Message);
 });
+Test("an existing off-site copy is verified, not trusted, and a damaged one is repaired", lab =>
+{
+    // F-05: a file on disk whose size matched the manifest counted as verified without ever being
+    // decrypted or hashed, so a damaged copy stayed "healthy" until someone tried to restore from it.
+    var keyPath = Path.Combine(lab.Base, "offsite.key");
+    File.WriteAllBytes(keyPath, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    var target = Path.Combine(lab.Base, "offsite");
+    for (var index = 0; index < 3; index++) File.WriteAllBytes(Path.Combine(lab.Options.ProtectedRoot, $"doc-{index:00}.txt"), Content(4000 + index));
+    using (var engine = new RecoveryEngine(lab.Options)) { engine.Scan(); }
+    var copier = new OffsiteCopier(new OffsiteOptions { Enabled = true, DestinationRoot = target, KeyFile = keyPath, VerifyHours = 0 }, lab.Options.RepositoryRoot);
+    var first = copier.Run(DateTime.UtcNow);
+    Assert(first.Outcome == "ok" && first.Verified == 3 && first.Copied == 3, "Every new copy must be verified as it is written: " + first.Message);
+    var second = copier.Run(DateTime.UtcNow);
+    Assert(second.Outcome == "ok" && second.Copied == 0 && second.Verified == 3, "A due verification pass re-reads every copy: " + second.Message);
+    // Damage one copy without changing its size, the case the old size check let through.
+    var damaged = Directory.GetFiles(target, "*.fgo").OrderBy(path => path, StringComparer.Ordinal).First();
+    var bytes = File.ReadAllBytes(damaged);
+    bytes[^1] ^= 0xFF;
+    File.WriteAllBytes(damaged, bytes);
+    var third = copier.Run(DateTime.UtcNow);
+    Assert(third.Copied == 1 && third.Outcome == "ok", "A damaged copy must be re-copied, not reported present: " + third.Message);
+    var key = OffsiteCopier.ReadKey(keyPath);
+    Assert(OffsiteCopier.DecryptsTo(damaged, key, Path.GetFileNameWithoutExtension(damaged)),
+        "The repaired copy must decrypt to the object it is named after.");
+});
 Test("an off-site copy stopped by its ceiling is not a success", lab =>
 {
     // F-04: the run used to break at MaxFilesPerRun and still return outcome ok, so a copy that was

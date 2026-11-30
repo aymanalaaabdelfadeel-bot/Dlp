@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -25,9 +26,11 @@ public sealed record OffsiteOptions
     public int MaxFilesPerRun { get; init; } = 2000;
     /// <summary>Re-read and re-hash every copied object instead of trusting the manifest.</summary>
     public bool VerifyEverything { get; init; }
+    /// <summary>How old a verification may be before the copy is decrypted and hashed again. Zero verifies every run.</summary>
+    public int VerifyHours { get; init; } = 24;
 }
 
-public sealed record OffsiteEntry(string Sha256, long Bytes, string CopiedUtc);
+public sealed record OffsiteEntry(string Sha256, long Bytes, string CopiedUtc, string VerifiedUtc = "");
 
 public sealed record OffsiteRun(string Outcome, int Copied, int Present, int Failed, long Bytes,
     string Message, string FinishedUtc, int Expected = 0, int Remaining = 0, int Verified = 0,
@@ -83,7 +86,7 @@ public sealed class OffsiteCopier
         var manifestPath = Path.Combine(destination, "manifest.json");
         var manifest = ReadManifest(manifestPath);
         var known = manifest.Entries.ToDictionary(entry => entry.Sha256, entry => entry, StringComparer.OrdinalIgnoreCase);
-        int copied = 0, present = 0, failed = 0;
+        int copied = 0, present = 0, failed = 0, verified = 0;
         long bytes = 0;
         bool truncated = false;
         string cursor = "";
@@ -98,10 +101,29 @@ public sealed class OffsiteCopier
             var target = Path.Combine(destination, hash + ".fgo");
             try
             {
-                var verified = known.TryGetValue(hash, out var entry) && File.Exists(target)
-                    && new FileInfo(target).Length > 0 && entry.Bytes == new FileInfo(target).Length;
-                if (verified && options.VerifyEverything) verified = DecryptsTo(target, key, hash);
-                if (verified) { present++; continue; }
+                // A file on disk with the right size is not a verified copy. It is verified when it is
+                // decrypted and hashed, and that result is stamped with a time. An entry with no stamp,
+                // a changed size, or a stamp older than VerifyHours is verified again; the hash in the
+                // manifest alone never marks an object healthy.
+                var entry = known.TryGetValue(hash, out var found) ? found : null;
+                var onDisk = File.Exists(target) && new FileInfo(target).Length > 0;
+                var sizeMatches = entry is not null && onDisk && entry.Bytes == new FileInfo(target).Length;
+                var due = options.VerifyEverything || entry is null || !sizeMatches
+                    || !DateTime.TryParse(entry.VerifiedUtc, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var verifiedAt)
+                    || nowUtc - verifiedAt >= TimeSpan.FromHours(Math.Max(0, options.VerifyHours));
+                if (sizeMatches && !due) { present++; continue; }
+                if (sizeMatches && due)
+                {
+                    if (DecryptsTo(target, key, hash))
+                    {
+                        known[hash] = entry! with { VerifiedUtc = nowUtc.ToString("O") };
+                        verified++; present++; continue;
+                    }
+                    // The copy is on disk but no longer decrypts to the object it is named after:
+                    // re-copy it from the repository below rather than reporting it as present.
+                    problems.Add($"{hash}: the existing copy no longer decrypts to its hash, re-copying");
+                }
                 if (copied >= options.MaxFilesPerRun)
                 {
                     // The run stopped early, so this is not a success: the caller has to see that
@@ -123,7 +145,8 @@ public sealed class OffsiteCopier
                     continue;
                 }
                 copied++; bytes += plain.Length;
-                known[hash] = new OffsiteEntry(hash, new FileInfo(target).Length, nowUtc.ToString("O"));
+                known[hash] = new OffsiteEntry(hash, new FileInfo(target).Length, nowUtc.ToString("O"), nowUtc.ToString("O"));
+                verified++;
                 cursor = hash;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
@@ -134,14 +157,18 @@ public sealed class OffsiteCopier
 
         int expected = Directory.EnumerateFiles(source, "*.blob").Count();
         int remaining = Math.Max(0, expected - copied - present - failed);
-        var outcome = failed == 0 && !truncated ? "ok" : "degraded";
+        int unverified = known.Values.Count(item => string.IsNullOrEmpty(item.VerifiedUtc));
+        // Nothing is healthy until it has been decrypted and hashed at least once, and a run that
+        // stopped at its ceiling or lost an object is not healthy either.
+        var outcome = failed == 0 && !truncated && unverified == 0 ? "ok" : "degraded";
+        var coverage = $"{verified} verified this run, {present} already verified, {unverified} never verified";
         var message = outcome == "ok"
-            ? $"{copied} copied, {present} verified already there, {expected} expected, nothing left."
-            : $"{copied} copied, {present} verified already there, {failed} failed, {remaining} still to copy"
-              + (truncated ? $" (the run stopped at its {options.MaxFilesPerRun}-object ceiling)" : "")
+            ? $"{copied} copied, {expected} expected, nothing left; {coverage}."
+            : $"{copied} copied, {failed} failed, {remaining} still to copy, {coverage}"
+              + (truncated ? $"; the run stopped at its {options.MaxFilesPerRun}-object ceiling" : "")
               + $": {string.Join("; ", problems.Take(5))}";
         var run = new OffsiteRun(outcome, copied, present, failed, bytes, message, nowUtc.ToString("O"),
-            expected, remaining, present, cursor, truncated);
+            expected, remaining, verified, cursor, truncated);
         var entries = known.Values.OrderBy(entry => entry.Sha256, StringComparer.Ordinal).ToList();
         WriteManifest(manifestPath, new OffsiteManifest(entries, run));
         return run;
