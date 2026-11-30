@@ -270,3 +270,84 @@ def test_top_n_is_configurable_and_bounded(app, client):
     ).json['settings']
     assert saved['top_n'] == 25
     assert report.summary()['top_n'] == 25
+
+
+# --- the directory side of the week -------------------------------------------------
+
+
+def forward(event_id=4728, actor='NILEHOPE\\helpdesk', target='FileGuard Admins', host='HOSP-DC01'):
+    from app import ad_alerts
+
+    return ad_alerts.ingest({
+        'event_id': event_id,
+        'ts': audit.now(),
+        'host': host,
+        'actor': actor,
+        'target': target,
+        'detail': 'member added',
+    })
+
+
+def test_the_directory_section_counts_what_the_agents_forwarded(app, client):
+    from app import ad_alerts
+
+    ad_alerts.save({'enabled': True, 'watch': [4728]}, 'admin')
+    assert forward() == {'stored': 1, 'alerted': 1, 'enabled': True}
+    assert forward(event_id=4720, actor='NILEHOPE\\it.admin', target='temp.nurse01') == {
+        'stored': 1, 'alerted': 0, 'enabled': True,
+    }
+
+    section = report.summary()['directory']
+    assert section['watching'] is True
+    assert section['events'] == 2 and section['alerted'] == 1
+    assert [row['event_id'] for row in section['by_id']] == [4728, 4720]
+    assert section['by_id'][0]['title'] == 'An account was added to a group'
+    assert section['recent'][0]['target'] == 'FileGuard Admins'
+
+
+def test_the_directory_section_says_so_when_alerts_are_off(app, client):
+    from app import ad_alerts
+
+    ad_alerts.save({'enabled': False}, 'admin')
+    assert forward()['alerted'] == 0
+    text = report.body(report.summary())
+    assert 'Directory alerts are switched off' in text
+    assert 'No directory events arrived this week' in text
+
+
+def test_an_unreachable_directory_reads_as_missing_not_clean(app, client):
+    data = report.summary()
+    assert data['directory']['hygiene'] is None
+    assert data['directory']['hygiene_error']
+    text = report.body(data)
+    assert 'Directory hygiene check could not run' in text
+    assert 'missing from this report, not clean' in text
+
+
+def test_the_hygiene_findings_ride_in_the_same_report(app, client, monkeypatch):
+    from app import ad_auth
+
+    monkeypatch.setattr(ad_auth, 'snapshot', lambda: {
+        'users': [{'sam': 'ahmed', 'disabled': False, 'groups': ['FileGuard-IT']}],
+        'groups': ['FileGuard-IT'],
+    })
+    monkeypatch.setattr(ad_auth, 'current', lambda: {'group_map': {
+        'FileGuard-IT': 'approver',
+        'FileGuard-Admins': 'owner',
+    }})
+    data = report.summary()
+    hygiene = data['directory']['hygiene']
+    assert hygiene['high'] == 1 and hygiene['findings'] == 1
+    text = report.body(data)
+    assert 'A group the console trusts no longer exists: 1' in text
+    assert 'FileGuard-Admins' in text
+
+
+def test_the_directory_events_are_in_the_csv_too(app, client):
+    from app import ad_alerts
+
+    ad_alerts.save({'enabled': True, 'watch': [4728]}, 'admin')
+    forward()
+    csv_bytes = report.detail_csv(report.summary()).decode('utf-8')
+    assert 'directory events,,An account was added to a group,1,event 4728 / 1 alerted' in csv_bytes
+    assert 'directory alerts,NILEHOPE\\helpdesk,event 4728,FileGuard Admins' in csv_bytes

@@ -18,6 +18,7 @@ DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sun
 DEFAULT_WEEKDAY, DEFAULT_HOUR = 0, 8  # Monday, 08:00
 DEFAULT_TOP_N = 10
 MAX_OFFLINE_EVENTS = 10
+MAX_AD_EVENTS = 10
 
 
 def _row():
@@ -91,6 +92,68 @@ def _period():
     """The seven days this report covers: today and the six before it, in UTC."""
     today = datetime.now(timezone.utc).date()
     return today - timedelta(days=6), today
+
+
+def _ad_section(start_ts, end_ts):
+    """The directory side of the week: what the Security log alerts caught, and what the check still finds.
+
+    The event counts are read from what the agents already forwarded, so they cost nothing. The
+    hygiene findings come from a live read of the directory; if the directory cannot be reached the
+    rest of the report still goes out, and the section says so instead of reading as clean.
+    """
+    from . import ad_alerts, ad_auth, ad_hygiene
+
+    by_id = {}
+    for row in db.q(
+        "SELECT event_id,alerted,COUNT(*) AS c FROM ad_events WHERE ts>=? AND ts<? "
+        "GROUP BY event_id,alerted",
+        (start_ts, end_ts),
+    ):
+        event_id = int(row["event_id"])
+        slot = by_id.setdefault(event_id, {"event_id": event_id, "total": 0, "alerted": 0})
+        slot["total"] += int(row["c"] or 0)
+        if row["alerted"]:
+            slot["alerted"] += int(row["c"] or 0)
+    for slot in by_id.values():
+        kind = ad_alerts.ALL_IDS.get(slot["event_id"])
+        slot["title"] = ad_alerts.WATCHED[kind]["title"] if kind else f"Event {slot['event_id']}"
+
+    section = {
+        "watching": ad_alerts.settings()["enabled"],
+        "events": sum(slot["total"] for slot in by_id.values()),
+        "alerted": sum(slot["alerted"] for slot in by_id.values()),
+        "by_id": sorted(by_id.values(), key=lambda slot: (-slot["alerted"], -slot["total"])),
+        "recent": [
+            dict(row)
+            for row in db.q(
+                "SELECT ts,event_id,host,actor,target FROM ad_events "
+                "WHERE ts>=? AND ts<? AND alerted=1 ORDER BY ts DESC LIMIT ?",
+                (start_ts, end_ts, MAX_AD_EVENTS),
+            )
+        ],
+        "hygiene": None,
+        "hygiene_items": [],
+        "hygiene_error": "",
+    }
+    try:
+        state = ad_auth.snapshot()
+    except Exception as exc:  # an unreachable directory must not take the report down with it
+        section["hygiene_error"] = str(exc)[:200] or exc.__class__.__name__
+        return section
+    found = ad_hygiene.findings(
+        state, ad_auth.current()["group_map"], ad_hygiene.console_accounts(), ad_hygiene.seen_accounts()
+    )
+    section["hygiene"] = ad_hygiene.summary(found)
+    section["hygiene_items"] = [
+        {
+            "severity": item["severity"],
+            "title": item["title"],
+            "count": item["count"],
+            "items": item["items"][:5],
+        }
+        for item in found
+    ]
+    return section
 
 
 def summary():
@@ -167,6 +230,7 @@ def summary():
         "top_deletes": usage.delete_attempts(start_ts, end_ts, top_n),
         "delete_daily": usage.delete_series(start_ts, end_ts)["daily"],
         "it_activity": it_activity,
+        "directory": _ad_section(start_ts, end_ts),
     }
 
 
@@ -209,6 +273,54 @@ def body(data):
     ]
     for event in data["offline_events"]:
         lines.append(f"    {event['target']} - {event['outcome']}")
+    directory = data.get("directory") or {}
+    if directory:
+        lines += ["", "The directory (Active Directory)"]
+        if not directory.get("watching"):
+            lines.append(
+                "  Directory alerts are switched off: the agents' events are not kept and nobody is "
+                "told about them."
+            )
+        if directory.get("events"):
+            lines.append(
+                f"  Security log events the agents forwarded: {directory['events']}, "
+                f"of which {directory['alerted']} raised an alert"
+            )
+            for slot in directory.get("by_id") or []:
+                lines.append(
+                    f"    {slot['title']} (event {slot['event_id']}): {slot['total']}, "
+                    f"{slot['alerted']} alerted"
+                )
+            for event in directory.get("recent") or []:
+                lines.append(
+                    f"    {event['ts']}  {event['host']}  event {event['event_id']}  "
+                    f"{event['actor'] or 'unknown'} -> {event['target'] or 'unknown'}"
+                )
+        else:
+            lines.append(
+                "  No directory events arrived this week. That is good news only if the agents are "
+                "reading the Security log on the domain controllers."
+            )
+        hygiene = directory.get("hygiene")
+        if hygiene:
+            lines.append(
+                f"  Directory hygiene check: {hygiene['findings']} finding(s), "
+                f"{hygiene['high']} high, {hygiene['medium']} medium, {hygiene['low']} low"
+            )
+            for item in directory.get("hygiene_items") or []:
+                lines.append(f"    [{item['severity']}] {item['title']}: {item['count']}")
+                for name in item["items"]:
+                    lines.append(f"      {name}")
+            if not hygiene["findings"]:
+                lines.append(
+                    "    The groups the console trusts exist, the console accounts match the "
+                    "directory, and every account FileGuard sees is a real one."
+                )
+        elif directory.get("hygiene_error"):
+            lines.append(
+                f"  Directory hygiene check could not run: {directory['hygiene_error']}. "
+                "The directory findings are missing from this report, not clean."
+            )
     if data["top_owners"]:
         lines += ["", f"Top {data['top_n']} people by share usage (files and bytes)"]
         for row in data["top_owners"]:
@@ -262,6 +374,22 @@ def detail_csv(data):
         writer.writerow(["delete activity", row["owner"], "last seen", row["last_seen"], row["device"]])
     for row in data["it_activity"]:
         writer.writerow(["console actions", row["actor"], "actions", row["actions"], row["last_seen"]])
+    directory = data.get("directory") or {}
+    for slot in directory.get("by_id") or []:
+        writer.writerow([
+            "directory events", "", slot["title"], slot["total"],
+            f"event {slot['event_id']} / {slot['alerted']} alerted",
+        ])
+    for event in directory.get("recent") or []:
+        writer.writerow([
+            "directory alerts", event["actor"], f"event {event['event_id']}", event["target"],
+            f"{event['ts']} {event['host']}",
+        ])
+    for item in directory.get("hygiene_items") or []:
+        writer.writerow([
+            "directory hygiene", ", ".join(item["items"]), item["title"], item["count"],
+            item["severity"],
+        ])
     return output.getvalue().encode("utf-8")
 
 
