@@ -35,7 +35,8 @@ public sealed class FileHistory
     public string? ProtectionSuspended { get; set; }
 }
 public sealed record RecoveryEvent(string EventId, string Ts, string Kind, string RelativePath,
-    string? VersionId, string? Sha256, long? Bytes, string Message, string? GrantId = null);
+    string? VersionId, string? Sha256, long? Bytes, string Message, string? GrantId = null,
+    double? Entropy = null);
 
 /// <summary>A file left out by configuration (size limit or extension allowlist), not by a fault. Policy skips are
 /// counted and summarised; they never make the agent report degraded and never emit one event per file.</summary>
@@ -236,10 +237,11 @@ public sealed class RecoveryEngine : IDisposable
         AtomicJson(manifest, histories);
         dirty = false;
     }
-    private void Emit(string kind, string relative, FileVersion? version, string message, string? grantId = null)
+    private void Emit(string kind, string relative, FileVersion? version, string message, string? grantId = null,
+        double? entropy = null)
     {
         var item = new RecoveryEvent(Guid.NewGuid().ToString("N"), DateTime.UtcNow.ToString("O"), kind, relative,
-            version?.Id, version?.Sha256, version?.Bytes, message, grantId);
+            version?.Id, version?.Sha256, version?.Bytes, message, grantId, entropy);
         var outbox = Path.Combine(state, "outbox"); RejectLinks(outbox);
         AtomicJson(Path.Combine(outbox, item.EventId + ".json"), item);
         var audit = Path.Combine(state, "audit.jsonl"); RejectLinks(audit);
@@ -458,6 +460,8 @@ public sealed class RecoveryEngine : IDisposable
             var after = new FileInfo(Native(path));
             if (after.Length != length || after.LastWriteTimeUtc != modified) return;
             string hash = Hash(temp);
+            // Measure before the temp file is moved into the repository: after the move it is gone.
+            double entropy = Entropy(temp);
             if (histories.TryGetValue(relative, out var history) && history.Versions[^1].Sha256 == hash)
             { history.ProtectionSuspended = null; return; }
             var version = new FileVersion(Guid.NewGuid().ToString("N"), hash, length, modified, DateTime.UtcNow);
@@ -466,7 +470,10 @@ public sealed class RecoveryEngine : IDisposable
             else File.Move(Native(temp), Native(destination), false);
             history ??= new(); history.ProtectionSuspended = null; history.Versions.Add(version); histories[relative] = history;
             pruned.AddRange(Prune(history)); dirty = true;
-            Emit("version_captured", relative, version, "Stable content preserved and SHA-256 verified.");
+            // Encryption turns content random, and the bytes are already here: measuring them costs one
+            // pass over a small sample and gives the console a second, independent signal.
+            Emit("version_captured", relative, version, "Stable content preserved and SHA-256 verified.",
+                entropy: entropy);
         }
         finally { if (File.Exists(Native(temp))) File.Delete(Native(temp)); }
     }
@@ -537,6 +544,28 @@ public sealed class RecoveryEngine : IDisposable
         }
         finally { if (File.Exists(Native(temp))) File.Delete(Native(temp)); }
     }
+    /// <summary>Shannon entropy of the first <paramref name="sampleBytes"/> bytes, 0-8 bits per byte.
+    /// A sample, not the whole file: encryption is visible in the first few kilobytes, and a 25 TB share
+    /// cannot afford a full read per capture.</summary>
+    public static double Entropy(string path, int sampleBytes = 4096)
+    {
+        var buffer = new byte[sampleBytes];
+        int read;
+        using (var input = new FileStream(Native(path), FileMode.Open, FileAccess.Read, FileShare.Read))
+            read = input.Read(buffer, 0, buffer.Length);
+        if (read <= 0) return 0;
+        var counts = new int[256];
+        for (int index = 0; index < read; index++) counts[buffer[index]]++;
+        double entropy = 0;
+        for (int value = 0; value < 256; value++)
+        {
+            if (counts[value] == 0) continue;
+            double p = (double)counts[value] / read;
+            entropy -= p * Math.Log2(p);
+        }
+        return Math.Round(entropy, 3);
+    }
+
     public static string Hash(string path)
     {
         RejectLinks(path);

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from flask import current_app, g, jsonify, request
 
-from . import audit, db
+from . import audit, db, signals
 
 
 def _threshold():
@@ -64,7 +64,10 @@ def validate_event(value):
     message = value.get("message", "")
     if not isinstance(message, str) or len(message) > 1000:
         raise ValueError("Recovery messages must be at most 1000 characters.")
-    return event_id, timestamp, kind, path, version, digest, size, message, grant
+    entropy = value.get("entropy")
+    if entropy is not None and (type(entropy) not in (int, float) or not 0 <= float(entropy) <= 8):
+        raise ValueError("An entropy sample must be a number between 0 and 8.")
+    return event_id, timestamp, kind, path, version, digest, size, message, grant, entropy
 
 
 def ingest(device, payload):
@@ -75,7 +78,7 @@ def ingest(device, payload):
         validated = [validate_event(item) for item in items]
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
-    for event_id, timestamp, kind, path, version, digest, size, message, grant in validated:
+    for event_id, timestamp, kind, path, version, digest, size, message, grant, entropy in validated:
         key = hashlib.sha256(f"recovery:{device['id']}:{event_id}".encode()).hexdigest()
         try:
             with db.transaction():
@@ -90,6 +93,20 @@ def ingest(device, payload):
                     _mark_applied(grant, device["id"])
                 if kind != "version_captured":
                     audit.log(device["hostname"], "recovery." + kind, path or "scan", kind)
+                elif entropy is not None:
+                    # The worker measured the captured bytes, so the console gets a second, independent
+                    # signal on the same event. It only adds confidence: one high-entropy file is a
+                    # backup archive as easily as it is a crime.
+                    signals.record(
+                        device["hostname"],
+                        {
+                            "kind": "entropy",
+                            "file": path,
+                            "confidence": float(entropy),
+                            "detail": f"captured content measured {float(entropy):.2f} bits per byte",
+                        },
+                        source="recovery-worker",
+                    )
         except db.IntegrityError:
             if not db.q("SELECT id FROM recovery_events WHERE event_key=?", (key,), one=True):
                 raise

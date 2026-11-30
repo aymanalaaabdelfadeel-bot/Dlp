@@ -168,7 +168,7 @@ Settings page has a block for each:
 | --- | --- | --- |
 | Shadow copy deleted or resized | On the file server: the command line of a running `vssadmin`/`wmic` delete (with the account that ran it), and the shadow copy count dropping between checks | Alerts immediately; enters the full response chain when the account is known, otherwise alerts only |
 | File renamed to a known ransomware extension | On the console, from the paths the agent already reports | Alerts immediately, one file |
-| Content turned random (entropy) | On the file server, on a sample of changed files | Adds confidence to a burst, never alerts alone |
+| Content turned random (entropy) | On the file server, in the recovery worker: the first 4 KB of every captured version, measured as it is written | Adds confidence to a burst, never alerts alone |
 | A listed process name doing the writes | On the console, from the process the agent already reports | Adds confidence to a burst, never alerts alone |
 
 The two lists (extensions, process names) and the entropy threshold are editable. A high-confidence
@@ -180,6 +180,10 @@ the process that ran the command (`Win32_Process` + `GetOwner`, which reports `D
 can see. A deletion through a renamed binary or the API leaves no account on that route, and the
 shadow copy count still catches it, but the signal then alerts without acting on anyone - and says so
 in the alert text. The same file is not emailed twice within the hour.
+
+Entropy is free to collect: the recovery worker already reads every byte it preserves, so the sample
+is measured in the same pass and travels with the capture event. The console applies its own threshold
+and switch, so changing either takes effect without touching the agent.
 
 Two limits, stated rather than hidden: entropy is measured on a sample, so it catches bulk encryption
 and not a careful attacker working slowly; and a process name can be copied by any attacker, which is

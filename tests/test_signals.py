@@ -151,3 +151,43 @@ def test_an_allowlisted_account_is_never_cut_by_a_signal(app):
         assert result['alerted'] is True
         assert 'not run' in result['response']
         assert db.q("SELECT COUNT(*) AS c FROM device_commands", one=True)['c'] == 0
+
+
+def test_the_recovery_worker_entropy_sample_becomes_a_signal(app, client):
+    with app.app_context():
+        import hashlib
+
+        from app import recovery
+        db.q("INSERT INTO devices (hostname,api_key_hash,created_at,last_seen) VALUES (?,?,?,?)",
+             ('HOSP-FILESRV01', 'k' * 64, audit.now(), audit.now()))
+        device = db.q("SELECT * FROM devices WHERE hostname=?", ('HOSP-FILESRV01',), one=True)
+        payload = {'events': [{
+            'eventId': 'a' * 20, 'ts': '2026-11-30T00:00:00Z', 'kind': 'version_captured',
+            'relativePath': 'Finance/report.docx', 'versionId': 'b' * 20,
+            'sha256': hashlib.sha256(b'x').hexdigest(), 'bytes': 4096,
+            'message': 'Stable content preserved', 'entropy': 7.94,
+        }]}
+        with app.test_request_context(json=payload):
+            recovery.ingest(device, payload)
+        row = db.q("SELECT * FROM signal_events ORDER BY id DESC", one=True)
+        assert row and row['kind'] == 'entropy' and row['source'] == 'recovery-worker'
+        assert abs(row['confidence'] - 7.94) < 0.01
+        assert row['alert_id'] is None, 'entropy never alerts on its own'
+
+
+def test_a_capture_without_an_entropy_sample_creates_no_signal(app):
+    with app.app_context():
+        import hashlib
+
+        from app import recovery
+        db.q("INSERT INTO devices (hostname,api_key_hash,created_at,last_seen) VALUES (?,?,?,?)",
+             ('HOSP-FILESRV02', 'm' * 64, audit.now(), audit.now()))
+        device = db.q("SELECT * FROM devices WHERE hostname=?", ('HOSP-FILESRV02',), one=True)
+        payload = {'events': [{
+            'eventId': 'c' * 20, 'ts': '2026-11-30T00:00:00Z', 'kind': 'version_captured',
+            'relativePath': 'Scans/ct.dcm', 'versionId': 'd' * 20,
+            'sha256': hashlib.sha256(b'y').hexdigest(), 'bytes': 10, 'message': 'ok',
+        }]}
+        with app.test_request_context(json=payload):
+            recovery.ingest(device, payload)
+        assert db.q("SELECT COUNT(*) AS c FROM signal_events", one=True)['c'] == 0
