@@ -259,6 +259,9 @@ def migrate_monitoring():
         "recovery_events": {
             "grant_id": "VARCHAR(64)",
         },
+        "veeam_jobs": {
+            "alerted_result": "VARCHAR(40) NOT NULL DEFAULT ''",
+        },
         "security_alerts": {
             "drill": "INTEGER NOT NULL DEFAULT 0",
             "ovr_ref": "VARCHAR(64) NOT NULL DEFAULT ''",

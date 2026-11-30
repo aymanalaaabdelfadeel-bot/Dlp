@@ -279,7 +279,8 @@ CREATE TABLE IF NOT EXISTS veeam_jobs (
   status VARCHAR(40) NOT NULL DEFAULT '', last_result VARCHAR(40) NOT NULL DEFAULT 'None',
   last_run VARCHAR(40) NOT NULL DEFAULT '', duration_seconds INTEGER NOT NULL DEFAULT 0,
   next_run VARCHAR(40) NOT NULL DEFAULT '', schedule TEXT NOT NULL DEFAULT '',
-  raw TEXT NOT NULL DEFAULT '', polled_at VARCHAR(40) NOT NULL DEFAULT '');
+  raw TEXT NOT NULL DEFAULT '', polled_at VARCHAR(40) NOT NULL DEFAULT '',
+  alerted_result VARCHAR(40) NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS verify_settings (
   id {PK}, enabled INTEGER NOT NULL DEFAULT 0, cadence_days INTEGER NOT NULL DEFAULT 90,
   folder VARCHAR(200) NOT NULL DEFAULT 'FileGuard-Verification',

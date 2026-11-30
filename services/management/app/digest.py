@@ -175,7 +175,18 @@ def summary(settings=None, now=None):
         "restore_waiting": int(waiting or 0),
         "last_sent_date": settings["last_sent_date"],
         "offline": [row["hostname"] for row in offline],
+        "veeam_failed": _veeam_failed(),
     }
+
+
+def _veeam_failed():
+    """Veeam jobs sitting in Failed, named so the note can say which. Empty when the feed is off."""
+    try:
+        from . import veeam
+
+        return [job["name"] for job in veeam.failed()]
+    except Exception:
+        return []
 
 
 def _when(stamp, zone):
@@ -220,6 +231,10 @@ def body(data):
         lines.append(f"  Restores that did not finish cleanly: {data['restore_failed']}")
     if data["restore_waiting"]:
         lines.append(f"  Restore requests waiting for approval: {data['restore_waiting']}")
+    if data.get("veeam_failed"):
+        lines.append(f"  Veeam jobs that failed: {len(data['veeam_failed'])}")
+        for job in data["veeam_failed"][:5]:
+            lines.append(f"    {job}")
     if data["offline"]:
         lines.append(f"  Machines not reporting: {len(data['offline'])}")
         for host in data["offline"][:10]:
@@ -285,6 +300,10 @@ def body_ar(data):
         lines.append(f"  استعادات لم تكتمل بنجاح: {data['restore_failed']}")
     if data["restore_waiting"]:
         lines.append(f"  طلبات استعادة في انتظار الموافقة: {data['restore_waiting']}")
+    if data.get("veeam_failed"):
+        lines.append(f"  جوبات Veeam فاشلة: {len(data['veeam_failed'])}")
+        for job in data["veeam_failed"][:5]:
+            lines.append(f"    {job}")
     if data["offline"]:
         lines.append(f"  أجهزة لا تُرسل: {len(data['offline'])}")
         for host in data["offline"][:10]:

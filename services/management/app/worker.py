@@ -49,6 +49,7 @@ while True:
                     print("management summary error:", exc, flush=True)
                 try:
                     veeam.poll_once()
+                    veeam.check_once()
                 except Exception as exc:  # an unreachable Veeam server must not stop the heartbeat
                     print("veeam poll error:", exc, flush=True)
                 try:

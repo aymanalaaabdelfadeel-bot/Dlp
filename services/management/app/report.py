@@ -220,6 +220,12 @@ def summary():
     online = db.q(
         "SELECT COUNT(*) AS c FROM devices WHERE last_seen >= ?", (audit.since(alerts.offline_seconds()),), one=True
     )["c"]
+    try:
+        from . import veeam as veeam_module
+
+        veeam_summary = veeam_module.summary()
+    except Exception:
+        veeam_summary = {"jobs": 0, "failed": 0}
     offline_alerts = db.q(
         "SELECT COUNT(*) AS c FROM security_alerts WHERE ts>=? AND ts<? AND kind='offline'",
         (start_ts, end_ts),
@@ -236,6 +242,8 @@ def summary():
         "failed_copies": recovery.get("scan_failed", 0),
         "failed_restores": recovery.get("restore_failed", 0) + recovery.get("restore_conflict", 0),
         "silent_machines": max(0, devices - online),
+        "veeam_jobs": veeam_summary["jobs"],
+        "veeam_failed": veeam_summary["failed"],
         "offline_alerts": offline_alerts,
         "deleted_approved": recovery.get("delete_approved", 0),
         "storage_bytes": int(storage["b"] or 0),
@@ -288,6 +296,7 @@ def body(data):
         f"  Restores completed and verified: {data['restored']}",
         f"  Approved deletes applied: {data['deleted_approved']}",
         f"  Problems to look at: {data['issues']}",
+        f"  Veeam backup jobs: {data['veeam_jobs']} in all, {data['veeam_failed']} failed",
         f"  Copies that could not be made: {data['failed_copies']}",
         f"  Restores that failed: {data['failed_restores']}",
         "",
@@ -447,6 +456,7 @@ def body_ar(data):
         f"  استعادات تمّت وتأكّدت: {data['restored']}",
         f"  حذف تم بموافقة: {data['deleted_approved']}",
         f"  مشكلات تحتاج نظرًا: {data['issues']}",
+        f"  جوبات النسخ الاحتياطي في Veeam: {data['veeam_jobs']} إجمالًا، و{data['veeam_failed']} فاشلة",
         f"  نسخ تعذّر أخذها: {data['failed_copies']}",
         f"  استعادات فشلت: {data['failed_restores']}",
         "",
@@ -557,6 +567,8 @@ def detail_rows(data):
                 ["Copies that could not be made", data["failed_copies"]],
                 ["Restores that failed", data["failed_restores"]],
                 ["Machines silent now", data["silent_machines"]],
+                ["Veeam jobs", data["veeam_jobs"]],
+                ["Veeam jobs failed", data["veeam_failed"]],
                 ["Storage used (bytes)", data["storage_bytes"]],
                 ["Files in storage", data["storage_files"]],
                 ["File changes seen", data["observed"]],

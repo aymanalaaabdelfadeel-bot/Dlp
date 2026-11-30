@@ -404,6 +404,49 @@ def ingest_report(subject, body, actor="veeam report"):
     return {"job": jobs[0]["name"], "result": jobs[0]["last_result"], "unknown": unknown}
 
 
+def check_once():
+    """Raise one alert when a job turns failed, and clear it when the job comes back."""
+    from . import alerts as alerts_module
+
+    if not current()["enabled"]:
+        return None
+    settings = alerts_module.current()
+    can_mail = bool(settings["enabled"] and os.environ.get("FC_SMTP_PASSWORD", ""))
+    raised = 0
+    for row in db.q("SELECT name,last_result,last_run,alerted_result FROM veeam_jobs"):
+        failed = row["last_result"] == "Failed"
+        if failed and row["alerted_result"] != "Failed":
+            detail = (
+                f"Veeam job '{row['name']}' failed"
+                + (f" (last run {str(row['last_run'])[:16]})" if row["last_run"] else "")
+                + ". The file-level copies are unaffected; check the job before the next window."
+            )
+            notified = "console only"
+            if can_mail:
+                try:
+                    alerts_module.deliver(
+                        settings,
+                        f"[FileGuard] Veeam job failed: {row['name']}",
+                        detail + "\n\nThe console holds the job list and its last result.",
+                    )
+                    notified = "console and email"
+                except Exception as exc:  # SMTP, DNS, TLS, auth: keep the alert, record the failure
+                    notified = f"email failed: {str(exc)[:120]}"
+                    audit.log("veeam", "veeam.alert.failed", row["name"], str(exc)[:200])
+            db.q(
+                "INSERT INTO security_alerts (ts,kind,device,detail,file_count,event_count,notified) "
+                "VALUES (?,?,?,?,0,0,?)",
+                (audit.now(), "veeam_job_failed", "VEEAM", detail[:400], notified),
+            )
+            db.q("UPDATE veeam_jobs SET alerted_result='Failed' WHERE name=?", (row["name"],))
+            audit.log("veeam", "veeam.alert", row["name"], "failed job alerted")
+            raised += 1
+        elif not failed and row["alerted_result"]:
+            # Back to a good result: a later failure is news again.
+            db.q("UPDATE veeam_jobs SET alerted_result='' WHERE name=?", (row["name"],))
+    return raised
+
+
 def jobs():
     return [
         dict(row)

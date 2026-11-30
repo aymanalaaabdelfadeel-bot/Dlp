@@ -178,3 +178,42 @@ def test_the_console_reads_the_settings_the_jobs_and_a_pasted_report(app, client
     )
     assert pasted.status_code == 200, pasted.json
     assert pasted.json['summary']['failed'] == 1
+
+
+def test_a_failed_job_alerts_once_and_comes_back_when_it_recovers(app):
+    veeam.save({'enabled': True, 'base_url': 'https://veeam01:9419', 'username': 'svc'}, 'admin')
+    jobs, unknown = veeam.parse_jobs(SAMPLE)
+    veeam.store(jobs, unknown)
+    assert veeam.check_once() == 1
+    alert = db.q("SELECT * FROM security_alerts WHERE kind='veeam_job_failed'", one=True)
+    assert alert is not None
+    assert 'Radiology archive' in alert['detail']
+    assert alert['notified'] == 'console only'  # no SMTP password in the test environment
+    # The same failure does not alert twice.
+    assert veeam.check_once() == 0
+    # A recovery clears the mark, so a later failure is news again.
+    fixed = json.loads(json.dumps(SAMPLE))
+    fixed['data'][1]['lastResult']['status'] = 'Success'
+    jobs, unknown = veeam.parse_jobs(fixed)
+    veeam.store(jobs, unknown)
+    assert veeam.check_once() == 0
+    broken = json.loads(json.dumps(SAMPLE))
+    veeam.store(*veeam.parse_jobs(broken))
+    assert veeam.check_once() == 1
+
+
+def test_the_morning_note_and_the_weekly_report_name_the_failed_jobs(app):
+    from app import digest, report
+
+    veeam.save({'enabled': True, 'base_url': 'https://veeam01:9419', 'username': 'svc'}, 'admin')
+    veeam.store(*veeam.parse_jobs(SAMPLE))
+    note = digest.summary()
+    assert note['veeam_failed'] == ['Radiology archive']
+    english = digest.body(note)
+    assert 'Veeam jobs that failed: 1' in english
+    assert 'Radiology archive' in english
+    arabic = digest.body_ar(note)
+    assert 'جوبات Veeam فاشلة: 1' in arabic
+    week = report.summary()
+    assert week['veeam_jobs'] == 2 and week['veeam_failed'] == 1
+    assert 'Veeam backup jobs: 2 in all, 1 failed' in report.body(week)

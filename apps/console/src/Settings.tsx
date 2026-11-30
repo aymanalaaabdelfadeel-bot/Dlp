@@ -5594,6 +5594,286 @@ function LockdownPanel() {
   );
 }
 
+function VeeamPanel() {
+  const { t } = useLang();
+  const [data, setData] = useState<any>(null);
+  const [form, setForm] = useState<any>({
+    enabled: false,
+    base_url: "",
+    username: "",
+    poll_minutes: 30,
+    verify_tls: true,
+  });
+  const [report, setReport] = useState<any>({ subject: "", body: "" });
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await api("/veeam");
+      setData(result);
+      setForm({
+        enabled: Boolean(result.settings.enabled),
+        base_url: result.settings.base_url,
+        username: result.settings.username,
+        poll_minutes: result.settings.poll_minutes,
+        verify_tls: Boolean(result.settings.verify_tls),
+      });
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/veeam", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: Boolean(form.enabled),
+          base_url: form.base_url,
+          username: form.username,
+          poll_minutes: Number(form.poll_minutes),
+          verify_tls: Boolean(form.verify_tls),
+        }),
+      });
+      setNotice("Veeam settings saved.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pollNow() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api("/veeam/poll", { method: "POST", body: "{}" });
+      if (result?.result?.error) setError(result.result.error);
+      else setNotice("Asked the Veeam server for its jobs.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function ingest() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/veeam/report", {
+        method: "POST",
+        body: JSON.stringify({ subject: report.subject, body: report.body }),
+      });
+      setNotice("Job report read.");
+      setReport({ subject: "", body: "" });
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canEdit = Boolean(data?.can_edit);
+  const settings = data?.settings;
+  const summary = data?.summary;
+  const rows = summary?.rows || [];
+  const unknown = summary?.unknown_fields || [];
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>{t("Veeam backup jobs")}</h2>
+          <p>
+            {t("Every Veeam job with its schedule and its last result, read from the Veeam server or from the job report it emails. Failed jobs sort first. Fields the reader does not recognise are listed rather than guessed at.")}
+          </p>
+        </div>
+        <HardDrive size={22} />
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="purge-notice" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={Boolean(form.enabled)}
+            disabled={!canEdit}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <span>{t("Read Veeam job results")}</span>
+        </label>
+        <div className="field-row">
+          <label>
+            <span>{t("Veeam server address")}</span>
+            <input
+              placeholder="https://veeam01.nilehope.local:9419"
+              value={form.base_url}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, base_url: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>{t("Read-only account")}</span>
+            <input
+              placeholder="NILEHOPE\\svc-fileguard"
+              value={form.username}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, username: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="field-row">
+          <label>
+            <span>{t("Ask every (minutes)")}</span>
+            <input
+              type="number"
+              min={settings?.min_poll ?? 5}
+              max={settings?.max_poll ?? 1440}
+              value={form.poll_minutes}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, poll_minutes: e.target.value })}
+            />
+          </label>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={Boolean(form.verify_tls)}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, verify_tls: e.target.checked })}
+            />
+            <span>{t("Check the server certificate")}</span>
+          </label>
+        </div>
+        <p className="hint">
+          {settings?.password_set
+            ? t("The service account password is set on the console host.")
+            : `${t("Set the service account password in")} ${data?.password_env || "FC_VEEAM_PASSWORD"} ${t("on the console host. It is never stored here.")}`}
+        </p>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn" disabled={busy}>
+              <Save size={15} />
+              {t("Save Veeam settings")}
+            </button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={pollNow}>
+              <RefreshCw size={15} />
+              {t("Ask Veeam now")}
+            </button>
+          </div>
+        )}
+      </form>
+      <h3 className="burst-alerts-title">{t("Jobs and their last result")}</h3>
+      <p className="hint">
+        {t("Jobs:")} {summary?.jobs ?? 0} · {t("failed:")} {summary?.failed ?? 0} ·{" "}
+        {t("warning:")} {summary?.warning ?? 0} · {t("last read:")}{" "}
+        {summary?.last_poll ? relative(summary.last_poll) : t("never")}
+        {unknown.length ? ` · ${t("unrecognised fields:")} ${unknown.join(", ")}` : ""}
+      </p>
+      {rows.length ? (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>{t("JOB")}</th>
+                <th>{t("TYPE")}</th>
+                <th>{t("LAST RESULT")}</th>
+                <th>{t("LAST RUN")}</th>
+                <th>{t("TOOK")}</th>
+                <th>{t("NEXT RUN")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((job: any) => (
+                <tr key={job.name}>
+                  <td>
+                    <b>{job.name}</b>
+                  </td>
+                  <td className="text-muted">{job.type || "-"}</td>
+                  <td>{job.last_result}</td>
+                  <td className="text-muted">{job.last_run || "-"}</td>
+                  <td className="text-muted">
+                    {job.duration_seconds ? `${Math.round(job.duration_seconds / 60)} min` : "-"}
+                  </td>
+                  <td className="text-muted">{job.next_run || "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="hint">{t("No Veeam jobs read yet.")}</p>
+      )}
+      <h3 className="burst-alerts-title">{t("Read a job report email")}</h3>
+      <form
+        className="settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ingest();
+        }}
+      >
+        <label>
+          <span>{t("Subject")}</span>
+          <input
+            placeholder="[Failed] File servers nightly"
+            value={report.subject}
+            disabled={!canEdit}
+            onChange={(e) => setReport({ ...report, subject: e.target.value })}
+          />
+        </label>
+        <label>
+          <span>{t("Report body")}</span>
+          <textarea
+            rows={5}
+            placeholder={"Job name: File servers nightly\nJob status: Success\nDuration: 0:42:30"}
+            value={report.body}
+            disabled={!canEdit}
+            onChange={(e) => setReport({ ...report, body: e.target.value })}
+          />
+        </label>
+        {canEdit && (
+          <div className="inline-row">
+            <button className="btn secondary" disabled={busy}>
+              <FileText size={15} />
+              {t("Read this report")}
+            </button>
+          </div>
+        )}
+      </form>
+    </section>
+  );
+}
+
 function VerifyPanel() {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -6787,6 +7067,8 @@ export default function Settings({ session }: { session: any }) {
       <RetentionPanel />
 
       <VerifyPanel />
+
+      <VeeamPanel />
 
       <OffsitePanel />
 
