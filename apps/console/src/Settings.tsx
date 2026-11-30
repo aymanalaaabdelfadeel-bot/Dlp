@@ -7275,6 +7275,98 @@ function DirectoryPanel() {
   );
 }
 
+
+/**
+ * The page is thirty-three panels long, so it carries its own index.
+ *
+ * The panels are sections of one page, each with its own heading; this reads those headings after
+ * the page renders and turns them into a sticky index. It adds nothing to a panel and works in
+ * either language, because it uses the heading the panel already renders.
+ */
+function SettingsNav() {
+  const { t, lang } = useLang();
+  const [sections, setSections] = useState<{ id: string; label: string }[]>([]);
+  const [active, setActive] = useState("");
+
+  useEffect(() => {
+    const collect = () => {
+      const found: { id: string; label: string }[] = [];
+      document.querySelectorAll("section.panel").forEach((panel, index) => {
+        const heading = panel.querySelector("h2");
+        if (!heading) return;
+        const id = `settings-section-${index}`;
+        panel.id = id;
+        found.push({ id, label: heading.textContent || "" });
+      });
+      setSections(found);
+    };
+    const first = window.setTimeout(collect, 60);
+    const second = window.setTimeout(collect, 600);
+    return () => {
+      window.clearTimeout(first);
+      window.clearTimeout(second);
+    };
+  }, [lang]);
+
+  if (sections.length < 4) return null;
+
+  function go(id: string) {
+    setActive(id);
+    const target = document.getElementById(id);
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  return (
+    <nav
+      aria-label={t("Settings sections", "أقسام الإعدادات")}
+      style={{
+        position: "sticky",
+        top: 0,
+        zIndex: 3,
+        marginBottom: 16,
+        padding: "10px 12px",
+        borderRadius: 12,
+        background: "var(--surface, #fff)",
+        border: "1px solid rgba(0,0,0,0.08)",
+        boxShadow: "0 6px 18px rgba(0,0,0,0.06)",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          gap: 8,
+          overflowX: "auto",
+          paddingBottom: 2,
+          scrollbarWidth: "thin",
+        }}
+      >
+        {sections.map((section) => {
+          const current = section.id === active;
+          return (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() => go(section.id)}
+              style={{
+                whiteSpace: "nowrap",
+                fontSize: 13,
+                padding: "6px 12px",
+                borderRadius: 999,
+                cursor: "pointer",
+                border: current ? "1px solid var(--primary, #8a1c4a)" : "1px solid rgba(0,0,0,0.12)",
+                background: current ? "var(--primary, #8a1c4a)" : "transparent",
+                color: current ? "#fff" : "inherit",
+              }}
+            >
+              {section.label}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 export default function Settings({ session }: { session: any }) {
   const { t } = useLang();
   const [data, setData] = useState<any>(null);
@@ -7366,6 +7458,8 @@ export default function Settings({ session }: { session: any }) {
           <Check size={16} /> {saved}
         </div>
       )}
+
+      <SettingsNav />
 
       <section className="panel">
         <div className="panel-heading">
