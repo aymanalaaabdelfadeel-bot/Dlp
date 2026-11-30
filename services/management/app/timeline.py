@@ -45,7 +45,7 @@ def events(subject, hours=DEFAULT_HOURS, start=None, end=None, limit=MAX_ROWS, s
     bare = subject.split("\\")[-1].split("@")[0].strip().lower()
     rows = []
 
-    def add(source, kind, ts, summary, detail="", device=""):
+    def add(source, kind, ts, summary, detail="", device="", **extra):
         rows.append(
             {
                 "source": source,
@@ -54,6 +54,7 @@ def events(subject, hours=DEFAULT_HOURS, start=None, end=None, limit=MAX_ROWS, s
                 "summary": summary,
                 "detail": detail or "",
                 "device": device or "",
+                **extra,
             }
         )
 
@@ -71,6 +72,9 @@ def events(subject, hours=DEFAULT_HOURS, start=None, end=None, limit=MAX_ROWS, s
                 f"{row['action']} {row['file'] or ''}".strip(),
                 f"by {row['win_user'] or 'unknown'} on {row['device'] or 'unknown'}",
                 row["device"] or "",
+                action=row["action"] or "",
+                file=row["file"] or "",
+                user=row["win_user"] or "",
             )
 
     if "recovery" in wanted:
@@ -87,6 +91,8 @@ def events(subject, hours=DEFAULT_HOURS, start=None, end=None, limit=MAX_ROWS, s
                 f"{row['kind']}: {row['relative_path']}",
                 row["message"] or "",
                 row["hostname"] or "",
+                path=row["relative_path"] or "",
+                message=row["message"] or "",
             )
 
     if "alerts" in wanted:
@@ -102,6 +108,8 @@ def events(subject, hours=DEFAULT_HOURS, start=None, end=None, limit=MAX_ROWS, s
                 row["detail"],
                 f"acknowledged by {row['acknowledged_by']}" if row["acknowledged_by"] else "not acknowledged",
                 row["device"] or "",
+                text=row["detail"] or "",
+                acknowledged_by=row["acknowledged_by"] or "",
             )
 
     if "responses" in wanted:
@@ -118,6 +126,11 @@ def events(subject, hours=DEFAULT_HOURS, start=None, end=None, limit=MAX_ROWS, s
                 f"{row['file_count']} file(s), SMB {row['smb_state']}, AD {row['ad_state']}, "
                 f"first file {row['trigger_file']}",
                 row["device"] or "",
+                account=row["account"] or "",
+                file_count=row["file_count"],
+                smb_state=row["smb_state"] or "",
+                ad_state=row["ad_state"] or "",
+                trigger_file=row["trigger_file"] or "",
             )
 
     if "restores" in wanted:
@@ -134,6 +147,10 @@ def events(subject, hours=DEFAULT_HOURS, start=None, end=None, limit=MAX_ROWS, s
                 f"Restore of {row['relative_path']}: {row['status']}",
                 f"asked for by {row['requested_by']}"
                 + (f", decided by {row['decided_by']}" if row["decided_by"] else ""),
+                path=row["relative_path"] or "",
+                status=row["status"] or "",
+                requested_by=row["requested_by"] or "",
+                decided_by=row["decided_by"] or "",
             )
 
     if "directory" in wanted:
@@ -149,6 +166,10 @@ def events(subject, hours=DEFAULT_HOURS, start=None, end=None, limit=MAX_ROWS, s
                 f"{row['actor'] or 'unknown'} -> {row['target'] or 'unknown'}",
                 (row["detail"] or "") + (" (alerted)" if row["alerted"] else " (stored only)"),
                 row["host"] or "",
+                actor=row["actor"] or "",
+                target=row["target"] or "",
+                note=row["detail"] or "",
+                alerted=bool(row["alerted"]),
             )
 
     if "console" in wanted:
@@ -157,7 +178,16 @@ def events(subject, hours=DEFAULT_HOURS, start=None, end=None, limit=MAX_ROWS, s
             "WHERE ts>=? AND ts<? AND (actor=? OR target LIKE ?) ORDER BY ts LIMIT ?",
             (start_ts, end_ts, subject, f"%{subject}%", limit),
         ):
-            add("console", row["action"], row["ts"], f"{row['action']}: {row['target']}", row["outcome"] or "")
+            add(
+                "console",
+                row["action"],
+                row["ts"],
+                f"{row['action']}: {row['target']}",
+                row["outcome"] or "",
+                action=row["action"] or "",
+                target=row["target"] or "",
+                outcome=row["outcome"] or "",
+            )
 
     rows.sort(key=lambda row: str(row["ts"]))
     return rows[:limit]
