@@ -831,13 +831,13 @@ def whatsapp_get():
         settings=settings,
         recent=whatsapp.recent(20),
         ready={"ok": ok, "reason": reason, "reason_code": whatsapp.reason_code(reason)},
-        can_edit=True,
+        can_edit=auth.permitted(g.account["role"], "admin"),
         environment=current_app.config["CONSOLE_ENVIRONMENT"],
     )
 
 
 @console.post("/whatsapp")
-@requires("approver")
+@requires("admin")  # the address is where a service password is sent: admin only
 def whatsapp_save():
     from . import whatsapp
 
@@ -1601,13 +1601,13 @@ def veeam_get():
     return jsonify(
         settings=veeam.current(),
         summary=veeam.summary(),
-        can_edit=auth.permitted(g.account["role"], "approver"),
+        can_edit=auth.permitted(g.account["role"], "admin"),
         password_env=veeam.PASSWORD_ENV,
     )
 
 
 @console.post("/veeam")
-@requires("approver")
+@requires("admin")  # the address is where a service password is sent: admin only
 def veeam_save():
     from . import veeam
 
@@ -1713,13 +1713,13 @@ def alerts_get():
 
     return jsonify(
         settings=alerts.current(),
-        can_edit=auth.permitted(g.account["role"], "approver"),
+        can_edit=auth.permitted(g.account["role"], "admin"),
         environment=current_app.config["CONSOLE_ENVIRONMENT"],
     )
 
 
 @console.post("/alerts")
-@requires("approver")
+@requires("admin")  # the address is where a service password is sent: admin only
 def alerts_save():
     from . import alerts
 
