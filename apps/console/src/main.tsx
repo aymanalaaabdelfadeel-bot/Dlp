@@ -40,6 +40,7 @@ import {
   Eye,
   FileCheck2,
   FileClock,
+  Timer,
   Undo2,
   FileText,
   Folder,
@@ -76,6 +77,7 @@ import "./brand.css";
 import { api, clock, relative, type Row } from "./api";
 import Recovery from "./Recovery";
 import Restore from "./Restore";
+import Timeline from "./Timeline";
 import Uploads from "./Uploads";
 import Users from "./Users";
 import Settings, { PasswordGate } from "./Settings";
@@ -568,6 +570,12 @@ const navItems = [
   },
   { path: "/audit", icon: FileCheck2, en: "Audit trail", ar: "سجل التدقيق" },
   {
+    path: "/timeline",
+    icon: Timer,
+    en: "Forensic timeline",
+    ar: "الخط الزمني",
+  },
+  {
     path: "/usage",
     icon: PieChart,
     en: "Share usage",
@@ -811,6 +819,7 @@ function Shell({ session, onLogout }: { session: any; onLogout: () => void }) {
               path="/approvals"
               element={<Approvals session={session} />}
             />
+            <Route path="/timeline" element={<Timeline />} />
             <Route path="/audit" element={<Audit session={session} />} />
             <Route
               path="/usage"

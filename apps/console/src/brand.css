@@ -443,3 +443,45 @@ textarea:focus {
   font-size: 13px;
   margin: 10px 0;
 }
+
+/* The forensic timeline: one ordered list, every row naming its source. */
+.timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.timeline-list li {
+  display: grid;
+  grid-template-columns: 150px 110px 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--brand-line);
+}
+.timeline-list li:last-child {
+  border-bottom: 0;
+}
+.timeline-time {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  color: var(--brand-muted, #6b6470);
+}
+.timeline-body {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.timeline-search {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 14px;
+  align-items: end;
+}
+@media (max-width: 760px) {
+  .timeline-list li {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .timeline-search {
+    grid-template-columns: 1fr;
+  }
+}

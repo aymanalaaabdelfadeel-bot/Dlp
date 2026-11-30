@@ -1542,6 +1542,27 @@ def report_save():
     return jsonify(settings=report.save(body(), session["admin"]))
 
 
+@console.get("/timeline")
+@authenticated
+def timeline_get():
+    """One account or one machine, everything FileGuard knows, in the order it happened."""
+    from . import timeline
+
+    subject = str(request.args.get("subject") or "").strip()
+    try:
+        hours = int(request.args.get("hours") or timeline.DEFAULT_HOURS)
+    except (TypeError, ValueError):
+        return jsonify(error="hours must be a whole number."), 400
+    if not subject:
+        return jsonify(error="Name an account or a machine.", rows=[], summary=None), 400
+    try:
+        rows = timeline.events(subject, hours=hours)
+    except ValueError as exc:
+        return jsonify(error=str(exc), rows=[], summary=None), 400
+    return jsonify(rows=rows, summary=timeline.summary(rows, subject),
+                   text=timeline.text(rows, subject))
+
+
 @console.get("/snooping")
 @authenticated
 def snooping_get():
