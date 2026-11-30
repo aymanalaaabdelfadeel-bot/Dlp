@@ -112,3 +112,36 @@ def test_switching_the_feed_on_needs_a_folder(app):
 
 def test_the_worker_pass_skips_when_the_feed_is_off(app):
     assert attendance.import_once() == {"skipped": "the attendance feed is off"}
+
+
+def test_the_clocked_window_decides_instead_of_the_shift_table(app):
+    from app import afterhours
+
+    settings = afterhours.current()
+    # A night nurse: the hospital says 08:00-19:00, her own punches say 19:02-07:04.
+    assert afterhours.outside_working_hours(settings, "2026-11-30T22:00:00Z", "NILEHOPE\\mona")[0] is True
+
+    db.q("DELETE FROM attendance_punches")
+    db.q("DELETE FROM attendance_settings")
+    db.q("DELETE FROM attendance_map")
+    from app import attendance
+
+    attendance.save({"enabled": True, "folder": "\\\\SRV01\\Attendance"}, "admin")
+    for punch, direction in (("2026-11-30T17:02:00Z", "in"), ("2026-12-01T05:04:00Z", "out")):
+        db.q(
+            "INSERT INTO attendance_punches (event_key,clock_id,account,punched_at,direction,source_file,"
+            "imported_at) VALUES (?,?,?,?,?,?,?)",
+            (punch + direction, "9" + direction, "NILEHOPE\\mona", punch, direction, "a.csv", punch),
+        )
+    # 22:00 UTC is 00:00 in Cairo, inside her clocked window, so it is no longer outside hours.
+    assert afterhours.outside_working_hours(settings, "2026-11-30T22:00:00Z", "NILEHOPE\\mona") == (False, "")
+    # 09:00 UTC is 11:00 in Cairo, after she clocked out.
+    outside, why = afterhours.outside_working_hours(settings, "2026-12-01T09:00:00Z", "NILEHOPE\\mona")
+    assert outside is True and why == "outside their clocked hours"
+
+
+def test_an_account_with_no_punches_falls_back_to_the_shift_table(app):
+    from app import afterhours
+
+    settings = afterhours.current()
+    assert afterhours.outside_working_hours(settings, "2026-11-30T02:00:00Z", "NILEHOPE\\nobody")[0] is True

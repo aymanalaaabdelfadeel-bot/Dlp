@@ -307,19 +307,32 @@ def unmapped(limit=50):
     return [dict(row) for row in rows]
 
 
-def windows(account, day, grace_minutes=0):
-    """First in and last out for one person on one day. Empty when nothing was clocked."""
+def windows(account, day, grace_minutes=0, band_hours=0):
+    """First in and last out for one person on one day. Empty when nothing was clocked.
+
+    `band_hours` widens the day by that many hours on both sides, which is what a night shift needs:
+    someone who clocks in at 19:00 and out at 07:00 has one shift, not two half days. One punch on
+    its own is not a window, so it is reported as no window rather than a zero-length day.
+    """
     account = str(account or "").strip()
     day = str(day or "").strip()[:10]
     if not account or not day:
         return {"account": account, "day": day, "in": "", "out": "", "punches": 0}
-    rows = db.q(
-        "SELECT punched_at,direction FROM attendance_punches WHERE account=? AND punched_at LIKE ? "
-        "ORDER BY punched_at",
-        (account, f"{day}%"),
-    )
-    if not rows:
-        return {"account": account, "day": day, "in": "", "out": "", "punches": 0}
+    if band_hours:
+        rows = db.q(
+            "SELECT punched_at,direction FROM attendance_punches WHERE account=? AND punched_at>=? "
+            "AND punched_at<=? ORDER BY punched_at",
+            (account, _shift(f"{day}T00:00:00Z", -int(band_hours) * 60),
+             _shift(f"{day}T23:59:59Z", int(band_hours) * 60)),
+        )
+    else:
+        rows = db.q(
+            "SELECT punched_at,direction FROM attendance_punches WHERE account=? AND punched_at LIKE ? "
+            "ORDER BY punched_at",
+            (account, f"{day}%"),
+        )
+    if len(rows) < 2:
+        return {"account": account, "day": day, "in": "", "out": "", "punches": len(rows)}
     first = rows[0]["punched_at"]
     last = rows[-1]["punched_at"]
     if grace_minutes:

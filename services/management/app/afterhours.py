@@ -19,7 +19,7 @@ switched on.
 """
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import current_app
@@ -268,13 +268,51 @@ def shift_for(settings, account):
     return settings
 
 
-def outside_working_hours(settings, stamp, account=None):
+def attendance_window(account, moment, cache=None):
+    """The window the fingerprint system recorded for this person that day, if it recorded one.
+
+    This is the better truth than any shift table: the person clocked in and clocked out. An account
+    with no punches that day returns None, and the configured hours decide, exactly as before.
+    """
+    from . import attendance
+
+    key = (account or "", moment.date().isoformat())
+    if cache is not None and key in cache:
+        return cache[key]
+    found = []
+    try:
+        state = attendance.current()
+        if state["enabled"]:
+            # A night shift starts yesterday and ends today, so the day is read with a wide band.
+            window = attendance.windows(account, moment.date().isoformat(), band_hours=12)
+            if window["in"] and window["out"]:
+                found.append(window)
+    except Exception:  # an attendance problem must never change the after-hours answer
+        found = []
+    if cache is not None:
+        cache[key] = found
+    return found
+
+
+def outside_working_hours(settings, stamp, account=None, cache=None):
     """(is_outside, reason) for one timestamp, in the configured time zone and that account's shift."""
     if account:
         settings = shift_for(settings, account)
     moment = local_moment(settings, stamp)
     if moment is None:
         return False, ""
+    windows = attendance_window(account, moment, cache) if account else []
+    grace = timedelta(minutes=int(settings.get("attendance_grace_minutes") or 0))
+    for window in windows:
+        try:
+            start_at = datetime.fromisoformat(window["in"].replace("Z", "+00:00")).astimezone(moment.tzinfo)
+            end_at = datetime.fromisoformat(window["out"].replace("Z", "+00:00")).astimezone(moment.tzinfo)
+        except (TypeError, ValueError, KeyError):
+            continue
+        if (start_at - grace) <= moment <= (end_at + grace):
+            return False, ""
+    if windows:
+        return True, "outside their clocked hours"
     if moment.weekday() in settings["weekend_days"]:
         return (settings["weekend_all_day"], "weekend" if settings["weekend_all_day"] else "")
     hour = moment.hour
@@ -330,11 +368,12 @@ def check_once(sender=None, transport=None):
         (cutoff,),
     )
     buckets = {}
+    windows_seen = {}
     for row in rows:
         device, account = row["device"], row["win_user"]
         if not device or _allowed(settings, account, device):
             continue
-        outside, why = outside_working_hours(settings, row["ts"], account)
+        outside, why = outside_working_hours(settings, row["ts"], account, windows_seen)
         if not outside:
             continue
         bucket = buckets.setdefault(
