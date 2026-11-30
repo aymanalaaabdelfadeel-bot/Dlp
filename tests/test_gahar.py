@@ -238,3 +238,27 @@ def test_the_hospital_can_overwrite_a_prefilled_reference(app):
     )
     assert saved['policy_refs'] == ['IMT.05=QM-07']
     assert saved['policy_refs_prefilled'] is False
+
+
+def test_the_failures_are_on_the_backup_page(app):
+    device = seed()
+    now = audit.now()
+    for key, kind, path in (
+        ('f1', 'scan_failed', ''),
+        ('f2', 'restore_failed', 'D:\\Shares\\Patients\\p-2.pdf'),
+    ):
+        db.q(
+            'INSERT INTO recovery_events (event_key,ts,device_id,kind,relative_path,message) '
+            'VALUES (?,?,?,?,?,?)',
+            (key, now, device, kind, path, 'failed'),
+        )
+    data = gahar.evidence()
+    section = {item['standard']: item for item in data['sections']}['IMT.12']
+    metrics = dict(section['metrics'])
+    assert metrics['Copies that failed'] == '1'
+    assert metrics['Restores that failed'] == '1'
+    # One enrolled machine, still reporting: nothing silent.
+    assert metrics['Machines silent now'] == '0'
+    body = gahar_pdf.build(data)
+    assert b'COPIES THAT FAILED' in body
+    assert b'MACHINES SILENT NOW' in body

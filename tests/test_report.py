@@ -449,3 +449,29 @@ def test_the_arabic_report_names_the_month_so_the_date_cannot_flip(app, client):
     year, month, day = (int(part) for part in data['start'][:10].split('-'))
     assert f"{day} {report.AR_MONTH_NAMES[month]} {year}" in text
     assert f"من {day} {report.AR_MONTH_NAMES[month]} {year}" in text
+
+
+def test_the_report_names_failed_copies_restores_and_silent_machines(app):
+    now = audit.now()
+    db.q('INSERT INTO devices (hostname,api_key_hash,created_at,last_seen) VALUES (?,?,?,?)',
+         ('HOSP-FILESRV01', 'hash', now, now))
+    db.q('INSERT INTO devices (hostname,api_key_hash,created_at,last_seen) VALUES (?,?,?,?)',
+         ('HOSP-FILESRV02', 'hash2', now, '2020-01-01T00:00:00Z'))
+    device = db.q("SELECT id FROM devices WHERE hostname='HOSP-FILESRV01'", one=True)['id']
+    for key, kind in (('f1', 'scan_failed'), ('f2', 'restore_failed')):
+        db.q(
+            'INSERT INTO recovery_events (event_key,ts,device_id,kind,relative_path,message) '
+            'VALUES (?,?,?,?,?,?)',
+            (key, now, device, kind, 'D:\\Shares\\Patients\\p-1.pdf', 'failed'),
+        )
+    data = report.summary()
+    assert data['failed_copies'] == 1
+    assert data['failed_restores'] == 1
+    assert data['silent_machines'] == 1
+    english = report.body(data)
+    assert 'Copies that could not be made: 1' in english
+    assert 'Restores that failed: 1' in english
+    assert 'Silent now: 1 of 2' in english
+    arabic = report.body_ar(data)
+    assert 'نسخ تعذّر أخذها: 1' in arabic
+    assert 'استعادات فشلت: 1' in arabic

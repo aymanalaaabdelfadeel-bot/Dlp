@@ -220,12 +220,23 @@ def summary():
     online = db.q(
         "SELECT COUNT(*) AS c FROM devices WHERE last_seen >= ?", (audit.since(alerts.offline_seconds()),), one=True
     )["c"]
+    offline_alerts = db.q(
+        "SELECT COUNT(*) AS c FROM security_alerts WHERE ts>=? AND ts<? AND kind='offline'",
+        (start_ts, end_ts),
+        one=True,
+    )["c"]
     return {
         "start": start.isoformat(),
         "end": today.isoformat(),
         "protected_versions": recovery.get("version_captured", 0),
         "restored": recovery.get("restored", 0),
         "issues": sum(recovery.get(k, 0) for k in ("restore_failed", "restore_conflict", "loop_suppressed", "scan_failed")),
+        # The three numbers a surveyor asks for by name: what could not be copied, what could not be
+        # put back, and which machines have stopped saying anything at all.
+        "failed_copies": recovery.get("scan_failed", 0),
+        "failed_restores": recovery.get("restore_failed", 0) + recovery.get("restore_conflict", 0),
+        "silent_machines": max(0, devices - online),
+        "offline_alerts": offline_alerts,
         "deleted_approved": recovery.get("delete_approved", 0),
         "storage_bytes": int(storage["b"] or 0),
         "storage_files": int(storage["c"] or 0),
@@ -277,9 +288,12 @@ def body(data):
         f"  Restores completed and verified: {data['restored']}",
         f"  Approved deletes applied: {data['deleted_approved']}",
         f"  Problems to look at: {data['issues']}",
+        f"  Copies that could not be made: {data['failed_copies']}",
+        f"  Restores that failed: {data['failed_restores']}",
         "",
         "Machines",
         f"  Enrolled: {data['devices']}, online now: {data['online']}",
+        f"  Silent now: {data['silent_machines']} of {data['devices']}",
         f"  Offline notices sent this week: {len(data['offline_events'])}",
     ]
     for event in data["offline_events"]:
@@ -433,9 +447,12 @@ def body_ar(data):
         f"  استعادات تمّت وتأكّدت: {data['restored']}",
         f"  حذف تم بموافقة: {data['deleted_approved']}",
         f"  مشكلات تحتاج نظرًا: {data['issues']}",
+        f"  نسخ تعذّر أخذها: {data['failed_copies']}",
+        f"  استعادات فشلت: {data['failed_restores']}",
         "",
         "الأجهزة",
         f"  المسجَّلة: {data['devices']}، والمتّصلة الآن: {data['online']}",
+        f"  صامتة الآن: {data['silent_machines']} من {data['devices']}",
         f"  إشعارات انقطاع أُرسلت هذا الأسبوع: {len(data['offline_events'])}",
     ]
     for event in data["offline_events"]:
@@ -537,6 +554,9 @@ def detail_rows(data):
                 ["Restores finished and checked", data["restored"]],
                 ["Deletes approved", data["deleted_approved"]],
                 ["Problems to look at", data["issues"]],
+                ["Copies that could not be made", data["failed_copies"]],
+                ["Restores that failed", data["failed_restores"]],
+                ["Machines silent now", data["silent_machines"]],
                 ["Storage used (bytes)", data["storage_bytes"]],
                 ["Files in storage", data["storage_files"]],
                 ["File changes seen", data["observed"]],

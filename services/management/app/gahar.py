@@ -51,7 +51,8 @@ SOURCES = {
     "IMT.11": "Server heartbeat history and offline alerts recorded by the management console, "
     "and the fire drills run against the alarm chain.",
     "IMT.12": "File-level protection and restore evidence supporting EHA-IMT-12: restores performed from "
-    "the recovery repository, and restore requests with their decisions. The hospital's own system backup "
+    "the recovery repository, copies that could not be made, restores that failed, and restore requests "
+    "with their decisions. The hospital's own system backup "
     "(Oracle RMAN and datapump, run by DXC, 15-day retention) is the backup of record; this page is the "
     "file-level layer that sits under it and does not replace it.",
     "QPI.08": "Alert record and per-server activity, as also printed in the weekly report.",
@@ -296,6 +297,13 @@ def evidence(days=None):
         )
     ]
     restore_requests = count("requests", column="created_at")
+    # The three things that go wrong quietly: a copy that could not be made, a restore that did not
+    # finish, and a machine that has stopped reporting at all.
+    failed_copies = count("recovery_events", "kind='scan_failed'")
+    failed_restores = count("recovery_events", "kind IN ('restore_failed','restore_conflict')")
+    silent_devices = _one(
+        "SELECT COUNT(*) AS c FROM devices WHERE last_seen IS NULL OR last_seen<?", (audit.since(900),)
+    )
 
     # QPI.08 / QPI.10 / QPI.11 - the incident record.
     alerts = alert_count()
@@ -449,11 +457,13 @@ def evidence(days=None):
                 "ref": refs.get("IMT.12", ""),
                 "metrics": [
                     ("Restores performed", f"{restored:,}"),
-                    ("Restore requests", f"{restore_requests:,}"),
+                    ("Restores that failed", f"{failed_restores:,}"),
+                    ("Copies that failed", f"{failed_copies:,}"),
+                    ("Machines silent now", f"{silent_devices:,}"),
                     ("Versions kept", f"{versions:,}"),
                 ],
                 "table": (
-                    "RECENT RESTORES",
+                    f"RECENT RESTORES ({restore_requests} requests in the period)",
                     ("WHEN (UTC)", "SERVER", "FILE", "NOTE"),
                     [
                         (
