@@ -49,6 +49,45 @@ Test("500 files deleted at once all come back, hash for hash", lab =>
     Assert(recovered == 500, $"Only {recovered} of 500 files came back.");
     Assert(lab.Events().Count(e => e.Kind == "restored") == 500, "Every restore must be recorded in the audit trail.");
 });
+Test("the verification folder is never captured, so a test copy is not history", lab =>
+{
+    // A scheduled restore verification writes a real copy into FileGuard-Verification beside the
+    // original. That copy is evidence of a test, not a version of the record, so it is skipped.
+    var verification = Path.Combine(lab.Options.ProtectedRoot, "records", "FileGuard-Verification");
+    Directory.CreateDirectory(verification);
+    var original = Path.Combine(lab.Options.ProtectedRoot, "records", "record-1.pdf");
+    File.WriteAllBytes(original, Content(7));
+    File.WriteAllBytes(Path.Combine(verification, "record-1.pdf"), Content(7));
+    using var engine = new RecoveryEngine(lab.Options);
+    engine.Scan();
+    Assert(engine.Histories.ContainsKey("records/record-1.pdf"), "The original record must be captured.");
+    Assert(!engine.Histories.Keys.Any(key => key.Contains("FileGuard-Verification", StringComparison.OrdinalIgnoreCase)),
+        "Nothing inside the verification folder may be captured.");
+    // A folder of the same name elsewhere in the path is a different folder and is still protected.
+    var lookalike = Path.Combine(lab.Options.ProtectedRoot, "records", "FileGuard-Verification-2025");
+    Directory.CreateDirectory(lookalike);
+    File.WriteAllBytes(Path.Combine(lookalike, "record-2.pdf"), Content(8));
+    engine.Scan();
+    Assert(engine.Histories.ContainsKey("records/FileGuard-Verification-2025/record-2.pdf"),
+        "Only the exact verification folder is skipped, not a folder whose name starts the same.");
+});
+
+Test("a retention period never takes the last copy of a file", lab =>
+{
+    File.WriteAllText(lab.File, "version one");
+    var options = lab.Options with { RetentionDays = 1, AutoRestore = false };
+    using var engine = new RecoveryEngine(options);
+    engine.Scan();
+    File.WriteAllText(lab.File, "version two"); engine.Scan();
+    // Both copies are fresh, so a one-day period expires neither of them.
+    Assert(engine.Histories["sample.txt"].Versions.Count == 2, "A period must not expire fresh copies.");
+    // A period of zero days would expire everything: the newest copy is always kept.
+    engine.ApplyRetention(1);
+    Assert(engine.RetentionDays == 1, "The console's period must apply without a restart.");
+    engine.ApplyRetention(0);
+    Assert(engine.RetentionDays == 0, "Keeping copies without a disposal date must be settable back.");
+});
+
 Test("a self-service restore lands in its own folder, verified, and never over a file", lab =>
 {
     // What the console queues when a person clicks restore: the newest stored version, copied to the

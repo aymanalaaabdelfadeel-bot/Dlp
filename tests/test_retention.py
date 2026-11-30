@@ -108,3 +108,18 @@ def test_the_console_saves_the_policy_and_refuses_a_short_period(app, client):
     )
     assert refused.status_code == 400
     assert 'hold medical records' in refused.json['error']
+
+
+def test_the_policy_travels_to_the_worker_on_the_heartbeat(app, client):
+    enrolled = client.post(
+        '/api/agent/enroll', json={'hostname': 'RECOVERY-LAB01', 'token': 'test-enrollment-token'}
+    )
+    assert enrolled.status_code == 200, enrolled.json
+    headers = {'X-Device': 'RECOVERY-LAB01', 'X-Api-Key': enrolled.json['key']}
+    retention.save({'mode': 'days', 'days': 400, 'record_paths': []}, 'admin')
+    reply = client.post('/api/agent/heartbeat', headers=headers, json={'monitoring_status': 'healthy'})
+    assert reply.status_code == 200, reply.json
+    assert reply.json['settings']['retention'] == {'mode': 'days', 'days': 400}
+    retention.save({'mode': 'forever', 'record_paths': []}, 'admin')
+    again = client.post('/api/agent/heartbeat', headers=headers, json={'monitoring_status': 'healthy'})
+    assert again.json['settings']['retention'] == {'mode': 'forever', 'days': 0}

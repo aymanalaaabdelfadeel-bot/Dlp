@@ -253,6 +253,22 @@ sealed class Reporter : IDisposable
                 else
                     logger.LogWarning("Console worker settings ignored: {Reason}", problem);
             }
+            // The retention policy has no version of its own: it is compared and applied when it changes.
+            if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("settings", out var policies)
+                && policies.ValueKind == JsonValueKind.Object
+                && policies.TryGetProperty("retention", out var retention) && retention.ValueKind == JsonValueKind.Object)
+            {
+                int days = retention.TryGetProperty("days", out var daysToken) && daysToken.TryGetInt32(out int parsed) ? parsed : 0;
+                bool keepForever = !retention.TryGetProperty("mode", out var modeToken)
+                    || modeToken.ValueKind != JsonValueKind.String
+                    || !string.Equals(modeToken.GetString(), "days", StringComparison.OrdinalIgnoreCase);
+                int effective = keepForever ? 0 : days;
+                if (effective != engine.RetentionDays)
+                {
+                    engine.ApplyRetention(effective);
+                    logger.LogInformation("Retention policy applied from the console: {Policy}.", effective == 0 ? "keep copies without a disposal date" : $"expire copies older than {effective} days");
+                }
+            }
         }
         // One batch per heartbeat capped reporting at 100 events per 5 s. Drain a bounded number of batches so a
         // first scan of a large share reports in minutes, not hours, without ever starving the scan loop.

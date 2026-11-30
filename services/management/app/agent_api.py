@@ -222,9 +222,13 @@ def heartbeat(dev):
         record_applied(dev["id"], reported_version)
     from .offsite import for_agent as offsite_for_agent
     from .offsite import pending_probes
+    from .retention import for_agent as retention_for_agent
     from .selfrestore import pending_for_device
 
-    return jsonify(ok=True, command=pending_cmd, approved_purges=approved, settings=for_agent(),
+    settings = for_agent() or {}
+    # The retention policy travels beside the file-type allowlist, and applies on the next prune.
+    settings["retention"] = retention_for_agent()
+    return jsonify(ok=True, command=pending_cmd, approved_purges=approved, settings=settings,
                    offsite=offsite_for_agent(), restore_requests=pending_for_device(dev["id"]),
                    offsite_probes=pending_probes(dev["id"]))
 

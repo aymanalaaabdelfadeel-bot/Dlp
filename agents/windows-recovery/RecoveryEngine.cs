@@ -16,6 +16,10 @@ public sealed record RecoveryOptions
     public int MaxRestoresPerMinute { get; init; } = 3;
     /// <summary>0 keeps every version (default, previous behaviour). A positive value keeps only the newest N versions per file and removes blobs nothing references.</summary>
     public int MaxVersionsPerFile { get; init; }
+    /// <summary>0 keeps copies without a disposal date, which is the default and what a record folder needs. A positive value expires copies older than N days, never the newest copy of a file.</summary>
+    public int RetentionDays { get; init; }
+    /// <summary>Folders under the protected root that are never captured. The verification folder is here by default: a restored test copy is not evidence and must not become history.</summary>
+    public string[]? ExcludedFolders { get; init; } = ["FileGuard-Verification"];
     /// <summary>Optional allowlist of file extensions to capture, for example [".docx", ".xlsx"]. Empty captures every type.</summary>
     public string[]? IncludeExtensions { get; init; }
     /// <summary>File extensions never captured, whatever the allowlist says. Video by default on a managed install.</summary>
@@ -70,6 +74,8 @@ public sealed class RecoveryEngine : IDisposable
     public IReadOnlyDictionary<string, FileHistory> Histories => histories;
     private readonly Dictionary<string, string> skipped = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private HashSet<string> extensions;
+    private HashSet<string> excludedFolders;
+    private int retentionDays;
     private HashSet<string> excluded;
     private readonly Dictionary<string, string> policySkips = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly Dictionary<string, int> policyNew = new(StringComparer.Ordinal);
@@ -105,6 +111,8 @@ public sealed class RecoveryEngine : IDisposable
         if (options.ScanSeconds < 1 || options.SettleMilliseconds < 0 || options.MaxFileBytes < 1 || options.MaxRestoresPerMinute < 1 || options.MaxVersionsPerFile is < 0 or 1)
             throw new ArgumentException("Invalid recovery limits.");
         extensions = NormalizeExtensions(options.IncludeExtensions);
+        excludedFolders = NormalizeFolders(options.ExcludedFolders);
+        retentionDays = options.RetentionDays < 0 ? 0 : options.RetentionDays;
         excluded = NormalizeExtensions(options.ExcludeExtensions);
         root = Normalize(options.ProtectedRoot); repository = Normalize(options.RepositoryRoot); state = Normalize(options.StateRoot);
         if (root == Path.GetPathRoot(root) || Within(root, repository) || Within(repository, root) || Within(root, state) || Within(state, root)
@@ -159,6 +167,44 @@ public sealed class RecoveryEngine : IDisposable
             set.Add(value.ToLowerInvariant());
         }
         return set;
+    }
+
+    /// <summary>Folder names that are never captured, compared by whole path segment.</summary>
+    private static HashSet<string> NormalizeFolders(IReadOnlyCollection<string>? folders)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (folders is null) return set;
+        foreach (var raw in folders)
+        {
+            var value = (raw ?? "").Trim().Replace('\\', '/').Trim('/');
+            if (value.Length == 0) continue;
+            if (value.Contains("..", StringComparison.Ordinal)) throw new ArgumentException("Excluded folders stay below the protected root: " + raw);
+            set.Add(value);
+        }
+        return set;
+    }
+
+    private bool FolderExcluded(string relative)
+    {
+        if (excludedFolders.Count == 0) return false;
+        var segments = relative.Split('/');
+        for (int length = 1; length < segments.Length; length++)
+        {
+            // Either the whole relative path is listed ("records/Verification") or the folder name is
+            // ("Verification"), which applies wherever it appears below the protected root.
+            if (excludedFolders.Contains(string.Join('/', segments.Take(length)))) return true;
+            if (excludedFolders.Contains(segments[length - 1])) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The period in force, in days. 0 means copies are kept without a disposal date.</summary>
+    public int RetentionDays => retentionDays;
+
+    /// <summary>Adopt the console's retention policy on the next prune. 0 means keep copies without a disposal date.</summary>
+    public void ApplyRetention(int days)
+    {
+        retentionDays = days < 0 ? 0 : days;
     }
 
     private bool ExtensionAllowed(string relative, out string policyKind)
@@ -413,6 +459,7 @@ public sealed class RecoveryEngine : IDisposable
                     if ((attributes & FileAttributes.Directory) != 0) { pending.Push(Plain(path)); continue; }
                     var relative = Path.GetRelativePath(root, Plain(path)).Replace(Path.DirectorySeparatorChar, '/');
                     if (Excluded(relative)) continue;
+                    if (FolderExcluded(relative)) continue; // the verification folder: a test copy is not history
                     if (suppressed.Contains(relative)) continue; // an approved delete: no new copies, no restore
                     found.Add(relative);
                     if (!ExtensionAllowed(relative, out string policyKind)) { RecordPolicySkip(relative, policyKind); continue; }
@@ -563,7 +610,7 @@ public sealed class RecoveryEngine : IDisposable
             if (File.Exists(Native(destination))) { if (Hash(destination) != hash) throw new InvalidDataException("Repository object integrity failure"); }
             else File.Move(Native(temp), Native(destination), false);
             history ??= new(); history.ProtectionSuspended = null; history.Versions.Add(version); histories[relative] = history;
-            pruned.AddRange(Prune(history)); dirty = true;
+            pruned.AddRange(Prune(history, relative)); dirty = true;
             // Encryption turns content random, and the bytes are already here: measuring them costs one
             // pass over a small sample and gives the console a second, independent signal.
             Emit("version_captured", relative, version, "Stable content preserved and SHA-256 verified.",
@@ -572,12 +619,28 @@ public sealed class RecoveryEngine : IDisposable
         finally { if (File.Exists(Native(temp))) File.Delete(Native(temp)); }
     }
 
-    private List<FileVersion> Prune(FileHistory history)
+    private List<FileVersion> Prune(FileHistory history, string relative)
     {
-        if (options.MaxVersionsPerFile == 0 || history.Versions.Count <= options.MaxVersionsPerFile) return [];
-        int drop = history.Versions.Count - options.MaxVersionsPerFile;
-        var removed = history.Versions.Take(drop).ToList();
-        history.Versions.RemoveRange(0, drop);
+        var removed = new List<FileVersion>();
+        if (options.MaxVersionsPerFile > 0 && history.Versions.Count > options.MaxVersionsPerFile)
+        {
+            int drop = history.Versions.Count - options.MaxVersionsPerFile;
+            removed.AddRange(history.Versions.Take(drop));
+            history.Versions.RemoveRange(0, drop);
+        }
+        // A policy period expires old copies, and never the last one: a file with no copy left is a
+        // file FileGuard cannot bring back, which is worse than a copy kept past its period.
+        if (retentionDays > 0 && history.Versions.Count > 1)
+        {
+            var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
+            var expired = history.Versions.Where(v => v.CapturedUtc < cutoff).ToList();
+            if (expired.Count >= history.Versions.Count) expired = expired.Take(history.Versions.Count - 1).ToList();
+            if (expired.Count > 0)
+            {
+                removed.AddRange(expired);
+                history.Versions.RemoveAll(expired.Contains);
+            }
+        }
         return removed;
     }
 

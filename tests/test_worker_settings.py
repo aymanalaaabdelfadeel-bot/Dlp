@@ -75,7 +75,10 @@ def test_saving_the_allowlist_bumps_the_version_and_reaches_the_agent(app, clien
         json={'monitoring_status': 'healthy', 'config_version': saved.json['settings']['version']},
     )
     assert heartbeat.status_code == 200, heartbeat.json
-    assert heartbeat.json['settings'] == {
+    # The retention policy rides beside the allowlist, in the same settings object.
+    delivered = heartbeat.json['settings']
+    assert delivered.pop('retention') == {'mode': 'forever', 'days': 0}
+    assert delivered == {
         'version': saved.json['settings']['version'],
         'include_extensions': ['.docx', '.pdf', '.xlsx'],
         'exclude_extensions': ['.iso', '.mp4'],
