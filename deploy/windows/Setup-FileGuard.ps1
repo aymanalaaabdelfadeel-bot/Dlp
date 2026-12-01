@@ -124,7 +124,7 @@ for ($i = 0; $i -lt 15; $i++) {
 
 # ---- install and start ----------------------------------------------------------------------
 Copy-Item (Join-Path $scriptDirectory '..\..\agents\windows-monitor\FileControlAgent.ps1') (Join-Path $programDir 'FileControlAgent.ps1') -Force
-$arguments = '-NoProfile -NonInteractive -File "{0}" -Server "{1}" -Ring {2} -Role {3} -StateDir "{4}" -SettingsFile "{5}" -LogDir "{6}"' -f `
+$arguments = '-NoProfile -ExecutionPolicy Bypass -NonInteractive -File "{0}" -Server "{1}" -Ring {2} -Role {3} -StateDir "{4}" -SettingsFile "{5}" -LogDir "{6}"' -f `
   (Join-Path $programDir 'FileControlAgent.ps1'), $ServerUrl, $Ring, $Role, $stateDir, $settingsFile, $logDir
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
 $trigger = New-ScheduledTaskTrigger -AtStartup
@@ -144,7 +144,15 @@ Say ''
 if ($started) {
   Say "FileGuard agent is installed and running on this machine."
 } else {
-  Say "FileGuard agent is installed but did not start. The log is $logFile"
+  $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName
+  $result = '0x{0:X8}' -f [int]$taskInfo.LastTaskResult
+  if (Test-Path $logFile) {
+    throw "FileGuard agent did not start. Scheduled task $taskName last returned $result; the first error should be in $logFile."
+  }
+  if ($taskInfo.LastTaskResult -eq 1) {
+    throw "FileGuard agent did not start and wrote no log. Scheduled task $taskName returned 1 before the agent could write $logFile; check the PowerShell script execution policy and run the task command in an elevated window for the first error."
+  }
+  throw "FileGuard agent did not start and wrote no log. Scheduled task $taskName last returned $result; run the task command in an elevated window for the first error."
 }
 Say "  Console:  $ServerUrl"
 Say "  Role:     $(if ($Role -eq 'fileserver') { 'file server' } else { 'workstation' })"

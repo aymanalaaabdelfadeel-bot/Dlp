@@ -48,3 +48,12 @@ def test_http_error_points_to_the_lan_tls_setup_command():
         '-AllowedClientNetworks YOUR_APPROVED_CLIENT_IP_OR_SUBNET" first'
     ) in text
     assert "then use the printed https:// address" in text
+
+
+def test_agent_task_bypasses_execution_policy_and_failed_start_is_an_error():
+    text = (ROOT / "deploy/windows/Setup-FileGuard.ps1").read_text(encoding="utf-8")
+
+    assert "$arguments = '-NoProfile -ExecutionPolicy Bypass -NonInteractive -File" in text
+    assert "Get-ScheduledTaskInfo -TaskName $taskName" in text
+    assert "FileGuard agent is installed but did not start" not in text
+    assert "check the PowerShell script execution policy" in text
