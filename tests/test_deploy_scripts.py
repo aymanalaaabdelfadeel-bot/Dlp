@@ -87,4 +87,17 @@ def test_lan_gateway_recreates_and_clears_changed_certificate_cache():
     assert "Test-LanGatewayTls" in text
     assert "Schannel/LSA" in text
     assert "لم يستطع Windows إكمال اتصال TLS" in text
+    assert "--ssl-no-revoke" in text
+    assert "CRYPT_E_NO_REVOCATION_CHECK" in text
+    assert "treating that result as a pass" in text
     assert path.read_bytes().startswith(b"\xef\xbb\xbf")
+
+
+def test_lan_docs_explain_private_ca_revocation_behavior():
+    text = (ROOT / "docs/LOCAL-WINDOWS.md").read_text(encoding="utf-8")
+
+    assert "private and publishes no CRL or OCSP endpoint by design" in text
+    assert "CRYPT_E_NO_REVOCATION_CHECK" in text
+    assert "not a gateway failure" in text
+    assert "curl.exe --ssl-no-revoke" in text
+    assert "do not use that option for public internet sites" in text

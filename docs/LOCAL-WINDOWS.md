@@ -48,6 +48,8 @@ Replace both values with your actual network details. This adds the separate gat
 
 It prints the agent URL `https://YOUR_PC_LAN_IP_OR_NAME:8443` and exports only the public CA certificate to `.local\console-root-ca.crt`. Trust that certificate on Windows clients, or pass it as `--ca-file` on Linux. Do not export the Caddy private key. A corporate PKI certificate can replace the local CA for later deployment.
 
+The generated Caddy CA is private and publishes no CRL or OCSP endpoint by design. Windows `curl`/Schannel can report `CRYPT_E_NO_REVOCATION_CHECK` after the TLS handshake has already completed; for this private endpoint that is not a gateway failure. Use `curl.exe --ssl-no-revoke` when testing this URL on Windows, and do not use that option for public internet sites.
+
 ## Install a Linux agent
 
 Use **Devices → Connect endpoint → Linux → Download Linux agent**, or copy `agents/linux/linux_agent.py` and `agents/linux/install_linux.py` from this bundle.

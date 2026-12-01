@@ -65,6 +65,8 @@ function Test-LanGatewayTls([string]$HostName) {
     $connect=$client.BeginConnect($HostName,8443,$null,$null)
     if (-not $connect.AsyncWaitHandle.WaitOne(10000)) { throw 'The LAN gateway did not accept TCP 8443 within 10 seconds.' }
     $client.EndConnect($connect)
+    # This probe tests the Schannel TLS stack only. Trust validation is done separately,
+    # and the private Caddy CA has no CRL/OCSP endpoint to check.
     $validator=[System.Net.Security.RemoteCertificateValidationCallback]{ param($sender,$certificate,$chain,$errors) $true }
     $tlsStream=New-Object System.Net.Security.SslStream($client.GetStream(),$false,$validator)
     $tlsStream.AuthenticateAsClient($HostName,$null,[System.Security.Authentication.SslProtocols]::Tls12,$false)
@@ -76,6 +78,11 @@ function Test-LanGatewayTls([string]$HostName) {
 try {
   Test-LanGatewayTls $AgentHost
 } catch {
-  Write-Host "لم يستطع Windows إكمال اتصال TLS مع بوابة LAN على ${AgentHost}:8443."
-  throw "TLS handshake failed before certificate trust was checked. Test from another approved PC with: curl.exe -v --noproxy `"*`" https://${AgentHost}:8443/healthz. If that succeeds, repair Schannel/LSA on this PC; if it fails, inspect the lan-gateway logs. Windows error: $($_.Exception.Message)"
+  if ($_.Exception.Message -match 'CRYPT_E_NO_REVOCATION_CHECK|revocation') {
+    Write-Host 'TLS reached the private LAN gateway. Windows could not check revocation because this private CA has no CRL/OCSP endpoint; treating that result as a pass.'
+  } else {
+    Write-Host "لم يستطع Windows إكمال اتصال TLS مع بوابة LAN على ${AgentHost}:8443."
+    throw "TLS handshake failed before certificate trust was checked. Test from another approved PC with: curl.exe -v --ssl-no-revoke --noproxy `"*`" https://${AgentHost}:8443/healthz. If that succeeds, repair Schannel/LSA on this PC; if it fails, inspect the lan-gateway logs. Windows error: $($_.Exception.Message)"
+  }
 }
+Write-Host 'The private LAN CA publishes no CRL/OCSP by design. A curl/Schannel CRYPT_E_NO_REVOCATION_CHECK result after a completed handshake is a pass; use curl.exe --ssl-no-revoke for this private endpoint only.'
