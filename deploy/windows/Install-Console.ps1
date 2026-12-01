@@ -18,6 +18,9 @@ param(
   [string]$LdapCaCertificate = ''
 )
 $ErrorActionPreference = 'Stop'
+$scriptDirectory = $PSScriptRoot
+if (-not $scriptDirectory -and $MyInvocation.MyCommand.Path) { $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $scriptDirectory) { throw 'Cannot determine the script folder. Run the .ps1 file directly.' }
 if ($PublicConsoleUrl.Scheme -ne 'https' -or $PublicConsoleUrl.Port -ne $HttpsPort -or $PublicConsoleUrl.Query -or $PublicConsoleUrl.Fragment) {
   throw 'PublicConsoleUrl must be an HTTPS origin whose port matches HttpsPort.'
 }
@@ -37,7 +40,7 @@ if ((Get-Content $TlsCertificatePath -Raw) -notmatch '-----BEGIN CERTIFICATE----
     (Get-Content $TlsPrivateKeyPath -Raw) -notmatch '-----BEGIN (?:EC |RSA )?PRIVATE KEY-----') {
   throw 'The certificate and key must be PEM files.'
 }
-$source = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$source = (Resolve-Path (Join-Path $scriptDirectory '..\..')).Path
 if ([IO.Path]::GetFullPath($source).TrimEnd('\') -eq [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')) { throw 'Extract the package outside InstallDir first.' }
 & $PythonPath -c 'import sys; assert sys.version_info >= (3,11), "Python 3.11+ required"'
 if ($LASTEXITCODE -ne 0) { throw 'Python 3.11+ is required.' }

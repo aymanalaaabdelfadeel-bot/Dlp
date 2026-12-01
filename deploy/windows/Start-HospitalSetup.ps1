@@ -15,11 +15,15 @@ param(
   [string]$LdapCaCertificate=''
 )
 $ErrorActionPreference='Stop'
-$profile=Get-Content (Join-Path $PSScriptRoot 'hospital-profile.json') -Raw | ConvertFrom-Json
+$scriptDirectory=$PSScriptRoot
+if (-not $scriptDirectory -and $MyInvocation.MyCommand.Path) { $scriptDirectory=Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $scriptDirectory) { throw 'Cannot determine the script folder. Run the .ps1 file directly.' }
+$projectRoot=(Resolve-Path (Join-Path $scriptDirectory '..\..')).Path
+$profile=Get-Content (Join-Path $scriptDirectory 'hospital-profile.json') -Raw | ConvertFrom-Json
 if ($env:COMPUTERNAME -ine $profile.ComputerName) { throw "Run this on $($profile.ComputerName), not $env:COMPUTERNAME." }
 $domain=(Get-CimInstance Win32_ComputerSystem).Domain
 if ($domain -ine $profile.Domain) { throw "Expected domain $($profile.Domain); found $domain." }
-& (Join-Path $PSScriptRoot 'Test-HospitalReadiness.ps1')
+& (Join-Path $scriptDirectory 'Test-HospitalReadiness.ps1')
 if ($PreflightOnly) { return }
 if (-not $TlsCertificatePath -or -not $TlsPrivateKeyPath) { throw 'Supply -TlsCertificatePath and -TlsPrivateKeyPath for a certificate issued to ConsoleUrl.' }
 if (-not (Test-Path 'E:\')) { throw 'The configured E: monitoring volume is not present.' }
@@ -41,18 +45,18 @@ if ($EnableDirectoryApprovals) {
   $params.LdapBaseDn=$profile.DirectoryBaseDnCandidate
   $params.AdGroupBase=$AdGroupBase; $params.LdapCaCertificate=$LdapCaCertificate
 }
-& (Join-Path $PSScriptRoot 'Install-Console.ps1') @params
+& (Join-Path $scriptDirectory 'Install-Console.ps1') @params
 $installDir=Join-Path $env:ProgramData 'NileHopeDLP'
 $python=Join-Path $installDir '.venv\Scripts\python.exe'
 $configPath=Join-Path $installDir 'runtime.json'
-& $python (Join-Path $installDir 'deploy\windows\run_runtime.py') $configPath import-shares (Join-Path $PSScriptRoot 'hospital-shares.csv')
+& $python (Join-Path $installDir 'deploy\windows\run_runtime.py') $configPath import-shares (Join-Path $scriptDirectory 'hospital-shares.csv')
 if ($LASTEXITCODE -ne 0) { throw 'Console installed but share registration failed. Inspect the error before continuing.' }
 if ($InstallFileServerAgent) {
   # Requires functioning, trusted HTTPS. No certificate checks are disabled.
   $health=Invoke-RestMethod "$($profile.ConsoleUrl)/healthz" -TimeoutSec 15
   if (-not $health.ok) { throw 'Console health check failed. Agent installation was not started.' }
   $config=Get-Content $configPath -Raw | ConvertFrom-Json
-  $agentInstaller=Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'agents\windows-monitor\Install-LocalAgent.ps1'
+  $agentInstaller=Join-Path $projectRoot 'agents\windows-monitor\Install-LocalAgent.ps1'
   & $agentInstaller -ServerUrl $profile.ConsoleUrl -EnrollToken $config.ENROLL_TOKEN -Ring pilot -Role fileserver
 }
 Write-Host "Share monitoring target registered: $($profile.MonitoringPaths -join ', ')"

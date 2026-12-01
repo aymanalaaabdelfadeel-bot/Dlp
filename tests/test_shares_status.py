@@ -97,6 +97,9 @@ def test_a_local_folder_on_an_enrolled_device_is_a_target_of_its_own(app, client
         if item['path'] == r'C:\Records'
     )
     assert row['target_host'] == 'WORKSTN07', 'A local folder has to name the device that holds it.'
+    # Its status must use that device too; `C:` is a drive letter, never a hostname.
+    assert row['awaiting_code'] == 'first_review_pending'
+    assert 'No agent is enrolled' not in row['awaiting_reason']
     # And that device is told to scan it.
     from app.shares import configured_paths
     assert r'C:\Records' in configured_paths('WORKSTN07')
