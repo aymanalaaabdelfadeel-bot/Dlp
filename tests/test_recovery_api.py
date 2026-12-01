@@ -77,6 +77,46 @@ def test_invalid_recovery_batch_is_rejected_before_writes(app, client, change):
         assert db.q("SELECT COUNT(*) AS c FROM recovery_events", one=True)["c"] == 0
 
 
+def test_recovery_worker_enrolls_only_for_a_folder_added_to_the_monitor(app, client):
+    monitor = agent(client, "DESKTOP-CA2O9IS")
+    folder = r"C:\Users\windows\Desktop\PrimeCareStg"
+    payload = {"protectedRoot": folder}
+    assert client.post("/api/agent/recovery-enroll", json=payload).status_code == 401
+    assert client.post("/api/agent/recovery-enroll", headers=monitor, json=payload).status_code == 403
+    with app.app_context():
+        db.q(
+            "INSERT INTO folders (path,target_os,target_host) VALUES (?,?,?)",
+            (folder, "windows", "DESKTOP-CA2O9IS"),
+        )
+    created = client.post("/api/agent/recovery-enroll", headers=monitor, json=payload)
+    assert created.status_code == 201, created.json
+    recovery_name = created.json["hostname"]
+    assert recovery_name.startswith("DESKTOP-CA2O9IS-R-")
+    assert created.json["key"]
+    # The new identity is separate from the monitor and can report as the recovery worker.
+    recovery = {"X-Device": recovery_name, "X-Api-Key": created.json["key"]}
+    status = client.post("/api/agent/recovery-status", headers=recovery, json={
+        "hostName": "DESKTOP-CA2O9IS", "mode": "recovery", "protectedRoot": folder,
+        "monitoringStatus": "healthy", "message": "Protected copies and auto-restore are on.",
+    })
+    assert status.status_code == 200, status.json
+    assert client.post("/api/agent/recovery-enroll", headers=monitor, json=payload).status_code == 409
+    with app.app_context():
+        assert db.q("SELECT COUNT(*) AS c FROM devices", one=True)["c"] == 2
+        assert db.q("SELECT hostname FROM devices WHERE hostname != ?", ("DESKTOP-CA2O9IS",), one=True)["hostname"] == recovery_name
+
+
+def test_recovery_worker_name_is_stable_and_short_for_a_long_monitor_name(app):
+    from app import services
+
+    parent = "A" * 63
+    root = r"C:\Users\windows\Desktop\PrimeCareStg"
+    name = services.recovery_device_name(parent, root)
+    assert len(name) <= 63
+    assert name == services.recovery_device_name(parent, root.lower())
+    assert name != services.recovery_device_name(parent, root + "2")
+
+
 def test_recovery_pilot_reports_mode_without_replacing_monitor_identity(app, client):
     monitor = agent(client, "FILE01")
     recovery = agent(client, "FILE01-RECOVERY")

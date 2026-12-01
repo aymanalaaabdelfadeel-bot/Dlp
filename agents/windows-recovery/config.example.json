@@ -2,7 +2,7 @@
   "protectedRoot": "C:\\FileGuardLab\\protected",
   "repositoryRoot": "C:\\FileGuardLab\\repository",
   "stateRoot": "C:\\FileGuardLab\\state",
-  "autoRestore": false,
+  "autoRestore": true,
   "scanSeconds": 2,
   "settleMilliseconds": 500,
   "maxFileBytes": 104857600,

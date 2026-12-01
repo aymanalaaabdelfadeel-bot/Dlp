@@ -13,7 +13,7 @@ From source, when you want to build it yourself:
 dotnet publish agents/windows-recovery/FileGuard.Recovery.csproj -c Release -r win-x64 --self-contained false -o .local/windows-recovery
 ```
 
-Install matching .NET and ASP.NET Core runtimes on Windows for this framework-dependent build, or use an approved self-contained publish. Copy `config.example.json` to a protected local configuration file, create its three separate lab directories, and set the local URL/token. Auto-restore defaults off; enable it only for the chosen disposable lab.
+Install matching .NET and ASP.NET Core runtimes on Windows for this framework-dependent build, or use an approved self-contained publish. Copy `config.example.json` to a protected local configuration file, create its three separate lab directories, and set the local URL/token. Auto-restore defaults on; disable it only for a monitoring-only lab.
 
 ```powershell
 .local/windows-recovery/FileGuard.Recovery.exe --config C:\FileGuardLab\recovery-config.json

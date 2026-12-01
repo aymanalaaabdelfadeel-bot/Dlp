@@ -6,7 +6,7 @@
   "protectedRoot": "E:\\Shares\\NileHope",
   "repositoryRoot": "F:\\FileGuard\\repository",
   "stateRoot": "C:\\ProgramData\\NileHopeFileGuard\\state",
-  "autoRestore": false,
+  "autoRestore": true,
   "scanSeconds": 2,
   "settleMilliseconds": 500,
   "maxFileBytes": 104857600,
@@ -23,7 +23,7 @@
     "verifyEverything": false
   },
   "_notes": {
-    "autoRestore": "false records deletions without restoring. Set true only after the test file round trip works.",
+    "autoRestore": "true restores a deleted file after a verified copy exists. Set false only for a monitoring-only lab.",
     "repositoryRoot": "Must not sit inside protectedRoot, and should be its own volume: the first pass writes a full copy of everything.",
     "maxVersionsPerFile": "0 keeps every version and grows without limit. 3 keeps the newest three per file. 1 is refused.",
     "maxFileBytes": "Files above this size are skipped by policy and counted, not treated as errors. Raise it deliberately, and size the repository for it.",
