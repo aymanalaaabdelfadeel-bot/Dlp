@@ -55,6 +55,10 @@ def test_agent_task_bypasses_execution_policy_and_failed_start_is_an_error():
 
     assert "$arguments = '-NoProfile -ExecutionPolicy Bypass -NonInteractive -File" in text
     assert "Get-ScheduledTaskInfo -TaskName $taskName" in text
+    assert "$installStep = 'copy the agent program'" in text
+    assert "FileGuard setup failed while trying to $installStep" in text
+    assert "$failureStep = if (Test-Path (Join-Path $stateDir 'key.txt'))" in text
+    assert "'agent enrollment'" in text
     assert "FileGuard agent is installed but did not start" not in text
     assert "check the PowerShell script execution policy" in text
 
@@ -69,3 +73,18 @@ def test_windows_powershell_tls_failure_names_the_strong_crypto_fix():
     assert "SystemDefaultTlsVersions" in setup
     assert "protocols tls1.2 tls1.3" in caddyfile
     assert "key_type rsa2048" in caddyfile
+    assert "default_sni {$LOCAL_AGENT_HOSTNAME}" in caddyfile
+
+
+def test_lan_gateway_recreates_and_clears_changed_certificate_cache():
+    path = ROOT / "deploy/local/Enable-LanAgents.ps1"
+    text = path.read_text(encoding="utf-8-sig")
+
+    assert "$env:LOCAL_AGENT_HOSTNAME=$AgentHost" in text
+    assert "--force-recreate lan-gateway" in text
+    assert "volume rm $certificateVolume" in text
+    assert "CertificateKeyType=$certificateKeyType" in text
+    assert "Test-LanGatewayTls" in text
+    assert "Schannel/LSA" in text
+    assert "لم يستطع Windows إكمال اتصال TLS" in text
+    assert path.read_bytes().startswith(b"\xef\xbb\xbf")

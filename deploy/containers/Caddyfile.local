@@ -1,6 +1,7 @@
 {
     admin off
     auto_https disable_redirects
+    default_sni {$LOCAL_AGENT_HOSTNAME}
 }
 https://{$LOCAL_AGENT_HOSTNAME}:8443 {
     tls internal {
