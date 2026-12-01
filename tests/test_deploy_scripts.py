@@ -37,3 +37,14 @@ def test_project_root_defaults_resolve_after_the_invocation_fallback():
         assert "[string]$ProjectRoot=''" in compact, relative_path
         assert "if(-not$ProjectRoot){" in compact, relative_path
         assert "$ProjectRoot=(Resolve-Path(Join-Path$scriptDirectory'..\\..')).Path" in compact, relative_path
+
+
+def test_http_error_points_to_the_lan_tls_setup_command():
+    text = (ROOT / "deploy/windows/Setup-FileGuard.ps1").read_text(encoding="utf-8")
+
+    assert (
+        'run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File '
+        ".\\deploy\\local\\Enable-LanAgents.ps1 -AgentHost YOUR_PC_LAN_IP_OR_NAME "
+        '-AllowedClientNetworks YOUR_APPROVED_CLIENT_IP_OR_SUBNET" first'
+    ) in text
+    assert "then use the printed https:// address" in text

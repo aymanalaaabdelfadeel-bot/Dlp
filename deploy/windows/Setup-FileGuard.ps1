@@ -59,7 +59,7 @@ if (-not $ServerUrl) {
 }
 if (-not $ServerUrl) { throw 'The console address is required.' }
 $uri = [uri]$ServerUrl
-if ($uri.Scheme -ne 'https') { throw 'The console address must start with https:// and use a certificate this computer trusts.' }
+if ($uri.Scheme -ne 'https') { throw 'The console address must start with https:// and use a certificate this computer trusts; from the extracted project root on the console PC, run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\Enable-LanAgents.ps1 -AgentHost YOUR_PC_LAN_IP_OR_NAME -AllowedClientNetworks YOUR_APPROVED_CLIENT_IP_OR_SUBNET" first, then use the printed https:// address.' }
 
 if (-not $Role) {
   $suggestedRole = if ($existing -and $existing.Role) { [string]$existing.Role } else { 'workstation' }
