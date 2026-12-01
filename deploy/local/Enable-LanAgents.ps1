@@ -2,9 +2,15 @@
 param(
   [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9.-]*$')][string]$AgentHost,
   [Parameter(Mandatory=$true)][string[]]$AllowedClientNetworks,
-  [string]$ProjectRoot=(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
+  [string]$ProjectRoot=''
 )
 $ErrorActionPreference='Stop'
+if (-not $ProjectRoot) {
+  $scriptDirectory=$PSScriptRoot
+  if (-not $scriptDirectory -and $MyInvocation.MyCommand.Path) { $scriptDirectory=Split-Path -Parent $MyInvocation.MyCommand.Path }
+  if (-not $scriptDirectory) { throw 'Cannot determine the script folder. Run the .ps1 file directly or pass -ProjectRoot.' }
+  $ProjectRoot=(Resolve-Path (Join-Path $scriptDirectory '..\..')).Path
+}
 Set-Location $ProjectRoot
 . (Join-Path $ProjectRoot 'deploy\local\Docker-Tools.ps1')
 $dockerPath=(Get-FileGuardDockerTools).DockerPath

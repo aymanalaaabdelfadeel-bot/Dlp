@@ -64,6 +64,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$scriptDirectory = $PSScriptRoot
+if (-not $scriptDirectory -and $MyInvocation.MyCommand.Path) { $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $scriptDirectory) { throw 'Set-PersonalFolders: cannot determine the script folder. Run the .ps1 file directly.' }
 
 function Fail([string]$message) { throw "Set-PersonalFolders: $message" }
 
@@ -206,7 +209,7 @@ foreach ($account in $accounts) {
 }
 
 if (-not $ReportPath) {
-  $ReportPath = Join-Path $PSScriptRoot ("personal-folders-{0:yyyyMMdd-HHmmss}.csv" -f (Get-Date))
+  $ReportPath = Join-Path $scriptDirectory ("personal-folders-{0:yyyyMMdd-HHmmss}.csv" -f (Get-Date))
 }
 $rows | Export-Csv -LiteralPath $ReportPath -NoTypeInformation -Encoding UTF8
 

@@ -25,6 +25,9 @@ param(
   [switch]$Unattended
 )
 $ErrorActionPreference = 'Stop'
+$scriptDirectory = $PSScriptRoot
+if (-not $scriptDirectory -and $MyInvocation.MyCommand.Path) { $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $scriptDirectory) { throw 'Cannot determine the script folder. Run the .ps1 file directly.' }
 $taskName = 'NileHopeFileControl'
 $root = Join-Path $env:ProgramData 'FileGuard'
 $settingsFile = Join-Path $root 'settings\agent.json'
@@ -120,7 +123,7 @@ for ($i = 0; $i -lt 15; $i++) {
 }
 
 # ---- install and start ----------------------------------------------------------------------
-Copy-Item (Join-Path $PSScriptRoot '..\..\agents\windows-monitor\FileControlAgent.ps1') (Join-Path $programDir 'FileControlAgent.ps1') -Force
+Copy-Item (Join-Path $scriptDirectory '..\..\agents\windows-monitor\FileControlAgent.ps1') (Join-Path $programDir 'FileControlAgent.ps1') -Force
 $arguments = '-NoProfile -NonInteractive -File "{0}" -Server "{1}" -Ring {2} -Role {3} -StateDir "{4}" -SettingsFile "{5}" -LogDir "{6}"' -f `
   (Join-Path $programDir 'FileControlAgent.ps1'), $ServerUrl, $Ring, $Role, $stateDir, $settingsFile, $logDir
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments

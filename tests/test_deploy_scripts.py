@@ -1,0 +1,39 @@
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCATION_AWARE_DEPLOY_SCRIPTS = [
+    "deploy/local/Enable-LanAgents.ps1",
+    "deploy/local/Install-ThisPC.ps1",
+    "deploy/local/Show-Login.ps1",
+    "deploy/windows/Install-Console.ps1",
+    "deploy/windows/Set-PersonalFolders.ps1",
+    "deploy/windows/Setup-FileGuard.ps1",
+    "deploy/windows/Start-HospitalSetup.ps1",
+]
+
+
+def compact_script(relative_path: str) -> str:
+    return "".join((ROOT / relative_path).read_text(encoding="utf-8").split())
+
+
+def test_deploy_scripts_fall_back_to_invocation_path_when_script_root_is_empty():
+    for relative_path in LOCATION_AWARE_DEPLOY_SCRIPTS:
+        text = (ROOT / relative_path).read_text(encoding="utf-8")
+        compact = compact_script(relative_path)
+
+        assert text.count("$PSScriptRoot") == 1, relative_path
+        assert "$scriptDirectory=$PSScriptRoot" in compact, relative_path
+        assert "$MyInvocation.MyCommand.Path" in compact, relative_path
+        assert "Split-Path(Split-Path$PSScriptRoot" not in compact, relative_path
+
+
+def test_project_root_defaults_resolve_after_the_invocation_fallback():
+    for relative_path in (
+        "deploy/local/Enable-LanAgents.ps1",
+        "deploy/local/Install-ThisPC.ps1",
+    ):
+        compact = compact_script(relative_path)
+
+        assert "[string]$ProjectRoot=''" in compact, relative_path
+        assert "if(-not$ProjectRoot){" in compact, relative_path
+        assert "$ProjectRoot=(Resolve-Path(Join-Path$scriptDirectory'..\\..')).Path" in compact, relative_path
