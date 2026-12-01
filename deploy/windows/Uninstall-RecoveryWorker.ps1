@@ -19,20 +19,22 @@ it will delete before it does anything.
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
 param(
+  [ValidatePattern('^[A-Za-z0-9-]{1,80}$')][string]$TaskName = 'NileHopeFileGuard-Recovery',
   [switch]$RemoveData,
   [switch]$PreflightOnly
 )
 $ErrorActionPreference = 'Stop'
-$taskName = 'NileHopeFileGuard-Recovery'
-$programRoot = Join-Path $env:ProgramData 'NileHopeFileGuard\recovery'
+$defaultTaskName = 'NileHopeFileGuard-Recovery'
+$programLeaf = if ($TaskName -eq $defaultTaskName) { 'recovery' } else { Join-Path 'recovery-instances' $TaskName }
+$programRoot = Join-Path $env:ProgramData (Join-Path 'NileHopeFileGuard' $programLeaf)
 $stampPath = Join-Path $programRoot 'install.json'
 
-$task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+$task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 $stamp = $null
 if (Test-Path $stampPath) { $stamp = Get-Content $stampPath -Raw | ConvertFrom-Json }
 
 Write-Host 'FileGuard recovery worker uninstall'
-Write-Host "  task           : $(if ($task) { "$taskName ($($task.State))" } else { 'not installed' })"
+Write-Host "  task           : $(if ($task) { "$TaskName ($($task.State))" } else { 'not installed' })"
 Write-Host "  program        : $programRoot $(if (Test-Path $programRoot) { '(present)' } else { '(absent)' })"
 if ($stamp) {
   Write-Host "  protected      : $($stamp.protectedRoot) (left untouched)"
@@ -55,10 +57,10 @@ if ($PreflightOnly) {
 }
 
 if ($task) {
-  if ($PSCmdlet.ShouldProcess($taskName, 'Stop and unregister the recovery task')) {
-    Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
-    Write-Host "Task $taskName removed."
+  if ($PSCmdlet.ShouldProcess($TaskName, 'Stop and unregister the recovery task')) {
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+    Write-Host "Task $TaskName removed."
   }
 }
 if (Test-Path $programRoot) {

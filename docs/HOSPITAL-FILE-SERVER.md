@@ -139,6 +139,20 @@ configuration, secures the folders, registers the scheduled task `NileHopeFileGu
 SYSTEM at startup, restarts on failure, one instance only) and starts it. It writes
 `install.json` with the paths it used, which the uninstaller reads.
 
+For a folder already added under **Shared folders** on a PC that already has the monitoring agent,
+the release zip also has a one-command path. Run it on that PC from the unzipped release folder:
+
+```powershell
+.\Enable-MonitoredFolderRecovery.ps1 -ProtectedRoot 'C:\Users\windows\Desktop\PrimeCareStg' -TestRoundTrip
+```
+
+The script checks that the console assigned that exact folder to this PC, asks the console for a
+separate recovery-worker identity using the monitor's existing credential, installs a worker with
+auto-restore on, and runs an optional create/delete/restore round trip. It never prints an agent key.
+Each monitored folder gets its own worker, state folder and repository. Copies contain the protected
+files, so they stay restricted to SYSTEM and local Administrators; size the repository for a full
+copy plus the versions you keep.
+
 The same executable also supports registration as a Windows service through `sc.exe` if your team
 prefers services to scheduled tasks. The scheduled task is what the installer sets up, because it
 matches the rest of the project's Windows tooling.
@@ -148,8 +162,8 @@ matches the rest of the project's Windows tooling.
 1. Console **Devices**: the file server appears online within a minute.
 2. Console **Recovery**: the agent is listed, and the version count grows during the first pass.
 3. Round trip: create a small text file under the protected tree, wait for a scan, delete it, and
-   confirm the console shows `restored` and the file is back with the same content.
-4. Only then set `autoRestore: true` if it was off, and run the round trip again.
+   confirm the console shows `restored` and the file is back with the same content. Auto-restore is
+   on by default; set `autoRestore: false` only for a monitoring-only lab.
 
 ## 7. Approved delete for IT staff
 
@@ -230,5 +244,5 @@ These are not covered by the Linux test suite and must be checked on a real serv
   ده مش مناسب: نخصصه لشير المستندات اللي محتاج استرجاع ملف ملف، والباقي يتغطى بـVSS والباكاب.
 - التثبيت: نزّل الـzip من الـRelease، شغّل `Install-RecoveryWorker.ps1 -PreflightOnly` الأول، وبعدين
   من غير `-PreflightOnly`.
-- اختبار القبول: ملف تجربة، تمسحه، تتأكد إنه رجع، وبعدها تشغّل `autoRestore`.
+- اختبار القبول: ملف تجربة يتمسح ويرجع. الاسترجاع التلقائي شغال افتراضياً، وتوقفه فقط في معمل مراقبة.
 - الحذف المعتمد لـIT: من الكونسول، بسبب ومدة، ومتسجل باسم المستخدم في سجل التدقيق، ومش بيرجع الملف.

@@ -144,6 +144,34 @@ def enroll_device(hostname, ring):
     return key
 
 
+def recovery_device_name(parent_hostname, protected_root):
+    """Stable per-folder recovery identity, short enough for the devices table.
+
+    The monitoring agent stays the primary device. Each protected folder gets a deterministic
+    recovery hostname, so one file server can run separate workers without sharing one manifest.
+    """
+    parent = re.sub(r"[^A-Za-z0-9_-]+", "-", parent_hostname).strip("-")[:51].strip("-")
+    digest = hashlib.sha256(protected_root.casefold().encode("utf-8")).hexdigest()[:8]
+    hostname = f"{parent}-R-{digest}"
+    if not HOST_RE.fullmatch(hostname):
+        raise ValueError("bad parent hostname")
+    return hostname
+
+
+def enroll_recovery_device(parent_hostname, protected_root, ring):
+    """Enroll one recovery worker under an already trusted monitoring device."""
+    if ring not in RINGS:
+        raise ValueError("bad ring")
+    hostname = recovery_device_name(parent_hostname, protected_root)
+    if q("SELECT 1 AS x FROM devices WHERE hostname=?", (hostname,), one=True):
+        raise ValueError("recovery worker already enrolled")
+    key = secrets.token_urlsafe(32)
+    q("INSERT INTO devices (hostname, ring, api_key_hash, created_at) VALUES (?,?,?,?)",
+      (hostname, ring, hashlib.sha256(key.encode()).hexdigest(), now()))
+    audit.log("agent", "device.recovery_enroll", f"{hostname} for {parent_hostname}: {protected_root}")
+    return hostname, key
+
+
 def device_by_key(hostname, key):
     d = q("SELECT * FROM devices WHERE hostname=?", (hostname,), one=True)
     ok = d and hmac.compare_digest(d["api_key_hash"], hashlib.sha256(key.encode()).hexdigest())

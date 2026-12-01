@@ -24,6 +24,7 @@ jobs:
           foreach ($flavor in @('framework-dependent', 'self-contained')) {
             $target = "publish/$flavor"
             Copy-Item deploy/windows/Install-RecoveryWorker.ps1 $target
+            Copy-Item deploy/windows/Enable-MonitoredFolderRecovery.ps1 $target
             Copy-Item deploy/windows/Uninstall-RecoveryWorker.ps1 $target
             Copy-Item deploy/windows/recovery-profile.example.json $target
             Copy-Item agents/windows-recovery/config.example.json $target
