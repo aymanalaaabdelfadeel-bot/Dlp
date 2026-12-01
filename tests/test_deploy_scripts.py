@@ -57,3 +57,15 @@ def test_agent_task_bypasses_execution_policy_and_failed_start_is_an_error():
     assert "Get-ScheduledTaskInfo -TaskName $taskName" in text
     assert "FileGuard agent is installed but did not start" not in text
     assert "check the PowerShell script execution policy" in text
+
+
+def test_windows_powershell_tls_failure_names_the_strong_crypto_fix():
+    setup = (ROOT / "deploy/windows/Setup-FileGuard.ps1").read_text(encoding="utf-8")
+    caddyfile = (ROOT / "deploy/containers/Caddyfile.local").read_text(encoding="utf-8")
+
+    assert "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12" in setup
+    assert "[System.Net.WebExceptionStatus]::SecureChannelFailure" in setup
+    assert "SchUseStrongCrypto" in setup
+    assert "SystemDefaultTlsVersions" in setup
+    assert "protocols tls1.2 tls1.3" in caddyfile
+    assert "key_type rsa2048" in caddyfile

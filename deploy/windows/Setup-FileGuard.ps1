@@ -25,6 +25,7 @@ param(
   [switch]$Unattended
 )
 $ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $scriptDirectory = $PSScriptRoot
 if (-not $scriptDirectory -and $MyInvocation.MyCommand.Path) { $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path }
 if (-not $scriptDirectory) { throw 'Cannot determine the script folder. Run the .ps1 file directly.' }
@@ -60,6 +61,15 @@ if (-not $ServerUrl) {
 if (-not $ServerUrl) { throw 'The console address is required.' }
 $uri = [uri]$ServerUrl
 if ($uri.Scheme -ne 'https') { throw 'The console address must start with https:// and use a certificate this computer trusts; from the extracted project root on the console PC, run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\Enable-LanAgents.ps1 -AgentHost YOUR_PC_LAN_IP_OR_NAME -AllowedClientNetworks YOUR_APPROVED_CLIENT_IP_OR_SUBNET" first, then use the printed https:// address.' }
+try {
+  Invoke-RestMethod "$ServerUrl/healthz" -TimeoutSec 10 | Out-Null
+} catch [System.Net.WebException] {
+  if ($_.Exception.Status -eq [System.Net.WebExceptionStatus]::SecureChannelFailure) {
+    $tlsFixCommand = 'foreach ($key in ''HKLM:\SOFTWARE\Microsoft\.NETFramework\v4.0.30319'',''HKLM:\SOFTWARE\WOW6432Node\Microsoft\.NETFramework\v4.0.30319'') { Set-ItemProperty -Path $key -Name SchUseStrongCrypto -Value 1 -Type DWord; Set-ItemProperty -Path $key -Name SystemDefaultTlsVersions -Value 1 -Type DWord }'
+    throw "Windows PowerShell could not negotiate TLS 1.2 with $ServerUrl. Run `"$tlsFixCommand`" in an elevated window, then rerun this setup."
+  }
+  throw
+}
 
 if (-not $Role) {
   $suggestedRole = if ($existing -and $existing.Role) { [string]$existing.Role } else { 'workstation' }
