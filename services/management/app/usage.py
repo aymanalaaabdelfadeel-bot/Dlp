@@ -12,7 +12,7 @@ be inventing data.
 
 from flask import jsonify
 
-from . import audit, db
+from . import audit, db, refusals
 
 MAX_OWNERS = 5000
 MAX_SCANS_KEPT = 20  # scans kept per device; older ones are pruned as new ones arrive
@@ -33,7 +33,9 @@ def ingest(device, payload):
         return jsonify(error="A scan needs startedAt and finishedAt."), 400
     errors = str(scan.get("errors", ""))[:500]
     if len(owners) > MAX_OWNERS:
-        return jsonify(error=f"At most {MAX_OWNERS} owners per scan."), 400
+        return jsonify(
+            **refusals.refused("usage.too_many_owners", f"At most {MAX_OWNERS} owners per scan.", limit=MAX_OWNERS)
+        ), 400
     cleaned = []
     for row in owners:
         if not isinstance(row, dict):
@@ -45,9 +47,17 @@ def ingest(device, payload):
             files = int(row.get("files", 0))
             size = int(row.get("bytes", 0))
         except (TypeError, ValueError):
-            return jsonify(error=f"Counts for '{owner}' must be whole numbers."), 400
+            return jsonify(
+                **refusals.refused(
+                    "usage.counts_not_whole", f"Counts for '{owner}' must be whole numbers.", owner=owner
+                )
+            ), 400
         if files < 0 or size < 0:
-            return jsonify(error=f"Counts for '{owner}' cannot be negative."), 400
+            return jsonify(
+                **refusals.refused(
+                    "usage.counts_negative", f"Counts for '{owner}' cannot be negative.", owner=owner
+                )
+            ), 400
         cleaned.append((owner, files, size))
     with db.transaction():
         scan_id = db.q(

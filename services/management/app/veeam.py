@@ -19,7 +19,7 @@ import os
 import urllib.error
 import urllib.request
 
-from . import audit, db
+from . import audit, db, refusals
 
 MIN_POLL, MAX_POLL = 5, 1440
 DEFAULT_POLL = 30
@@ -88,7 +88,10 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The poll interval must be a whole number of minutes.") from None
     if not MIN_POLL <= poll <= MAX_POLL:
-        raise ValueError(f"The poll interval must be {MIN_POLL}-{MAX_POLL} minutes.")
+        raise refusals.Refusal(
+            "veeam.poll_out_of_range", f"The poll interval must be {MIN_POLL}-{MAX_POLL} minutes.",
+            low=MIN_POLL, high=MAX_POLL,
+        )
     enabled = 1 if payload.get("enabled") else 0
     if enabled and not url:
         raise ValueError("Give the Veeam server address before switching the feed on.")

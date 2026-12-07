@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import current_app
 
-from . import alerts, audit, db, whatsapp
+from . import alerts, audit, db, refusals, whatsapp
 
 DEFAULT_TIMEZONE = "Africa/Cairo"
 # Python weekday(): Monday is 0. The Egyptian weekend is Friday and Saturday.
@@ -122,11 +122,22 @@ def normalize(payload):
     if start == end:
         raise ValueError("The working day needs a start hour and an end hour that differ.")
     if not MIN_FILES <= minimum <= MAX_FILES:
-        raise ValueError(f"Alert on {MIN_FILES}-{MAX_FILES} files.")
+        raise refusals.Refusal(
+            "afterhours.threshold_out_of_range", f"Alert on {MIN_FILES}-{MAX_FILES} files.",
+            low=MIN_FILES, high=MAX_FILES,
+        )
     if not MIN_COOLDOWN <= cooldown <= MAX_COOLDOWN:
-        raise ValueError(f"Repeat at most every {MIN_COOLDOWN}-{MAX_COOLDOWN} minutes.")
+        raise refusals.Refusal(
+            "afterhours.cooldown_out_of_range",
+            f"Repeat at most every {MIN_COOLDOWN}-{MAX_COOLDOWN} minutes.",
+            low=MIN_COOLDOWN, high=MAX_COOLDOWN,
+        )
     if not 0 <= grace <= MAX_GRACE:
-        raise ValueError(f"The attendance grace period is 0-{MAX_GRACE} minutes.")
+        raise refusals.Refusal(
+            "afterhours.grace_out_of_range",
+            f"The attendance grace period is 0-{MAX_GRACE} minutes.",
+            high=MAX_GRACE,
+        )
     timezone_name = str(payload.get("timezone", DEFAULT_TIMEZONE)).strip()[:64]
     try:
         ZoneInfo(timezone_name)
@@ -173,24 +184,34 @@ def _clean_overrides(values):
         if not account:
             raise ValueError("Every per-account shift needs an account name.")
         if account.lower() in seen:
-            raise ValueError(f"'{account}' has two shifts; keep one.")
+            raise refusals.Refusal("afterhours.duplicate_shift", f"'{account}' has two shifts; keep one.", account=account)
         seen.add(account.lower())
         try:
             start = int(raw.get("work_start_hour", 19))
             end = int(raw.get("work_end_hour", 7))
         except (TypeError, ValueError):
-            raise ValueError(f"The shift for {account} needs whole hours.") from None
+            raise refusals.Refusal("afterhours.shift_not_whole", f"The shift for {account} needs whole hours.", account=account) from None
         if not 0 <= start <= 23 or not 0 <= end <= 23:
-            raise ValueError(f"The shift for {account} must use hours 0-23.")
+            raise refusals.Refusal(
+                "afterhours.shift_out_of_range", f"The shift for {account} must use hours 0-23.", account=account
+            )
         if start == end:
-            raise ValueError(f"The shift for {account} needs a start and an end that differ.")
+            raise refusals.Refusal(
+                "afterhours.shift_same_ends",
+                f"The shift for {account} needs a start and an end that differ.",
+                account=account,
+            )
         days = raw.get("weekend_days")
         if days is None:
             days = list(DEFAULT_WEEKEND)
         if not isinstance(days, list) or any(
             not isinstance(day, int) or not 0 <= day <= 6 for day in days
         ):
-            raise ValueError(f"Send the weekend days for {account} as weekday numbers, Monday = 0.")
+            raise refusals.Refusal(
+                "afterhours.weekend_days_invalid",
+                f"Send the weekend days for {account} as weekday numbers, Monday = 0.",
+                account=account,
+            )
         cleaned.append(
             {
                 "account": account,

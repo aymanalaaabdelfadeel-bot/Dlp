@@ -1463,7 +1463,7 @@ def save_settings():
         for key in services.DEFAULTS:
             if key != "approval_minutes" and key in data:
                 if data[key] not in (True, False, "0", "1"):
-                    raise ValueError(f"Invalid setting: {key}")
+                    raise refusals.Refusal("console.invalid_setting", f"Invalid setting: {key}", setting=key)
                 services.save_setting(key, "1" if data[key] in (True, "1") else "0")
     audit.log(session["admin"], "settings.save", f"approval {minutes} min")
     return jsonify(ok=True)

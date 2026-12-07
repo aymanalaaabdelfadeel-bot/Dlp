@@ -10,7 +10,7 @@ worker on its heartbeat, and the expiry the worker runs from it, is the next ste
 Windows lab to verify; until then this module states the policy in force and nothing more.
 """
 
-from . import audit, db
+from . import audit, db, refusals
 
 FOREVER, DAYS = "forever", "days"
 MODES = (FOREVER, DAYS)
@@ -47,10 +47,18 @@ def _paths(value):
         if len(path) > 400:
             raise ValueError("A record path must be shorter than 400 characters.")
         if len(path) < 3 or path[1] != ":":
-            raise ValueError(f"'{path}' is not an absolute folder such as D:\\Shares\\Medical Records.")
+            raise refusals.Refusal(
+                "retention.path_not_absolute",
+                f"'{path}' is not an absolute folder such as D:\\Shares\\Medical Records.",
+                path=path,
+            )
         cleaned.append(path.rstrip("\\") or path)
     if len(cleaned) > MAX_RECORD_PATHS:
-        raise ValueError(f"Keep the record paths to {MAX_RECORD_PATHS} folders or fewer.")
+        raise refusals.Refusal(
+            "retention.too_many_paths",
+            f"Keep the record paths to {MAX_RECORD_PATHS} folders or fewer.",
+            limit=MAX_RECORD_PATHS,
+        )
     return sorted(set(cleaned))
 
 
@@ -106,7 +114,10 @@ def normalize(payload, protected=None):
         except (TypeError, ValueError):
             raise ValueError("The retention period must be a whole number of days.") from None
         if not MIN_DAYS <= days <= MAX_DAYS:
-            raise ValueError(f"The period must be {MIN_DAYS}-{MAX_DAYS} days.")
+            raise refusals.Refusal(
+            "retention.period_out_of_range", f"The period must be {MIN_DAYS}-{MAX_DAYS} days.",
+            low=MIN_DAYS, high=MAX_DAYS,
+        )
         protected = protected_paths() if protected is None else protected
         if days < RECORD_FLOOR_DAYS:
             holding = [path for path in protected if any(_under(path, record) for record in record_paths)]

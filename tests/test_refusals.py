@@ -83,15 +83,57 @@ def authenticated(client):
 # ---------- the mechanism ----------
 
 
+# Codes a shared helper raises: the code is chosen by the caller, so the literal sits beside the
+# call instead of inside the raise. Each one is still checked for a literal in the source below.
+CALLER_CHOSEN = {
+    "audit_export.start_not_a_date",
+    "audit_export.start_not_real",
+    "audit_export.end_not_a_date",
+    "audit_export.end_not_real",
+    "signals.extensions_not_a_list",
+    "signals.extensions_not_text",
+    "signals.processes_not_a_list",
+    "signals.processes_not_text",
+    "usage_settings.interval_not_whole",
+    "usage_settings.interval_out_of_range",
+    "usage_settings.start_hour_not_whole",
+    "usage_settings.start_hour_out_of_range",
+}
+
+
 def test_every_code_the_api_can_send_has_arabic():
     """A code with no Arabic would fall back to English on a screen that is otherwise Arabic."""
     pattern = re.compile(r'refusals\.(?:Refusal|refused)\(\s*"([a-z0-9_.]+)"')
     sent = set()
+    source = ""
     for path in SOURCES.rglob("*.py"):
-        sent.update(pattern.findall(path.read_text(encoding="utf-8")))
+        text = path.read_text(encoding="utf-8")
+        source += text
+        sent.update(pattern.findall(text))
     assert sent, "no refusal codes found: the pattern or the conversion is wrong"
+    for code in CALLER_CHOSEN:
+        assert f'"{code}"' in source, code
+    sent |= CALLER_CHOSEN
     assert sorted(sent - set(TEMPLATES)) == []
     assert sorted(set(TEMPLATES) - sent) == [], "Arabic for a code nothing sends"
+
+
+def test_every_template_fills_from_the_values_its_code_carries():
+    """A template asking for a value its refusal never sends would fall back to English."""
+    sample = {
+        "account": "ahmed", "action": "Delete", "address": "nurse@hospital.local",
+        "detail": "550 relay denied", "event_id": 4663, "field": "enabled", "folder": "\\\\srv01\\\\HR",
+        "group": "CN=IT,DC=hospital,DC=local", "high": 500, "limit": 20, "low": 1,
+        "machine": "HOSP-PC01", "number": "201234567890", "owner": "ahmed",
+        "path": "\\\\srv01\\\\Records", "pattern": ".*lock", "role": "approver",
+        "setting": "pol_delete", "standard": "IMT.05", "username": "ahmed", "value": ".docx",
+        "zone": "Mars/Olympus",
+    }
+    for code, template in TEMPLATES.items():
+        names = re.findall(r"\{([a-z_]+)\}", template)
+        sentence = render(code, {name: sample[name] for name in names})
+        assert "{" not in sentence and "}" not in sentence, code
+        assert re.search(r"[\u0600-\u06FF]", sentence), code
 
 
 def test_templates_are_arabic_and_hold_no_english_sentence():
@@ -99,7 +141,8 @@ def test_templates_are_arabic_and_hold_no_english_sentence():
         assert re.search(r"[\u0600-\u06FF]", template), code
         text = re.sub(r"\{[a-z_]+\}", "", template)
         runs = re.findall(r"[A-Za-z]+(?:[ -][A-Za-z]+)*", text)
-        assert all(len(run.split()) == 1 for run in runs), (code, runs)
+        # A path example or a protocol name is fine; a whole English sentence is not.
+        assert all(len(run.split()) <= 2 for run in runs), (code, runs)
 
 
 def test_a_value_error_without_a_code_answers_as_it_always_did(client):
@@ -256,3 +299,58 @@ def test_a_send_that_fails_says_so_in_arabic(app):
             values={'detail': '550 relay denied'},
             arabic=f"تعذّر إرسال التقرير: {iso('550 relay denied')}",
         )
+
+
+# ---------- the same, through the console endpoints ----------
+
+
+@pytest.mark.parametrize(
+    "path, payload, code, english",
+    [
+        (
+            "/alerts",
+            {"recipients": "it@hospital.local, nurse@"},
+            "alerts.address_invalid",
+            "'nurse@' is not an email address.",
+        ),
+        (
+            "/management",
+            {"recipients": ["nurse.hospital"]},
+            "management.address_invalid",
+            "'nurse.hospital' does not look like an email address.",
+        ),
+        (
+            "/digest",
+            {"timezone": "Mars/Olympus"},
+            "digest.unknown_timezone",
+            "Mars/Olympus is not a time zone the server knows.",
+        ),
+        (
+            "/settings",
+            {"approval_minutes": 30, "pol_delete": "maybe"},
+            "console.invalid_setting",
+            "Invalid setting: pol_delete",
+        ),
+    ],
+)
+def test_an_endpoint_answers_with_the_code_and_the_values(client, path, payload, code, english):
+    headers = authenticated(client)
+    response = client.post(f"/api/console{path}", json=payload, headers=headers)
+    assert response.status_code == 400
+    body = response.json
+    assert body["error"] == english
+    assert body["error_code"] == code
+    assert re.search(r"[\u0600-\u06FF]", render(code, body["error_values"]))
+
+
+def test_the_audit_export_refuses_a_date_it_cannot_read(client):
+    authenticated(client)
+    response = client.get("/api/console/audit/export?from=not-a-date&format=csv")
+    assert response.status_code == 400
+    body = response.json
+    assert body["error"] == "The start date must be a date, for example 2026-11-30."
+    assert body["error_code"] == "audit_export.start_not_a_date"
+    assert body["error_values"] == {}
+    assert render("audit_export.start_not_a_date", {}) == (
+        "تاريخ البداية لازم يكون تاريخًا، مثال 2026-11-30."
+    )

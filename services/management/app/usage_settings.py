@@ -9,7 +9,7 @@ keep a second copy of that list, so a share cannot be monitored and un-scanned a
 without someone noticing.
 """
 
-from . import audit, db
+from . import audit, db, refusals
 
 MAX_INTERVAL_HOURS = 168
 MAX_EXCLUDE = 40
@@ -58,13 +58,13 @@ def current():
     }
 
 
-def _whole(value, name, low, high):
+def _whole(value, name, low, high, whole_code, range_code):
     try:
         number = int(value)
     except (TypeError, ValueError):
-        raise ValueError(f"{name} must be a whole number.") from None
+        raise refusals.Refusal(whole_code, f"{name} must be a whole number.") from None
     if not low <= number <= high:
-        raise ValueError(f"{name} must be between {low} and {high}.")
+        raise refusals.Refusal(range_code, f"{name} must be between {low} and {high}.", low=low, high=high)
     return number
 
 
@@ -74,7 +74,9 @@ def _exclude(values):
     if not isinstance(values, list):
         raise ValueError("Send excluded folder names as a list.")
     if len(values) > MAX_EXCLUDE:
-        raise ValueError(f"List at most {MAX_EXCLUDE} folder names.")
+        raise refusals.Refusal(
+            "usage_settings.too_many_excludes", f"List at most {MAX_EXCLUDE} folder names.", limit=MAX_EXCLUDE
+        )
     cleaned = []
     for raw in values:
         if not isinstance(raw, str):
@@ -83,7 +85,11 @@ def _exclude(values):
         if not name:
             continue
         if len(name) > MAX_EXCLUDE_LEN:
-            raise ValueError(f"Keep each folder name under {MAX_EXCLUDE_LEN} characters.")
+            raise refusals.Refusal(
+                "usage_settings.exclude_name_too_long",
+                f"Keep each folder name under {MAX_EXCLUDE_LEN} characters.",
+                limit=MAX_EXCLUDE_LEN,
+            )
         if any(char in name for char in "\\/:"):
             raise ValueError("Give a folder name, not a path: the name is skipped at any depth.")
         if name.lower() in (item.lower() for item in cleaned):
@@ -96,8 +102,22 @@ def save(values, actor):
     if not isinstance(values, dict):
         raise ValueError("Send the scan settings as an object.")
     enabled = bool(values.get("enabled"))
-    interval = _whole(values.get("interval_hours", 24), "The interval in hours", 1, MAX_INTERVAL_HOURS)
-    start = _whole(values.get("start_hour", 2), "The start hour", 0, 23)
+    interval = _whole(
+        values.get("interval_hours", 24),
+        "The interval in hours",
+        1,
+        MAX_INTERVAL_HOURS,
+        "usage_settings.interval_not_whole",
+        "usage_settings.interval_out_of_range",
+    )
+    start = _whole(
+        values.get("start_hour", 2),
+        "The start hour",
+        0,
+        23,
+        "usage_settings.start_hour_not_whole",
+        "usage_settings.start_hour_out_of_range",
+    )
     excluded = _exclude(values.get("exclude_names"))
     row = _row()
     version = int(row["version"]) + 1

@@ -15,7 +15,7 @@ touches the watcher's hot path.
 
 from flask import current_app
 
-from . import alerts, audit, db, response, signals, whatsapp
+from . import alerts, audit, db, refusals, response, signals, whatsapp
 
 DEFAULT_WINDOW_SECONDS = 60
 DEFAULT_THRESHOLD_FILES = 300
@@ -70,13 +70,21 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The window, threshold and cooldown must be whole numbers.") from None
     if not MIN_WINDOW_SECONDS <= window <= MAX_WINDOW_SECONDS:
-        raise ValueError(f"The window must be {MIN_WINDOW_SECONDS}-{MAX_WINDOW_SECONDS} seconds.")
+        raise refusals.Refusal(
+            "burst.window_out_of_range",
+            f"The window must be {MIN_WINDOW_SECONDS}-{MAX_WINDOW_SECONDS} seconds.",
+            low=MIN_WINDOW_SECONDS, high=MAX_WINDOW_SECONDS,
+        )
     if not MIN_THRESHOLD_FILES <= threshold <= MAX_THRESHOLD_FILES:
         raise ValueError(
             f"The threshold must be {MIN_THRESHOLD_FILES}-{MAX_THRESHOLD_FILES} files."
         )
     if not MIN_COOLDOWN_MINUTES <= cooldown <= MAX_COOLDOWN_MINUTES:
-        raise ValueError(f"Repeat at most every {MIN_COOLDOWN_MINUTES}-{MAX_COOLDOWN_MINUTES} minutes.")
+        raise refusals.Refusal(
+            "burst.cooldown_out_of_range",
+            f"Repeat at most every {MIN_COOLDOWN_MINUTES}-{MAX_COOLDOWN_MINUTES} minutes.",
+            low=MIN_COOLDOWN_MINUTES, high=MAX_COOLDOWN_MINUTES,
+        )
     return {
         "enabled": 1 if enabled else 0,
         "window_seconds": window,

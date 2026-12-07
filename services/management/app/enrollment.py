@@ -10,7 +10,7 @@ import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from . import audit, db
+from . import audit, db, refusals
 
 DEFAULT_HOURS = 24
 MAX_HOURS = 168
@@ -75,7 +75,11 @@ def open_window(actor, hours=DEFAULT_HOURS):
     except (TypeError, ValueError):
         raise ValueError("Choose how many hours enrollment stays open.") from None
     if not 1 <= hours <= MAX_HOURS:
-        raise ValueError(f"Enrollment can stay open between 1 and {MAX_HOURS} hours.")
+        raise refusals.Refusal(
+            "enrollment.window_out_of_range",
+            f"Enrollment can stay open between 1 and {MAX_HOURS} hours.",
+            high=MAX_HOURS,
+        )
     token = secrets.token_urlsafe(32)
     expires = _now() + timedelta(hours=hours)
     _row()

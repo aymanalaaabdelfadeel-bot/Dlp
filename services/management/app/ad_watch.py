@@ -14,7 +14,7 @@ from datetime import datetime
 
 from flask import current_app
 
-from . import alerts, audit, db, whatsapp
+from . import alerts, audit, db, refusals, whatsapp
 
 DEFAULT_CHECK_SECONDS = 120
 DEFAULT_REPEAT_MINUTES = 60
@@ -86,9 +86,17 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The check interval and the repeat interval must be whole numbers.") from None
     if not MIN_CHECK_SECONDS <= check <= MAX_CHECK_SECONDS:
-        raise ValueError(f"Check the directory between {MIN_CHECK_SECONDS} and {MAX_CHECK_SECONDS} seconds.")
+        raise refusals.Refusal(
+            "ad_watch.check_interval_out_of_range",
+            f"Check the directory between {MIN_CHECK_SECONDS} and {MAX_CHECK_SECONDS} seconds.",
+            low=MIN_CHECK_SECONDS, high=MAX_CHECK_SECONDS,
+        )
     if not MIN_REPEAT <= repeat <= MAX_REPEAT:
-        raise ValueError(f"Repeat between {MIN_REPEAT} and {MAX_REPEAT} minutes while it stays down.")
+        raise refusals.Refusal(
+            "ad_watch.repeat_out_of_range",
+            f"Repeat between {MIN_REPEAT} and {MAX_REPEAT} minutes while it stays down.",
+            low=MIN_REPEAT, high=MAX_REPEAT,
+        )
     return {"enabled": 1 if enabled else 0, "check_seconds": check, "repeat_minutes": repeat}
 
 

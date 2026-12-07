@@ -12,7 +12,7 @@ on the file server. The console only names the path.
 
 import os
 
-from . import audit, db
+from . import audit, db, refusals
 
 MIN_INTERVAL, MAX_INTERVAL = 1, 1440
 
@@ -95,11 +95,21 @@ def save(values, actor):
         for forbidden in _forbidden_roots():
             root = forbidden.replace("/", "\\").rstrip("\\").lower()
             if root and (lowered == root or lowered.startswith(root + "\\")):
-                raise ValueError("The off-site destination cannot be inside " + forbidden + ".")
+                raise refusals.Refusal(
+                    "offsite.inside_protected",
+                    "The off-site destination cannot be inside " + forbidden + ".",
+                    path=forbidden,
+                )
     if not MIN_INTERVAL <= interval <= MAX_INTERVAL:
-        raise ValueError(f"The interval must be between {MIN_INTERVAL} and {MAX_INTERVAL} minutes.")
+        raise refusals.Refusal(
+            "offsite.interval_out_of_range",
+            f"The interval must be between {MIN_INTERVAL} and {MAX_INTERVAL} minutes.",
+            low=MIN_INTERVAL, high=MAX_INTERVAL,
+        )
     if not 1 <= ceiling <= MAX_FILES_CEILING:
-        raise ValueError(f"At most {MAX_FILES_CEILING} objects per run.")
+        raise refusals.Refusal(
+            "offsite.too_many_objects", f"At most {MAX_FILES_CEILING} objects per run.", limit=MAX_FILES_CEILING
+        )
     db.q(
         "UPDATE offsite_settings SET enabled=?,destination_root=?,key_file=?,interval_minutes=?,"
         "max_files_per_run=?,verify_everything=?,updated_at=?,updated_by=? WHERE id=1",

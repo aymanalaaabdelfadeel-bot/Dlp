@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import current_app
 
-from . import ad_auth, alerts, audit, db, services
+from . import ad_auth, alerts, audit, db, refusals, services
 
 DEFAULT_BACKUP_START, DEFAULT_BACKUP_END = 20, 6
 DEFAULT_TIMEZONE = "Africa/Cairo"
@@ -77,7 +77,7 @@ def normalize(payload):
         default = False if key in ("armed", "kill_switch") else True
         value = payload.get(key, default)
         if not isinstance(value, bool):
-            raise ValueError(f"{key} must be true or false.")
+            raise refusals.Refusal("response.flag_not_boolean", f"{key} must be true or false.", field=key)
         flags[key] = 1 if value else 0
     accounts = _split(str(payload.get("allow_accounts", "")))[:200] if isinstance(
         payload.get("allow_accounts", ""), str
@@ -87,10 +87,14 @@ def normalize(payload):
     ) else [str(item) for item in payload.get("allow_machines") or []][:200]
     for account in accounts:
         if not _ACCOUNT.fullmatch(account):
-            raise ValueError(f"'{account}' is not an account name.")
+            raise refusals.Refusal(
+                "response.account_invalid", f"'{account}' is not an account name.", account=account
+            )
     for machine in machines:
         if not _MACHINE.fullmatch(machine):
-            raise ValueError(f"'{machine}' is not a machine name.")
+            raise refusals.Refusal(
+                "response.machine_invalid", f"'{machine}' is not a machine name.", machine=machine
+            )
     try:
         start = int(payload.get("backup_start_hour", DEFAULT_BACKUP_START))
         end = int(payload.get("backup_end_hour", DEFAULT_BACKUP_END))
@@ -382,7 +386,9 @@ def reenable(response_id, actor):
         dn = ad_auth.set_account_enabled(row["account"], True)
     except Exception as exc:
         audit.log(actor, "response.reenable", row["account"], f"failed: {str(exc)[:160]}")
-        raise ValueError(f"The account could not be re-enabled: {exc}") from None
+        raise refusals.Refusal(
+            "response.reenable_failed", f"The account could not be re-enabled: {exc}", detail=str(exc)
+        ) from None
     with db.transaction():
         _update(response_id, reenabled_by=actor, reenabled_at=audit.now())
         audit.log(actor, "response.reenable", row["account"], f"{dn} enabled again")

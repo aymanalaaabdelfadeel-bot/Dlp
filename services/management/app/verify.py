@@ -12,7 +12,7 @@ same way. No new worker code, and nothing about the file itself reaches the cons
 
 from datetime import datetime, timedelta
 
-from . import audit, db
+from . import audit, db, refusals
 
 DEFAULT_DAYS = 90  # quarterly
 MIN_DAYS, MAX_DAYS = 7, 365
@@ -86,7 +86,10 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The cadence must be a whole number of days.") from None
     if not MIN_DAYS <= days <= MAX_DAYS:
-        raise ValueError(f"The cadence must be {MIN_DAYS}-{MAX_DAYS} days.")
+        raise refusals.Refusal(
+            "verify.cadence_out_of_range", f"The cadence must be {MIN_DAYS}-{MAX_DAYS} days.",
+            low=MIN_DAYS, high=MAX_DAYS,
+        )
     folder = str(payload.get("folder", DEFAULT_FOLDER)).strip()[:200] or DEFAULT_FOLDER
     if "\\" in folder or ":" in folder or folder.startswith("/") or ".." in folder:
         raise ValueError("The verification folder is a name beside the original file, not a path.")

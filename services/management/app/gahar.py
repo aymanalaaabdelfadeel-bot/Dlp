@@ -11,7 +11,7 @@ standard asks in one line, and leaves the judgement where it belongs.
 
 from datetime import datetime, timezone
 
-from . import audit, db, drill
+from . import audit, db, drill, refusals
 
 DEFAULT_DAYS = 30
 MIN_DAYS, MAX_DAYS = 1, 366
@@ -133,7 +133,10 @@ def normalize(payload):
     if not isinstance(refs, list):
         raise ValueError("Send the policy references as a list of lines.")
     if len(refs) > MAX_POLICY_LINES:
-        raise ValueError(f"Keep at most {MAX_POLICY_LINES} policy reference lines.")
+        raise refusals.Refusal(
+            "gahar.too_many_policy_lines", f"Keep at most {MAX_POLICY_LINES} policy reference lines.",
+            limit=MAX_POLICY_LINES,
+        )
     cleaned = []
     for raw in refs:
         line = str(raw).strip()[:160]
@@ -151,14 +154,21 @@ def normalize(payload):
                 f"'{standard}' is not one of the standards in the pack: {', '.join(SECTIONS)}."
             )
         if not reference:
-            raise ValueError(f"Give the policy reference for {standard}, or remove the line.")
+            raise refusals.Refusal(
+                "gahar.policy_reference_missing",
+                f"Give the policy reference for {standard}, or remove the line.",
+                standard=standard,
+            )
         cleaned.append(f"{standard}={reference}")
     try:
         days = int(payload.get("period_days", DEFAULT_DAYS))
     except (TypeError, ValueError):
         raise ValueError("The period must be a whole number of days.") from None
     if not MIN_DAYS <= days <= MAX_DAYS:
-        raise ValueError(f"The period must be {MIN_DAYS}-{MAX_DAYS} days.")
+        raise refusals.Refusal(
+            "gahar.period_out_of_range", f"The period must be {MIN_DAYS}-{MAX_DAYS} days.",
+            low=MIN_DAYS, high=MAX_DAYS,
+        )
     return {"hospital_name": hospital, "policy_refs": "\n".join(cleaned), "period_days": days}
 
 
@@ -221,7 +231,10 @@ def evidence(days=None):
     settings = current()
     days = int(days or settings["period_days"])
     if not MIN_DAYS <= days <= MAX_DAYS:
-        raise ValueError(f"The period must be {MIN_DAYS}-{MAX_DAYS} days.")
+        raise refusals.Refusal(
+            "gahar.period_out_of_range", f"The period must be {MIN_DAYS}-{MAX_DAYS} days.",
+            low=MIN_DAYS, high=MAX_DAYS,
+        )
     since = audit.since(days * 86400)
     refs = dict(line.split("=", 1) for line in settings["policy_refs"] if "=" in line)
 

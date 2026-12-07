@@ -43,10 +43,11 @@ not a changelog. Read it before you touch anything.
   `2026-11-30` and holds an ISO date (`apps/console/src/DateField.tsx`). An unreadable date is
   refused and both download buttons stay shut, because an export whose range was silently emptied
   would widen what the auditor asked for.
-- **API refusals read in Arabic** where the dictionary knows them: `apps/console/src/api.ts` looks a
-  server sentence up in `ar.ts` before showing it, and shows the server's own words when it has no
-  entry. 215 of 297 fixed sentences are translated. Proven on screen twice: a wrong password and the
-  WhatsApp test button.
+- **API refusals read in Arabic**: a refusal that carries a value arrives with a code and its values
+  and the console writes the sentence from `refusals.json`; a fixed sentence is looked up in `ar.ts`
+  and the server's own words show when there is no entry. 215 of 297 fixed sentences are translated
+  in the dictionary, and the value-bearing ones are converted (see below). Proven on screen twice: a
+  wrong password and the WhatsApp test button.
 - **CI is green** at the head that closed the night. A flaky test was fixed on the way:
   `tests/test_afterhours.py::test_a_night_shift_working_its_own_hours_does_not_alert` saved a shift of
   0 to 23 and called it "always on"; the end hour is exclusive, so it failed whenever the suite ran
@@ -72,15 +73,28 @@ Veeam server or a real Windows file server. Two things in particular cannot be p
   `\\SRV01\\Records`, `STARTTLS`, `FC_WHATSAPP_TOKEN`. They are identifiers, and an auditor searches by
   them.
 
-## The one decision waiting on the owner
+## Refusals that carry a value
 
-**96 sentences carry values and cannot be translated from a dictionary**: 92 `ValueError` f-strings,
-4 `error=` f-strings, plus two "cannot be inside <path>" messages. The sentence differs every time, so
-each needs the API to send a code plus its values and the console to write the sentence - endpoint by
-endpoint, a few hundred call sites. That is a scope decision that costs release date, so it belongs to
-the owner, not to whoever picks this up. **Do not start it without his word.** The pattern to copy is
-in `services/management/app/whatsapp.py` (`REASON_CODES` and `reason_code()`) and `health.py`
-(value codes beside the English value).
+**Done, on the owner's word (Dec 7, 2026).** The value-bearing sentences - the `ValueError` f-strings,
+the `error=` f-strings and the two "cannot be inside <path>" messages - now name themselves.
+`services/management/app/refusals.py` holds `Refusal`, a `ValueError` that carries a stable code and
+the values that filled it, and `error_body()`, which is what every console endpoint answers with. A
+plain `ValueError` answers exactly as it did before, so the 215 fixed sentences and the 82
+payload-validation sentences are untouched.
+
+The Arabic is `apps/console/src/refusals.json`, keyed on the code, and `refusals.ts` builds the
+sentence from it. Every value is isolated (`\u2068...\u2069`) so a path, a hostname or a phone number
+keeps its own direction; a number the API computed reads in the console's digits. A code with no
+entry, or a template missing a value, falls back to the server's English sentence rather than showing
+a hole.
+
+Still English on purpose: `telemetry.py` and the `agent_api.py` `event_id` refusal. The caller there is
+the agent, not a person, and no console screen shows them. The four "could not be sent: <detail>"
+refusals carry a translated frame and leave the provider's own message as it came.
+
+`tests/test_refusals.py` is the contract: every code the API can send has Arabic, no Arabic is dead,
+no template asks for a value its refusal does not carry, the English sentence is unchanged, and the
+Arabic rendering is checked against the same rule the console applies.
 
 ## Open items with no owner yet
 
