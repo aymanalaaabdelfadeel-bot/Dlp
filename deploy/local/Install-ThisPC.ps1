@@ -1,6 +1,12 @@
 #Requires -RunAsAdministrator
-param([string]$ProjectRoot=(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent))
+param([string]$ProjectRoot='')
 $ErrorActionPreference='Stop'
+if (-not $ProjectRoot) {
+  $scriptDirectory=$PSScriptRoot
+  if (-not $scriptDirectory -and $MyInvocation.MyCommand.Path) { $scriptDirectory=Split-Path -Parent $MyInvocation.MyCommand.Path }
+  if (-not $scriptDirectory) { throw 'Cannot determine the script folder. Run the .ps1 file directly or pass -ProjectRoot.' }
+  $ProjectRoot=(Resolve-Path (Join-Path $scriptDirectory '..\..')).Path
+}
 $config=@{}
 foreach ($line in (Get-Content (Join-Path $ProjectRoot '.env'))) {
   if ($line -match '^([A-Z_]+)=(.*)$') {$config[$matches[1]]=$matches[2]}

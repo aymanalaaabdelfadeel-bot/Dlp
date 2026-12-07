@@ -25,6 +25,10 @@ param(
   [switch]$Unattended
 )
 $ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$scriptDirectory = $PSScriptRoot
+if (-not $scriptDirectory -and $MyInvocation.MyCommand.Path) { $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $scriptDirectory) { throw 'Cannot determine the script folder. Run the .ps1 file directly.' }
 $taskName = 'NileHopeFileControl'
 $root = Join-Path $env:ProgramData 'FileGuard'
 $settingsFile = Join-Path $root 'settings\agent.json'
@@ -56,7 +60,16 @@ if (-not $ServerUrl) {
 }
 if (-not $ServerUrl) { throw 'The console address is required.' }
 $uri = [uri]$ServerUrl
-if ($uri.Scheme -ne 'https') { throw 'The console address must start with https:// and use a certificate this computer trusts.' }
+if ($uri.Scheme -ne 'https') { throw 'The console address must start with https:// and use a certificate this computer trusts; from the extracted project root on the console PC, run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\Enable-LanAgents.ps1 -AgentHost YOUR_PC_LAN_IP_OR_NAME -AllowedClientNetworks YOUR_APPROVED_CLIENT_IP_OR_SUBNET" first, then use the printed https:// address.' }
+try {
+  Invoke-RestMethod "$ServerUrl/healthz" -TimeoutSec 10 | Out-Null
+} catch [System.Net.WebException] {
+  if ($_.Exception.Status -eq [System.Net.WebExceptionStatus]::SecureChannelFailure) {
+    $tlsFixCommand = 'foreach ($key in ''HKLM:\SOFTWARE\Microsoft\.NETFramework\v4.0.30319'',''HKLM:\SOFTWARE\WOW6432Node\Microsoft\.NETFramework\v4.0.30319'') { Set-ItemProperty -Path $key -Name SchUseStrongCrypto -Value 1 -Type DWord; Set-ItemProperty -Path $key -Name SystemDefaultTlsVersions -Value 1 -Type DWord }'
+    throw "Windows PowerShell could not negotiate TLS 1.2 with $ServerUrl. Run `"$tlsFixCommand`" in an elevated window, then rerun this setup."
+  }
+  throw
+}
 
 if (-not $Role) {
   $suggestedRole = if ($existing -and $existing.Role) { [string]$existing.Role } else { 'workstation' }
@@ -120,15 +133,23 @@ for ($i = 0; $i -lt 15; $i++) {
 }
 
 # ---- install and start ----------------------------------------------------------------------
-Copy-Item (Join-Path $PSScriptRoot '..\..\agents\windows-monitor\FileControlAgent.ps1') (Join-Path $programDir 'FileControlAgent.ps1') -Force
-$arguments = '-NoProfile -NonInteractive -File "{0}" -Server "{1}" -Ring {2} -Role {3} -StateDir "{4}" -SettingsFile "{5}" -LogDir "{6}"' -f `
-  (Join-Path $programDir 'FileControlAgent.ps1'), $ServerUrl, $Ring, $Role, $stateDir, $settingsFile, $logDir
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
-$trigger = New-ScheduledTaskTrigger -AtStartup
-$principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([timespan]::Zero) -RestartCount 100 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-Start-ScheduledTask -TaskName $taskName
+$installStep = 'copy the agent program'
+try {
+  Copy-Item (Join-Path $scriptDirectory '..\..\agents\windows-monitor\FileControlAgent.ps1') (Join-Path $programDir 'FileControlAgent.ps1') -Force
+  $installStep = 'build the scheduled task action'
+  $arguments = '-NoProfile -ExecutionPolicy Bypass -NonInteractive -File "{0}" -Server "{1}" -Ring {2} -Role {3} -StateDir "{4}" -SettingsFile "{5}" -LogDir "{6}"' -f `
+    (Join-Path $programDir 'FileControlAgent.ps1'), $ServerUrl, $Ring, $Role, $stateDir, $settingsFile, $logDir
+  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
+  $trigger = New-ScheduledTaskTrigger -AtStartup
+  $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+  $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([timespan]::Zero) -RestartCount 100 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -MultipleInstances IgnoreNew
+  $installStep = 'register the scheduled task'
+  Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+  $installStep = 'start the scheduled task'
+  Start-ScheduledTask -TaskName $taskName
+} catch {
+  throw "FileGuard setup failed while trying to ${installStep}: $($_.Exception.Message)"
+}
 
 # ---- wait for proof, then say one plain line ------------------------------------------------
 $logFile = Join-Path $logDir 'agent.log'
@@ -141,7 +162,16 @@ Say ''
 if ($started) {
   Say "FileGuard agent is installed and running on this machine."
 } else {
-  Say "FileGuard agent is installed but did not start. The log is $logFile"
+  $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName
+  $result = '0x{0:X8}' -f [int]$taskInfo.LastTaskResult
+  if (Test-Path $logFile) {
+    $failureStep = if (Test-Path (Join-Path $stateDir 'key.txt')) { 'the first heartbeat or configuration sync' } else { 'agent enrollment' }
+    throw "FileGuard setup failed at $failureStep. Scheduled task $taskName last returned $result; the first error should be in $logFile."
+  }
+  if ($taskInfo.LastTaskResult -eq 1) {
+    throw "FileGuard setup failed at agent process startup, before logging. Scheduled task $taskName returned 1 before the agent could write $logFile; check the PowerShell script execution policy and run the task command in an elevated window for the first error."
+  }
+  throw "FileGuard setup failed at agent process startup, before logging. Scheduled task $taskName last returned $result; run the task command in an elevated window for the first error."
 }
 Say "  Console:  $ServerUrl"
 Say "  Role:     $(if ($Role -eq 'fileserver') { 'file server' } else { 'workstation' })"

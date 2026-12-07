@@ -244,13 +244,20 @@ def device_rows():
     ]
 
 
-def _awaiting_reason(path, cutoff):
+def _awaiting_reason(path, target_host, cutoff):
     """Why a target has no ACL review yet, as a code plus the values it needs.
 
-    The console writes the sentence, in its own language, so an Arabic screen never shows an English
-    one. `reason` keeps the English text for anything that still reads it.
+    A local folder does not carry its computer name in `C:\\...`; the console stores that name in
+    `target_host`. Using the path alone turns the drive letter into a hostname such as `c:` and
+    wrongly says no agent exists. The console writes the sentence, in its own language, so an Arabic
+    screen never shows an English one. `reason` keeps the English text for anything that still reads it.
     """
-    server = str(path or "").lstrip("\\").split("\\")[0].split(".")[0].casefold()
+    if target_host:
+        server = str(target_host).split(".")[0].casefold()
+    elif valid_local_path(path):
+        server = ""
+    else:
+        server = str(path or "").lstrip("\\").split("\\")[0].split(".")[0].casefold()
     device = None
     for row in db.q("SELECT hostname,last_seen,monitoring_message FROM devices ORDER BY id"):
         if str(row["hostname"] or "").split(".")[0].casefold() == server:
@@ -294,7 +301,7 @@ def folder_rows():
         )
         reason = {"code": "", "values": {}, "reason": ""}
         if probe is None and str(row["target_os"] or "") != "linux":
-            reason = _awaiting_reason(row["path"], cutoff)
+            reason = _awaiting_reason(row["path"], row["target_host"], cutoff)
         rows.append({
             **dict(row),
             "probe": dict(probe) if probe else None,
