@@ -18,7 +18,7 @@ Everything here is a signal about files, never proof of intent; the wording says
 
 from flask import current_app
 
-from . import alerts, audit, db, response, whatsapp
+from . import alerts, audit, db, refusals, response, whatsapp
 
 HIGH = ("shadow_copy_delete", "ransomware_extension", "canary_touch")
 WEIGHT = ("entropy", "suspicious_process")
@@ -89,17 +89,17 @@ def _enabled(settings, kind):
     return settings["processes"]
 
 
-def _clean_list(values, name, dotted=False):
+def _clean_list(values, name, not_a_list, not_text, dotted=False):
     if values is None:
         return None
     if not isinstance(values, list):
-        raise ValueError(f"Send {name} as a list.")
+        raise refusals.Refusal(not_a_list, f"Send {name} as a list.")
     if len(values) > MAX_LIST:
-        raise ValueError(f"List at most {MAX_LIST} entries.")
+        raise refusals.Refusal("signals.too_many_entries", f"List at most {MAX_LIST} entries.", limit=MAX_LIST)
     cleaned = []
     for raw in values:
         if not isinstance(raw, str):
-            raise ValueError(f"Each entry in {name} must be text.")
+            raise refusals.Refusal(not_text, f"Each entry in {name} must be text.")
         value = raw.strip().lower()
         if not value:
             continue
@@ -123,8 +123,19 @@ def save(payload, actor):
         raise ValueError("The entropy threshold must be a number.") from None
     if not 5.0 <= threshold <= MAX_ENTROPY:
         raise ValueError("The entropy threshold must be between 5.0 and 8.0 bits per byte.")
-    extensions = _clean_list(payload.get("extension_list"), "the extension list", dotted=True)
-    processes = _clean_list(payload.get("process_list"), "the process list")
+    extensions = _clean_list(
+        payload.get("extension_list"),
+        "the extension list",
+        "signals.extensions_not_a_list",
+        "signals.extensions_not_text",
+        dotted=True,
+    )
+    processes = _clean_list(
+        payload.get("process_list"),
+        "the process list",
+        "signals.processes_not_a_list",
+        "signals.processes_not_text",
+    )
     row = _row()
     with db.transaction():
         db.q(

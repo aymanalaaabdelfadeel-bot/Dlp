@@ -17,7 +17,7 @@ which performs the restore on its next heartbeat and reports the result back her
 import posixpath
 from datetime import UTC, datetime, timedelta
 
-from . import audit, db
+from . import audit, db, refusals
 
 MIN_WINDOW, MAX_WINDOW = 1, 365
 MAX_DAILY_FILES = 500
@@ -80,11 +80,23 @@ def save_settings(values, actor):
     over = int(daily if values.get("approval_over") in (None, "") else values["approval_over"])
     folder = _clean_prefix(values.get("folder") or DEFAULT_FOLDER)
     if not MIN_WINDOW <= window <= MAX_WINDOW:
-        raise ValueError(f"The window must be between {MIN_WINDOW} and {MAX_WINDOW} days.")
+        raise refusals.Refusal(
+            "selfrestore.window_out_of_range",
+            f"The window must be between {MIN_WINDOW} and {MAX_WINDOW} days.",
+            low=MIN_WINDOW, high=MAX_WINDOW,
+        )
     if not 1 <= daily <= MAX_DAILY_FILES:
-        raise ValueError(f"A person may restore between 1 and {MAX_DAILY_FILES} files a day.")
+        raise refusals.Refusal(
+            "selfrestore.daily_allowance_out_of_range",
+            f"A person may restore between 1 and {MAX_DAILY_FILES} files a day.",
+            high=MAX_DAILY_FILES,
+        )
     if not 1 <= over <= MAX_DAILY_FILES:
-        raise ValueError(f"The approval point must be between 1 and {MAX_DAILY_FILES} files.")
+        raise refusals.Refusal(
+            "selfrestore.approval_point_out_of_range",
+            f"The approval point must be between 1 and {MAX_DAILY_FILES} files.",
+            high=MAX_DAILY_FILES,
+        )
     db.q(
         "UPDATE restore_settings SET enabled=?,window_days=?,daily_files=?,approval_over=?,folder=?,"
         "updated_at=?,updated_by=? WHERE id=1",

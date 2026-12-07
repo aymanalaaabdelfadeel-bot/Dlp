@@ -22,7 +22,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import audit, db
+from . import audit, db, refusals
 
 DEFAULT_PATTERN = "*.csv,*.txt"
 MAX_FILES = 200
@@ -230,7 +230,11 @@ def import_folder(folder=None, pattern=None, now=None):
     if not folder:
         raise ValueError("Name the folder the attendance export is written to first.")
     if not os.path.isdir(folder):
-        raise ValueError(f"The folder {folder} is not reachable from the management server.")
+        raise refusals.Refusal(
+            "attendance.folder_unreachable",
+            f"The folder {folder} is not reachable from the management server.",
+            folder=folder,
+        )
     pattern = pattern or settings["pattern"]
     seen = 0
     stored = 0

@@ -11,7 +11,7 @@ import io
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from . import audit, db
+from . import audit, db, refusals
 
 MAX_ROWS = 50000
 DEFAULT_ROWS = 5000
@@ -20,24 +20,31 @@ FORMATS = ("csv", "pdf")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-def _day(value, label):
+def _day(value, label, not_a_date, not_real):
     text = str(value or "").strip()
     if not text:
         return None
     if not _DATE.fullmatch(text):
-        raise ValueError(f"{label} must be a date, for example 2026-11-30.")
+        raise refusals.Refusal(not_a_date, f"{label} must be a date, for example 2026-11-30.")
     try:
         return date.fromisoformat(text)
     except ValueError:
-        raise ValueError(f"{label} is not a real date.") from None
+        raise refusals.Refusal(not_real, f"{label} is not a real date.") from None
 
 
 def filters(payload):
     """Validate the range and filters. Everything reaches SQL as a parameter."""
     if not isinstance(payload, dict):
         raise ValueError("Send the export filters as a JSON object.")
-    start = _day(payload.get("from"), "The start date")
-    end = _day(payload.get("to"), "The end date")
+    start = _day(
+        payload.get("from"),
+        "The start date",
+        "audit_export.start_not_a_date",
+        "audit_export.start_not_real",
+    )
+    end = _day(
+        payload.get("to"), "The end date", "audit_export.end_not_a_date", "audit_export.end_not_real"
+    )
     if start and end and start > end:
         raise ValueError("The start date is after the end date.")
     try:
@@ -45,7 +52,9 @@ def filters(payload):
     except (TypeError, ValueError):
         raise ValueError("The row limit must be a whole number.") from None
     if not 1 <= limit <= MAX_ROWS:
-        raise ValueError(f"The row limit must be 1-{MAX_ROWS}.")
+        raise refusals.Refusal(
+            "audit_export.row_limit_out_of_range", f"The row limit must be 1-{MAX_ROWS}.", high=MAX_ROWS
+        )
     actor = str(payload.get("actor", "")).strip()[:64]
     action = str(payload.get("action", "")).strip()[:64]
     return {"from": start, "to": end, "actor": actor, "action": action, "limit": limit}

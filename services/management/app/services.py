@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import current_app
 
-from . import audit
+from . import audit, refusals
 from .audit import FMT, now
 from .db import q, transaction
 
@@ -49,7 +49,9 @@ def create_request(requester, action, path, reason):
     if not (2 <= len(path) <= 400 and 3 <= len(reason) <= 300):
         raise ValueError("Please fill the file path and the reason.")
     if setting("req_" + action.lower()) != "1":
-        raise ValueError(f"{action} does not need an approval right now.")
+        raise refusals.Refusal(
+            "services.action_not_required", f"{action} does not need an approval right now.", action=action
+        )
     rid = q("INSERT INTO requests (requester, action, path, reason, created_at) VALUES (?,?,?,?,?) RETURNING id",
             (requester, action, path, reason, now()), one=True)["id"]
     audit.log(requester, "request.create", f"#{rid} {action} {path}")
@@ -69,7 +71,7 @@ def decide(rid, admin, approve):
             directory().add(r["requester"], group_for(r["action"]))
         except Exception as exc:
             audit.log(admin, "request.approve", f"#{rid}", "error")
-            raise ValueError(f"Directory error: {exc}")
+            raise refusals.Refusal("services.directory_error", f"Directory error: {exc}", detail=str(exc))
         q("UPDATE requests SET status='approved', decided_by=?, decided_at=?, expires_at=? "
           "WHERE id=? AND status='pending'", (admin, now(), expires, rid))
     else:

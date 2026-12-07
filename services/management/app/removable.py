@@ -14,7 +14,7 @@ import re
 
 from flask import current_app
 
-from . import alerts, audit, db, whatsapp
+from . import alerts, audit, db, refusals, whatsapp
 
 MIN_FILES, MAX_FILES = 1, 10000
 MIN_COOLDOWN, MAX_COOLDOWN = 15, 10080
@@ -66,7 +66,7 @@ def normalize(payload):
         raise ValueError("Send the removable-media settings as a JSON object.")
     for key in ("enabled", "alert_on_connect"):
         if key in payload and not isinstance(payload[key], bool):
-            raise ValueError(f"{key} must be true or false.")
+            raise refusals.Refusal("removable.flag_not_boolean", f"{key} must be true or false.", field=key)
     try:
         minimum = int(payload.get("min_files", 5))
         window = int(payload.get("window_minutes", 10))
@@ -74,11 +74,22 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The file count, window and cooldown must be whole numbers.") from None
     if not MIN_FILES <= minimum <= MAX_FILES:
-        raise ValueError(f"Report after {MIN_FILES}-{MAX_FILES} files.")
+        raise refusals.Refusal(
+            "removable.threshold_out_of_range", f"Report after {MIN_FILES}-{MAX_FILES} files.",
+            low=MIN_FILES, high=MAX_FILES,
+        )
     if not MIN_WINDOW <= window <= MAX_WINDOW:
-        raise ValueError(f"The counting window is {MIN_WINDOW}-{MAX_WINDOW} minutes.")
+        raise refusals.Refusal(
+            "removable.window_out_of_range",
+            f"The counting window is {MIN_WINDOW}-{MAX_WINDOW} minutes.",
+            low=MIN_WINDOW, high=MAX_WINDOW,
+        )
     if not MIN_COOLDOWN <= cooldown <= MAX_COOLDOWN:
-        raise ValueError(f"Repeat at most every {MIN_COOLDOWN}-{MAX_COOLDOWN} minutes.")
+        raise refusals.Refusal(
+            "removable.cooldown_out_of_range",
+            f"Repeat at most every {MIN_COOLDOWN}-{MAX_COOLDOWN} minutes.",
+            low=MIN_COOLDOWN, high=MAX_COOLDOWN,
+        )
     devices = [str(item).strip()[:64] for item in payload.get("allow_devices") or []][:MAX_ALLOW]
     accounts = [str(item).strip()[:160] for item in payload.get("allow_accounts") or []][:MAX_ALLOW]
     return {

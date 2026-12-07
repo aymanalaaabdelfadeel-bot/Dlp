@@ -15,7 +15,7 @@ Two rules keep it honest:
 
 from datetime import date, datetime, timedelta, timezone
 
-from . import alerts, audit, db
+from . import alerts, audit, db, refusals
 
 DEFAULT_LEARNING_DAYS = 14
 MIN_LEARNING_DAYS, MAX_LEARNING_DAYS = 3, 90
@@ -66,7 +66,11 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The learning window must be a whole number of days.") from None
     if not MIN_LEARNING_DAYS <= days <= MAX_LEARNING_DAYS:
-        raise ValueError(f"The learning window must be {MIN_LEARNING_DAYS}-{MAX_LEARNING_DAYS} days.")
+        raise refusals.Refusal(
+            "baseline.learning_window_out_of_range",
+            f"The learning window must be {MIN_LEARNING_DAYS}-{MAX_LEARNING_DAYS} days.",
+            low=MIN_LEARNING_DAYS, high=MAX_LEARNING_DAYS,
+        )
     try:
         multiplier = float(payload.get("multiplier", DEFAULT_MULTIPLIER))
     except (TypeError, ValueError):
@@ -81,7 +85,10 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The file floor must be a whole number.") from None
     if not MIN_FILES <= min_files <= MAX_FILES:
-        raise ValueError(f"The file floor must be {MIN_FILES}-{MAX_FILES}.")
+        raise refusals.Refusal(
+            "baseline.file_floor_out_of_range", f"The file floor must be {MIN_FILES}-{MAX_FILES}.",
+            low=MIN_FILES, high=MAX_FILES,
+        )
     return {
         "enabled": 1 if payload.get("enabled") else 0,
         "learning_days": days,

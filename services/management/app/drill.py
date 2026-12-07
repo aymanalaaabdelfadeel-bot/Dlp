@@ -13,7 +13,7 @@ What it cannot prove: that a real machine's agent reports events, and that a rea
 bytes back. Those are the isolated-machine attack simulation and the recovery lab, in that order.
 """
 
-from . import audit, burst, db
+from . import audit, burst, db, refusals
 
 DEFAULT_FILES = 500
 MIN_FILES, MAX_FILES = 10, 5000
@@ -60,7 +60,11 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The number of decoy files must be a whole number.") from None
     if not MIN_FILES <= files <= MAX_FILES:
-        raise ValueError(f"The drill must delete between {MIN_FILES} and {MAX_FILES} decoy files.")
+        raise refusals.Refusal(
+            "drill.file_count_out_of_range",
+            f"The drill must delete between {MIN_FILES} and {MAX_FILES} decoy files.",
+            low=MIN_FILES, high=MAX_FILES,
+        )
     account = str(payload.get("account", DEFAULT_ACCOUNT)).strip()[:160] or DEFAULT_ACCOUNT
     device = str(payload.get("device", DEFAULT_DEVICE)).strip()[:63] or DEFAULT_DEVICE
     if not device.upper().startswith("DRILL"):
@@ -115,7 +119,11 @@ def run(actor, files=None):
         raise ValueError("Fire-drill mode is off. Switch it on before running a drill.")
     count = int(files or settings["file_count"])
     if not MIN_FILES <= count <= MAX_FILES:
-        raise ValueError(f"The drill must delete between {MIN_FILES} and {MAX_FILES} decoy files.")
+        raise refusals.Refusal(
+            "drill.file_count_out_of_range",
+            f"The drill must delete between {MIN_FILES} and {MAX_FILES} decoy files.",
+            low=MIN_FILES, high=MAX_FILES,
+        )
 
     device = settings["device"]
     account = settings["account"]

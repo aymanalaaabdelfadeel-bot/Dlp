@@ -14,7 +14,7 @@ import re
 
 from flask import current_app
 
-from . import alerts, audit, db, whatsapp
+from . import alerts, audit, db, refusals, whatsapp
 
 DEFAULT_PATTERNS = [
     "patient", "patients", "salary", "salaries", "payroll", "passport",
@@ -72,7 +72,7 @@ def _clean_patterns(values):
     if not isinstance(values, list):
         raise ValueError("Send the patterns as a list.")
     if len(values) > MAX_PATTERNS:
-        raise ValueError(f"Keep at most {MAX_PATTERNS} patterns.")
+        raise refusals.Refusal("sensitive.too_many_patterns", f"Keep at most {MAX_PATTERNS} patterns.", limit=MAX_PATTERNS)
     cleaned = []
     for raw in values:
         if not isinstance(raw, str):
@@ -87,7 +87,11 @@ def _clean_patterns(values):
             try:
                 re.compile(expression)
             except re.error as exc:
-                raise ValueError(f"'{value}' is not a valid regular expression: {exc}") from None
+                raise refusals.Refusal(
+                    "sensitive.pattern_invalid",
+                    f"'{value}' is not a valid regular expression: {exc}",
+                    pattern=value, detail=str(exc),
+                ) from None
         elif any(char in value for char in "\\/:"):
             raise ValueError("Match a file name, not a path: drop the slashes and the colon.")
         if value not in cleaned:
@@ -107,11 +111,22 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The file count, window and cooldown must be whole numbers.") from None
     if not MIN_FILES <= minimum <= MAX_FILES:
-        raise ValueError(f"Report after {MIN_FILES}-{MAX_FILES} files.")
+        raise refusals.Refusal(
+            "sensitive.threshold_out_of_range", f"Report after {MIN_FILES}-{MAX_FILES} files.",
+            low=MIN_FILES, high=MAX_FILES,
+        )
     if not MIN_WINDOW <= window <= MAX_WINDOW:
-        raise ValueError(f"The counting window is {MIN_WINDOW}-{MAX_WINDOW} minutes.")
+        raise refusals.Refusal(
+            "sensitive.window_out_of_range",
+            f"The counting window is {MIN_WINDOW}-{MAX_WINDOW} minutes.",
+            low=MIN_WINDOW, high=MAX_WINDOW,
+        )
     if not MIN_COOLDOWN <= cooldown <= MAX_COOLDOWN:
-        raise ValueError(f"Repeat at most every {MIN_COOLDOWN}-{MAX_COOLDOWN} minutes.")
+        raise refusals.Refusal(
+            "sensitive.cooldown_out_of_range",
+            f"Repeat at most every {MIN_COOLDOWN}-{MAX_COOLDOWN} minutes.",
+            low=MIN_COOLDOWN, high=MAX_COOLDOWN,
+        )
     patterns = _clean_patterns(payload.get("patterns"))
     accounts = [str(item).strip()[:160] for item in payload.get("allow_accounts") or []][:MAX_ALLOW]
     return {

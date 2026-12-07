@@ -18,7 +18,7 @@ import secrets
 
 from werkzeug.security import generate_password_hash
 
-from . import audit, db
+from . import audit, db, refusals
 
 TRANSPORTS = ("ldaps", "starttls", "ldap")
 ROLES = ("viewer", "approver", "admin")
@@ -102,24 +102,35 @@ def normalize(payload):
     bind_dn = str(payload.get("bind_dn", "")).strip()
     ca_cert_file = str(payload.get("ca_cert_file", "")).strip()
     if enabled:
-        for label, value in (("base DN", base_dn), ("bind DN", bind_dn)):
-            if not _DN.fullmatch(value):
-                raise ValueError(f"Enter the {label}, for example DC=hospital,DC=local.")
+        if not _DN.fullmatch(base_dn):
+            raise refusals.Refusal(
+                "ad_auth.base_dn_invalid", "Enter the base DN, for example DC=hospital,DC=local."
+            )
+        if not _DN.fullmatch(bind_dn):
+            raise refusals.Refusal(
+                "ad_auth.bind_dn_invalid", "Enter the bind DN, for example DC=hospital,DC=local."
+            )
     group_map = payload.get("group_map", {})
     if not isinstance(group_map, dict):
         raise ValueError("Send group_map as an object of group DN to role.")
     if len(group_map) > MAX_GROUPS:
-        raise ValueError(f"Map at most {MAX_GROUPS} groups.")
+        raise refusals.Refusal("ad_auth.too_many_groups", f"Map at most {MAX_GROUPS} groups.", limit=MAX_GROUPS)
     cleaned = {}
     for group, role in group_map.items():
         group = str(group).strip()
         role = str(role).strip().lower()
         if role not in ROLES:
-            raise ValueError(f"'{role}' is not a role. Use viewer, approver or admin.")
+            raise refusals.Refusal(
+                "ad_auth.role_invalid",
+                f"'{role}' is not a role. Use viewer, approver or admin.",
+                role=role,
+            )
         if not group:
             continue
         if "=" not in group or not _DN.fullmatch(group):
-            raise ValueError(f"'{group}' is not a group distinguished name.")
+            raise refusals.Refusal(
+                "ad_auth.group_invalid", f"'{group}' is not a group distinguished name.", group=group
+            )
         cleaned[group.lower()] = role
     return {
         "enabled": 1 if enabled else 0,
@@ -321,7 +332,7 @@ def _set_enabled(settings, username, enabled):
             settings["base_dn"], f"(sAMAccountName={escaped})",
             attributes=["distinguishedName", "userAccountControl"], size_limit=2,
         ) or not service.entries:
-            raise ValueError(f"No directory account named {username}.")
+            raise refusals.Refusal("ad_auth.account_missing", f"No directory account named {username}.", username=username)
         entry = service.entries[0]
         dn = str(entry.entry_dn)
         current_value = int(entry.userAccountControl.value or 0)
@@ -329,7 +340,11 @@ def _set_enabled(settings, username, enabled):
         if wanted == current_value:
             return dn  # already in the wanted state: no write, no noise in the directory
         if not service.modify(dn, {"userAccountControl": [(MODIFY_REPLACE, [wanted])]}):
-            raise ValueError(f"The directory refused the change: {service.result.get('message', 'no reason given')}")
+            raise refusals.Refusal(
+                "ad_auth.directory_refused",
+                f"The directory refused the change: {service.result.get('message', 'no reason given')}",
+                detail=str(service.result.get("message", "no reason given")),
+            )
     finally:
         service.unbind()
     return dn

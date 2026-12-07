@@ -17,7 +17,7 @@ import re
 
 from flask import current_app
 
-from . import alerts, audit, db, whatsapp
+from . import alerts, audit, db, refusals, whatsapp
 
 DEFAULT_WINDOW_MINUTES = 60
 DEFAULT_THRESHOLD = 20
@@ -80,13 +80,29 @@ def normalize(payload):
     except (TypeError, ValueError):
         raise ValueError("The window, the file count, the cooldown and the lookback must be numbers.") from None
     if not MIN_WINDOW <= window <= MAX_WINDOW:
-        raise ValueError(f"Pick a window between {MIN_WINDOW} and {MAX_WINDOW} minutes.")
+        raise refusals.Refusal(
+            "snoop.window_out_of_range",
+            f"Pick a window between {MIN_WINDOW} and {MAX_WINDOW} minutes.",
+            low=MIN_WINDOW, high=MAX_WINDOW,
+        )
     if not MIN_THRESHOLD <= threshold <= MAX_THRESHOLD:
-        raise ValueError(f"Pick a file count between {MIN_THRESHOLD} and {MAX_THRESHOLD}.")
+        raise refusals.Refusal(
+            "snoop.threshold_out_of_range",
+            f"Pick a file count between {MIN_THRESHOLD} and {MAX_THRESHOLD}.",
+            low=MIN_THRESHOLD, high=MAX_THRESHOLD,
+        )
     if not MIN_COOLDOWN <= cooldown <= MAX_COOLDOWN:
-        raise ValueError(f"Pick a cooldown between {MIN_COOLDOWN} and {MAX_COOLDOWN} minutes.")
+        raise refusals.Refusal(
+            "snoop.cooldown_out_of_range",
+            f"Pick a cooldown between {MIN_COOLDOWN} and {MAX_COOLDOWN} minutes.",
+            low=MIN_COOLDOWN, high=MAX_COOLDOWN,
+        )
     if not MIN_LOOKBACK <= lookback <= MAX_LOOKBACK:
-        raise ValueError(f"Pick a lookback between {MIN_LOOKBACK} and {MAX_LOOKBACK} days.")
+        raise refusals.Refusal(
+            "snoop.lookback_out_of_range",
+            f"Pick a lookback between {MIN_LOOKBACK} and {MAX_LOOKBACK} days.",
+            low=MIN_LOOKBACK, high=MAX_LOOKBACK,
+        )
     accounts = payload.get("allow_accounts", "")
     folders = payload.get("allow_folders", "")
     if isinstance(accounts, list):
@@ -94,7 +110,7 @@ def normalize(payload):
     if isinstance(folders, list):
         folders = "\n".join(str(item) for item in folders)
     if len(_split(accounts)) > MAX_ALLOW or len(_split(folders)) > MAX_ALLOW:
-        raise ValueError(f"Keep each list to {MAX_ALLOW} entries.")
+        raise refusals.Refusal("snoop.too_many_entries", f"Keep each list to {MAX_ALLOW} entries.", limit=MAX_ALLOW)
     return {
         "enabled": 1 if enabled else 0,
         "window_minutes": window,

@@ -1,4 +1,5 @@
 import { ar } from "./ar";
+import { refusalMessage } from "./refusals";
 
 export type Row = Record<string, any>;
 let csrf = "";
@@ -35,16 +36,29 @@ export async function api(
       window.dispatchEvent(new Event("session-expired"));
     if (response.status === 403 && data.code === "password_change_required")
       window.dispatchEvent(new Event("password-change-required"));
-    throw new Error(serverMessage(data.error) || genericFailure());
+    throw new Error(refusal(data) || genericFailure());
   }
   if (data.csrf) setCsrf(data.csrf);
   return data;
 }
 /**
- * A refusal comes from the API as an English sentence. The dictionary holds the Arabic for the
- * sentences the console can show, so a refusal reads in the language of the page; a sentence with no
+ * A refusal that carries a value arrives as a stable code and its values beside the English sentence,
+ * so the Arabic is written from the code instead of matched against prose. Everything else is a fixed
+ * sentence, and the dictionary holds the Arabic for the ones the console can show. A sentence with no
  * entry stays as the server wrote it, which is better than a wrong translation.
  */
+function refusal(data: Row): string {
+  if (consoleLang() === "ar" && data.error_code) {
+    const sentence = refusalMessage(
+      String(data.error_code),
+      data.error_values || {},
+    );
+    if (sentence) return sentence;
+  }
+  return serverMessage(data.error);
+}
+
+/** A fixed sentence the dictionary knows, in the language of the page. */
 function serverMessage(message: string | undefined): string {
   if (!message) return "";
   if (consoleLang() !== "ar") return message;

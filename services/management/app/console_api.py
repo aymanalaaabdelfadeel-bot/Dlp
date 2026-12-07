@@ -9,7 +9,7 @@ from functools import wraps
 from flask import Blueprint, Response, current_app, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import ad_auth, alerts, audit, auth, db, health, services
+from . import ad_auth, alerts, audit, auth, db, health, refusals, services
 from .shares import valid_linux_path, valid_local_path, valid_windows_path
 
 console = Blueprint("console", __name__, url_prefix="/api/console")
@@ -54,7 +54,8 @@ def requires(need):
                     f"{request.method} {request.path}",
                     f"needs {need}",
                 )
-                return jsonify(error=f"This action needs the {need} role."), 403
+                return jsonify(**refusals.refused("console.role_required",
+                                           f"This action needs the {need} role.", role=need)), 403
             return view(*args, **kwargs)
 
         return wrapped
@@ -76,7 +77,7 @@ def body():
 
 @console.errorhandler(ValueError)
 def validation_error(exc):
-    return jsonify(error=str(exc)), 400
+    return jsonify(**refusals.error_body(exc)), 400
 
 
 @console.get("/session")
@@ -426,7 +427,7 @@ def ad_hygiene_report():
     try:
         state = ad_auth.snapshot()
     except ValueError as exc:
-        return jsonify(error=str(exc), configured=False), 400
+        return jsonify(**refusals.error_body(exc, configured=False)), 400
     found = report.findings(state, ad_auth.current()["group_map"],
                             report.console_accounts(), report.seen_accounts())
     return jsonify(configured=True, items=found, summary=report.summary(found),
@@ -789,7 +790,7 @@ def canaries_save():
     try:
         settings = canary.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -807,7 +808,7 @@ def canaries_plant():
     try:
         queued = canary.plant(device, session["admin"], folders)
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(queued=queued, items=canary.listing(device))
 
 
@@ -832,7 +833,7 @@ def signals_save():
     try:
         settings = signals.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -860,7 +861,7 @@ def whatsapp_save():
     try:
         settings = whatsapp.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     ok, reason = whatsapp.configured(settings)
     return jsonify(
         settings=settings,
@@ -876,7 +877,7 @@ def whatsapp_test():
     try:
         result = whatsapp.send_test(session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(result, recent=whatsapp.recent(20))
 
 
@@ -902,7 +903,7 @@ def sensitive_save():
     try:
         settings = sensitive.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -928,7 +929,7 @@ def removable_save():
     try:
         settings = removable.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -953,7 +954,7 @@ def afterhours_save():
     try:
         settings = afterhours.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -979,7 +980,7 @@ def management_save():
     try:
         settings = management.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -992,7 +993,7 @@ def management_send():
     try:
         return jsonify(management.send(force=True, actor=session["admin"]))
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
 
 
 @console.get("/2fa")
@@ -1022,7 +1023,7 @@ def twofa_start():
     try:
         return jsonify(totp.start(row["id"], session["admin"]))
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
 
 
 @console.post("/2fa/confirm")
@@ -1034,7 +1035,7 @@ def twofa_confirm():
     try:
         return jsonify(totp.confirm(row["id"], session["admin"], body().get("code")))
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
 
 
 @console.post("/2fa/disable")
@@ -1055,7 +1056,7 @@ def twofa_settings():
     try:
         return jsonify(rollout=totp.save_rollout(body(), session["admin"]))
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
 
 
 @console.get("/baseline")
@@ -1080,7 +1081,7 @@ def baseline_save():
     try:
         settings = baseline.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -1106,7 +1107,7 @@ def drill_save():
     try:
         settings = drill.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -1120,7 +1121,7 @@ def drill_run():
     try:
         run = drill.run(session["admin"], payload.get("file_count"))
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(run=run)
 
 
@@ -1141,7 +1142,7 @@ def offsite_save():
     try:
         settings = offsite.save(request.get_json(silent=True) or {}, session["admin"])
     except (ValueError, TypeError) as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings)
 
 
@@ -1162,7 +1163,7 @@ def enrollment_open():
     try:
         window = enrollment.open_window(session["admin"], data.get("hours", enrollment.DEFAULT_HOURS))
     except (ValueError, TypeError) as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify({**enrollment.current(), **window}), 201
 
 
@@ -1191,7 +1192,7 @@ def repository_test():
         result = repository.run_test((request.get_json(silent=True) or {}).get("repository_root"),
                                      session["admin"])
     except (ValueError, TypeError) as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(result)
 
 
@@ -1203,7 +1204,7 @@ def repository_save():
     try:
         settings = repository.save(request.get_json(silent=True) or {}, session["admin"])
     except (ValueError, TypeError) as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings)
 
 
@@ -1244,7 +1245,7 @@ def lockdown_engage():
     try:
         record = lockdown.engage(session["admin"], payload.get("reason"), accounts, devices)
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(run=record)
 
 
@@ -1257,7 +1258,7 @@ def lockdown_lift():
     try:
         record = lockdown.lift(session["admin"], payload.get("note") or "")
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(run=record)
 
 
@@ -1269,7 +1270,7 @@ def gahar_get():
     try:
         data = gahar.evidence(request.args.get("days"))
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(
         settings=gahar.current(),
         preview={
@@ -1302,7 +1303,7 @@ def gahar_save():
     try:
         settings = gahar.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -1315,7 +1316,7 @@ def gahar_pdf():
     try:
         body, filename, _data = pack.render(session["admin"], request.args.get("days"))
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return Response(
         body, mimetype="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'}
     )
@@ -1344,7 +1345,7 @@ def usage_settings_save():
     try:
         settings = usage_settings.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -1462,7 +1463,7 @@ def save_settings():
         for key in services.DEFAULTS:
             if key != "approval_minutes" and key in data:
                 if data[key] not in (True, False, "0", "1"):
-                    raise ValueError(f"Invalid setting: {key}")
+                    raise refusals.Refusal("console.invalid_setting", f"Invalid setting: {key}", setting=key)
                 services.save_setting(key, "1" if data[key] in (True, "1") else "0")
     audit.log(session["admin"], "settings.save", f"approval {minutes} min")
     return jsonify(ok=True)
@@ -1630,7 +1631,7 @@ def veeam_save():
     try:
         settings = veeam.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings, summary=veeam.summary())
 
 
@@ -1654,7 +1655,7 @@ def veeam_report():
     try:
         result = veeam.ingest_report(data.get("subject", ""), data.get("body", ""), session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(ok=True, result=result, summary=veeam.summary())
 
 
@@ -1679,7 +1680,7 @@ def verify_save():
     try:
         settings = verify.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings, log=verify.log(20))
 
 
@@ -1692,7 +1693,7 @@ def verify_run():
     try:
         request_id = verify.queue(session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(ok=True, request_id=request_id, settings=verify.current(), log=verify.log(20))
 
 
@@ -1717,7 +1718,7 @@ def retention_save():
     try:
         settings = retention.save(request.get_json(silent=True) or {}, session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(settings=settings)
 
 
@@ -1854,7 +1855,7 @@ def attendance_import_now():
     try:
         return jsonify(result=attendance.import_folder())
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
 
 
 @console.post("/attendance/map")
@@ -1868,7 +1869,7 @@ def attendance_map_clock():
             payload.get("clock_id"), payload.get("account"), session["admin"]
         ), mapping=attendance.mapping(), unmapped=attendance.unmapped(50))
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
 
 
 @console.get("/timeline")
@@ -2016,7 +2017,7 @@ def alert_ovr(alert_id):
     try:
         alert = ovr.set_reference(alert_id, (request.get_json(silent=True) or {}).get("reference", ""), session["admin"])
     except ValueError as exc:
-        return jsonify(error=str(exc)), 400
+        return jsonify(**refusals.error_body(exc)), 400
     return jsonify(alert=alert)
 
 

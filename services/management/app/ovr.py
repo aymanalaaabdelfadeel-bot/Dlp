@@ -8,7 +8,7 @@ OVR reference number so the sheet, the pack and the quality file all point at ea
 It prints what the record holds. Where a field is empty the sheet says so rather than filling it.
 """
 
-from . import audit, db
+from . import audit, db, refusals
 
 MAX_REFERENCE = 64
 
@@ -59,7 +59,10 @@ def set_reference(alert_id, reference, actor):
     row = _alert(alert_id)
     value = str(reference or "").strip()
     if len(value) > MAX_REFERENCE:
-        raise ValueError(f"An OVR reference is at most {MAX_REFERENCE} characters.")
+        raise refusals.Refusal(
+            "ovr.reference_too_long", f"An OVR reference is at most {MAX_REFERENCE} characters.",
+            limit=MAX_REFERENCE,
+        )
     if value and not all(character.isalnum() or character in " -_/." for character in value):
         raise ValueError("An OVR reference uses letters, digits, spaces and - _ / . only.")
     with db.transaction():

@@ -12,7 +12,7 @@ import subprocess
 import time
 from datetime import UTC, datetime, timedelta
 
-from . import audit, db
+from . import audit, db, refusals
 
 TEST_TTL_MINUTES = 10
 CHECKS = ("ping", "traceroute", "resolve", "write")
@@ -83,7 +83,11 @@ def validate_path(path):
     for forbidden in _forbidden_roots():
         root = forbidden.replace("/", "\\").rstrip("\\").lower()
         if root and (lowered == root or lowered.startswith(root + "\\")):
-            raise ValueError("The repository cannot be inside " + forbidden + ".")
+            raise refusals.Refusal(
+                "repository.inside_protected",
+                "The repository cannot be inside " + forbidden + ".",
+                path=forbidden,
+            )
     return path
 
 

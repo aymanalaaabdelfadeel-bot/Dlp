@@ -12,7 +12,7 @@ lifting the lockdown re-enables only the accounts this run disabled, not every a
 to be disabled in the directory.
 """
 
-from . import ad_auth, audit, db, services
+from . import ad_auth, audit, db, refusals, services
 
 MAX_TARGETS = 200
 MIN_REASON = 8
@@ -101,7 +101,10 @@ def _targets(devices, accounts):
     devices = [item.strip() for item in devices if item and item.strip()]
     accounts = [item.strip() for item in (accounts or []) if item and item.strip()]
     if len(devices) > MAX_TARGETS or len(accounts) > MAX_TARGETS:
-        raise ValueError(f"At most {MAX_TARGETS} machines and accounts per lockdown.")
+        raise refusals.Refusal(
+            "lockdown.too_many_targets", f"At most {MAX_TARGETS} machines and accounts per lockdown.",
+            limit=MAX_TARGETS,
+        )
     return (
         [item for item in devices if item.lower() not in allowed_machines],
         [item for item in accounts if item.lower() not in allowed_accounts],

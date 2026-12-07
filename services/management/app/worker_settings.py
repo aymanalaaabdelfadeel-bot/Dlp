@@ -10,7 +10,7 @@ install ships the document-and-media set below rather than capturing everything.
 
 import re
 
-from . import audit, db
+from . import audit, db, refusals
 
 MAX_EXTENSIONS = 50
 _EXTENSION = re.compile(r"\.[a-z0-9]{1,10}")
@@ -68,7 +68,7 @@ def normalize(values):
     if not isinstance(values, list):
         raise ValueError("Send include_extensions as a list of file extensions.")
     if len(values) > MAX_EXTENSIONS:
-        raise ValueError(f"List at most {MAX_EXTENSIONS} file types.")
+        raise refusals.Refusal("worker_settings.too_many_types", f"List at most {MAX_EXTENSIONS} file types.", limit=MAX_EXTENSIONS)
     cleaned = set()
     for raw in values:
         if not isinstance(raw, str):
@@ -81,7 +81,11 @@ def normalize(values):
         if not value.startswith("."):
             value = "." + value
         if not _EXTENSION.fullmatch(value):
-            raise ValueError(f"'{raw}' is not a file extension. Use the form .docx, .xlsx, .pdf.")
+            raise refusals.Refusal(
+                "worker_settings.type_invalid",
+                f"'{raw}' is not a file extension. Use the form .docx, .xlsx, .pdf.",
+                value=raw,
+            )
         cleaned.add(value)
     return sorted(cleaned)
 

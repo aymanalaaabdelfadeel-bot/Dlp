@@ -15,7 +15,7 @@ Nothing here changes the directory. It reports.
 import hashlib
 from datetime import UTC, datetime
 
-from . import audit, db
+from . import audit, db, refusals
 
 # The four alerts, by the Windows event IDs that carry them.
 WATCHED = {
@@ -88,7 +88,10 @@ def save(values, actor):
             except (TypeError, ValueError):
                 raise ValueError("Every watched event must be a Windows event ID number.") from None
             if event_id not in ALL_IDS:
-                raise ValueError(f"Event {event_id} is not one of the four directory alerts.")
+                raise refusals.Refusal(
+                    "ad_alerts.unknown_event", f"Event {event_id} is not one of the four directory alerts.",
+                    event_id=event_id,
+                )
             if event_id not in current:
                 current.append(event_id)
     _row()
@@ -139,7 +142,7 @@ def ingest(payload, device_host=""):
         return {"stored": 0, "alerted": 0, "enabled": False}
     items = payload.get("events") if isinstance(payload, dict) and isinstance(payload.get("events"), list) else [payload]
     if len(items) > MAX_BATCH:
-        raise ValueError(f"Send at most {MAX_BATCH} events at a time.")
+        raise refusals.Refusal("ad_alerts.too_many_events", f"Send at most {MAX_BATCH} events at a time.", limit=MAX_BATCH)
     watched = set(state["watch"])
     stored = alerted = 0
     for item in items:
