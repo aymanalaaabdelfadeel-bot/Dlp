@@ -38,6 +38,16 @@ pass writes a full copy of everything it protects.
 .PARAMETER StateRoot
 Where the manifest, audit trail and outbox live. Separate from the other two.
 
+.PARAMETER RegisteredHostname
+A recovery-worker device name already issued by the console. Enable-MonitoredFolderRecovery.ps1 uses
+this path, so no console enrollment token appears in the installed configuration.
+
+.PARAMETER TaskName
+The scheduled task name. Keep the default for one worker; use the generated per-folder name for more.
+
+.PARAMETER DisableAutoRestore
+Record deletions without restoring files. Omit this for normal protection: auto-restore is on by default.
+
 .PARAMETER OffsiteDestination
 Optional encrypted copy of the repository: another server, a NAS, or a drive kept off the file
 server. Every object is copied as its own AES-256-GCM file. Leave empty for no copy.
@@ -53,7 +63,7 @@ How often the copy runs. 60 by default.
 .\Install-RecoveryWorker.ps1 -PreflightOnly -ProfilePath .\recovery-profile.json
 
 .EXAMPLE
-.\Install-RecoveryWorker.ps1 -InstallSource .\recovery -ServerUrl https://fileguard.nilehope.local -EnrollToken TOKEN -ProtectedRoot E:\Shares\NileHope -RepositoryRoot F:\FileGuard\repository -StateRoot C:\ProgramData\NileHopeFileGuard\state -EnableAutoRestore
+.\Install-RecoveryWorker.ps1 -InstallSource .\recovery -ServerUrl https://fileguard.nilehope.local -EnrollToken TOKEN -ProtectedRoot E:\Shares\NileHope -RepositoryRoot F:\FileGuard\repository -StateRoot C:\ProgramData\NileHopeFileGuard\state
 #>
 [CmdletBinding()]
 param(
@@ -64,7 +74,10 @@ param(
   [string]$ProtectedRoot = '',
   [string]$RepositoryRoot = '',
   [string]$StateRoot = '',
+  [string]$RegisteredHostname = '',
+  [ValidatePattern('^[A-Za-z0-9-]{1,80}$')][string]$TaskName = 'NileHopeFileGuard-Recovery',
   [switch]$EnableAutoRestore,
+  [switch]$DisableAutoRestore,
   [switch]$AllowInsecureLoopback,
   [switch]$PreflightOnly,
   [int]$ScanSeconds = 0,
@@ -80,8 +93,10 @@ param(
   [switch]$OffsiteVerifyEverything
 )
 $ErrorActionPreference = 'Stop'
-$taskName = 'NileHopeFileGuard-Recovery'
-$programRoot = Join-Path $env:ProgramData 'NileHopeFileGuard\recovery'
+if ($EnableAutoRestore -and $DisableAutoRestore) { throw 'Choose either -EnableAutoRestore or -DisableAutoRestore, not both.' }
+$defaultTaskName = 'NileHopeFileGuard-Recovery'
+$programLeaf = if ($TaskName -eq $defaultTaskName) { 'recovery' } else { Join-Path 'recovery-instances' $TaskName }
+$programRoot = Join-Path $env:ProgramData (Join-Path 'NileHopeFileGuard' $programLeaf)
 $binDir = Join-Path $programRoot 'bin'
 $configPath = Join-Path $programRoot 'recovery-config.json'
 $stampPath = Join-Path $programRoot 'install.json'
@@ -111,7 +126,8 @@ if ($ProfilePath) {
   if (-not $ProtectedRoot -and $profile.protectedRoot) { $ProtectedRoot = [string]$profile.protectedRoot }
   if (-not $RepositoryRoot -and $profile.repositoryRoot) { $RepositoryRoot = [string]$profile.repositoryRoot }
   if (-not $StateRoot -and $profile.stateRoot) { $StateRoot = [string]$profile.stateRoot }
-  if ($profile.autoRestore -eq $true) { $EnableAutoRestore = [switch]$true }
+  # The default is restore-on-delete. A profile can deliberately opt out with autoRestore: false.
+  if ($profile.autoRestore -eq $false -and -not $EnableAutoRestore) { $DisableAutoRestore = [switch]$true }
   if ($profile.allowInsecureLoopback -eq $true) { $AllowInsecureLoopback = [switch]$true }
   if ($ScanSeconds -le 0 -and $profile.scanSeconds) { $ScanSeconds = [int]$profile.scanSeconds }
   if ($SettleMilliseconds -lt 0 -and $null -ne $profile.settleMilliseconds) { $SettleMilliseconds = [int]$profile.settleMilliseconds }
@@ -126,7 +142,7 @@ if ($ProfilePath) {
 }
 if ($EnrollToken -match 'SET_LOCALLY|CHANGE_ME|YOUR_TOKEN') { throw 'Replace the placeholder enrollment token with the value from the console host.' }
 
-# Defaults mirror agents/windows-recovery/config.example.json. Auto-restore stays off unless asked for.
+# Defaults mirror agents/windows-recovery/config.example.json. Auto-restore is on unless deliberately disabled.
 if ($ScanSeconds -le 0) { $ScanSeconds = 2 }
 if ($SettleMilliseconds -lt 0) { $SettleMilliseconds = 500 }
 if ($MaxFileBytes -le 0) { $MaxFileBytes = 104857600 }
@@ -134,7 +150,8 @@ if ($MaxRestoresPerMinute -le 0) { $MaxRestoresPerMinute = 3 }
 if ($MaxVersionsPerFile -lt 0) { $MaxVersionsPerFile = 0 }
 if ($MaxVersionsPerFile -eq 1) { throw 'maxVersionsPerFile cannot be 1: one version would discard the last good copy on the next change. Use 0 to keep every version, or 2 or more.' }
 if (-not $ServerUrl) { throw 'ServerUrl is required.' }
-if (-not $EnrollToken) { throw 'EnrollToken is required.' }
+if ($RegisteredHostname -and $RegisteredHostname -notmatch '^[A-Za-z0-9_-]{1,63}$') { throw 'RegisteredHostname is not a valid device name.' }
+if (-not $RegisteredHostname -and -not $EnrollToken) { throw 'EnrollToken is required unless the worker credential was registered by Enable-MonitoredFolderRecovery.ps1.' }
 
 $ServerUrl = $ServerUrl.TrimEnd('/')
 $uri = [uri]$ServerUrl
@@ -206,7 +223,8 @@ Write-Host "  console        : $ServerUrl"
 Write-Host "  protected      : $ProtectedRoot"
 Write-Host "  repository     : $RepositoryRoot ($(if ($null -ne $repositoryFree) { '{0:N0} GB free' -f ($repositoryFree / 1GB) } else { 'free space unknown' }))"
 Write-Host "  state          : $StateRoot"
-Write-Host "  auto-restore   : $([bool]$EnableAutoRestore)"
+$autoRestore = $EnableAutoRestore -or -not $DisableAutoRestore
+Write-Host "  auto-restore   : $autoRestore"
 Write-Host "  retention      : $(if ($MaxVersionsPerFile -eq 0) { 'keep every version' } else { "newest $MaxVersionsPerFile per file" })"
 Write-Host "  max file size  : $([math]::Round($MaxFileBytes / 1MB)) MB"
 Write-Host "  file types     : $(if ($IncludeExtensions.Count -eq 0) { 'every type' } else { $IncludeExtensions -join ', ' })"
@@ -238,10 +256,9 @@ foreach ($folder in @($programRoot, $StateRoot, $RepositoryRoot)) {
   if ($LASTEXITCODE -ne 0) { throw "Cannot secure $folder" }
 }
 
-$taskName = 'NileHopeFileGuard-Recovery'
-if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
-  Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-  Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
+  Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
 }
 Copy-Item (Join-Path $InstallSource '*') $binDir -Recurse -Force
 
@@ -249,7 +266,7 @@ $config = [ordered]@{
   protectedRoot        = $ProtectedRoot
   repositoryRoot       = $RepositoryRoot
   stateRoot            = $StateRoot
-  autoRestore          = [bool]$EnableAutoRestore
+  autoRestore          = $autoRestore
   scanSeconds          = $ScanSeconds
   settleMilliseconds   = $SettleMilliseconds
   maxFileBytes         = $MaxFileBytes
@@ -258,7 +275,7 @@ $config = [ordered]@{
   includeExtensions    = @($IncludeExtensions)
   serverUrl            = $ServerUrl
   enrollmentToken      = $EnrollToken
-  hostname             = $env:COMPUTERNAME
+  hostname             = $(if ($RegisteredHostname) { $RegisteredHostname } else { $env:COMPUTERNAME })
   allowInsecureLoopback = [bool]$AllowInsecureLoopback
 }
 if ($offsiteEnabled) {
@@ -296,10 +313,10 @@ $stamp = [ordered]@{
   repositoryRoot  = $RepositoryRoot
   stateRoot       = $StateRoot
   serverUrl       = $ServerUrl
-  autoRestore     = [bool]$EnableAutoRestore
+  autoRestore     = $autoRestore
   maxVersionsPerFile = $MaxVersionsPerFile
   offsiteDestination = $OffsiteDestination
-  taskName        = $taskName
+  taskName        = $TaskName
 }
 [System.IO.File]::WriteAllText($stampPath, ($stamp | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 
@@ -307,13 +324,13 @@ $action = New-ScheduledTaskAction -Execute (Join-Path $binDir 'FileGuard.Recover
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([timespan]::Zero) -RestartCount 100 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-Start-ScheduledTask -TaskName $taskName
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+Start-ScheduledTask -TaskName $TaskName
 
 Start-Sleep -Seconds 3
-$task = Get-ScheduledTask -TaskName $taskName
+$task = Get-ScheduledTask -TaskName $TaskName
 Write-Host ''
-Write-Host "Installed. Task '$taskName' is $($task.State)."
+Write-Host "Installed. Task '$TaskName' is $($task.State)."
 Write-Host 'The worker enrolls on its first heartbeat, then starts its first full pass.'
 Write-Host ''
 Write-Host 'Verify, in this order:'

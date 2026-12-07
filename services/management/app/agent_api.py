@@ -9,7 +9,12 @@ from flask import Blueprint, abort, current_app, jsonify, request
 
 from . import audit, db, services
 from .db import IntegrityError, q
-from .shares import configured_linux_paths, configured_paths, event_in_scope
+from .shares import (
+    configured_linux_paths,
+    configured_paths,
+    event_in_scope,
+    valid_windows_path,
+)
 from .telemetry import validate as validate_telemetry
 
 api = Blueprint("api", __name__, url_prefix="/api/agent")
@@ -173,6 +178,24 @@ def enroll():
     except ValueError as exc:
         return jsonify(error=str(exc)), 409
     return jsonify(key=key)
+
+
+@api.post("/recovery-enroll")
+@agent_required
+def recovery_enroll(dev):
+    """Issue a recovery-worker key only for a folder already assigned to this monitored device."""
+    body = _body()
+    root = str(body.get("protectedRoot", "")).strip().rstrip("\\")
+    if not valid_windows_path(root):
+        return jsonify(error="A recovery worker needs the exact monitored Windows folder path."), 400
+    if root.casefold() not in {path.casefold() for path in configured_paths(dev["hostname"])}:
+        audit.log("agent", "device.recovery_enroll", root, "not_a_monitored_folder", dedupe=60)
+        return jsonify(error="Add this folder to the console before enabling recovery."), 403
+    try:
+        hostname, key = services.enroll_recovery_device(dev["hostname"], root, dev["ring"])
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 409
+    return jsonify(hostname=hostname, key=key), 201
 
 
 @api.post("/heartbeat")

@@ -285,7 +285,7 @@ The lab uses only:
 
 The validation creates a unique sample, preserves its initial and modified versions, deletes it, checks restored bytes/SHA-256, and writes `.local/recovery-lab/validation.json`. Results should appear under **Recovery & versions**. Stop the foreground agent with Ctrl+C. This command does not install a Windows Service.
 
-The generic recovery configuration sample defaults `autoRestore` to false. The explicit disposable-lab launcher enables it for its own lab scope. Neither setting enables recovery across hospital shares.
+The generic recovery configuration now defaults `autoRestore` to true, because restore-after-delete is the product behavior. A monitoring-only lab can still set it false explicitly. This setting never broadens recovery beyond the configured protected folder.
 
 Windows Service hosting support is implemented, but a signed installer, dedicated service-account deployment, and real Windows Server service installation remain future work. See `agents/windows-recovery/README.md` for publishing/runtime details.
 
