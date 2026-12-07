@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import current_app
 
-from . import alerts, audit, db, usage, xlsx
+from . import alerts, audit, db, refusals, usage, xlsx
 
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 DEFAULT_WEEKDAY, DEFAULT_HOUR = 0, 8  # Monday, 08:00
@@ -684,7 +684,9 @@ def send(sender=None, force=False, actor="reporting", now=None):
             sender(mail_settings, subject, text)
     except Exception as exc:
         audit.log(actor, "report.failed", f"{start} to {end}", str(exc)[:200])
-        raise ValueError(f"The report could not be sent: {exc}") from None
+        raise refusals.Refusal(
+            "report.send_failed", f"The report could not be sent: {exc}", detail=str(exc)
+        ) from None
     # Record the slot this send served, not the wall clock: a clock that steps backwards or a
     # send that lands late must not make the same week look unsent.
     served = now or datetime.now(timezone.utc)

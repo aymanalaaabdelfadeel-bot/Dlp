@@ -11,7 +11,7 @@ to report says so instead of filling space.
 
 from datetime import datetime, timedelta, timezone
 
-from . import alerts, audit, db, drill
+from . import alerts, audit, db, drill, refusals
 
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 DEFAULT_WEEKDAY, DEFAULT_HOUR = 0, 8
@@ -74,10 +74,16 @@ def normalize(payload):
         if not address:
             continue
         if "@" not in address or " " in address:
-            raise ValueError(f"'{address}' does not look like an email address.")
+            raise refusals.Refusal(
+                "management.address_invalid",
+                f"'{address}' does not look like an email address.",
+                address=address,
+            )
         recipients.append(address)
     if len(recipients) > MAX_RECIPIENTS:
-        raise ValueError(f"Keep it to {MAX_RECIPIENTS} recipients.")
+        raise refusals.Refusal(
+            "management.too_many_recipients", f"Keep it to {MAX_RECIPIENTS} recipients.", limit=MAX_RECIPIENTS
+        )
     if payload.get("enabled") and not recipients:
         raise ValueError("Add at least one recipient before switching the management summary on.")
     return {
@@ -245,7 +251,9 @@ def send(sender=None, force=False, actor="reporting", now=None):
             sender(mail, subject, body(data))
     except Exception as exc:
         audit.log(actor, "management.failed", f"{data['start']} to {data['end']}", str(exc)[:200])
-        raise ValueError(f"The summary could not be sent: {exc}") from None
+        raise refusals.Refusal(
+            "management.summary_failed", f"The summary could not be sent: {exc}", detail=str(exc)
+        ) from None
     served = now or datetime.now(timezone.utc)
     if not force:
         served = served.replace(hour=settings["hour"], minute=0, second=0, microsecond=0)

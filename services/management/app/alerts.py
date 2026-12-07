@@ -13,7 +13,7 @@ from email.message import EmailMessage
 
 from flask import current_app
 
-from . import audit, db
+from . import audit, db, refusals
 
 MIN_OFFLINE_SECONDS, MAX_OFFLINE_SECONDS = 20, 86400
 MIN_COOLDOWN_MINUTES, MAX_COOLDOWN_MINUTES = 15, 10080
@@ -99,7 +99,9 @@ def normalize(payload):
         raise ValueError("Add at least one recipient address.")
     for address in recipients:
         if not _EMAIL.fullmatch(address):
-            raise ValueError(f"'{address}' is not an email address.")
+            raise refusals.Refusal(
+                "alerts.address_invalid", f"'{address}' is not an email address.", address=address
+            )
     try:
         offline = int(payload.get("offline_seconds", 30))
         cooldown = int(payload.get("cooldown_minutes", 60))
@@ -110,7 +112,12 @@ def normalize(payload):
             f"Alert after {MIN_OFFLINE_SECONDS}-{MAX_OFFLINE_SECONDS} seconds of silence."
         )
     if not MIN_COOLDOWN_MINUTES <= cooldown <= MAX_COOLDOWN_MINUTES:
-        raise ValueError(f"Repeat at most every {MIN_COOLDOWN_MINUTES}-{MAX_COOLDOWN_MINUTES} minutes.")
+        raise refusals.Refusal(
+            "alerts.cooldown_out_of_range",
+            f"Repeat at most every {MIN_COOLDOWN_MINUTES}-{MAX_COOLDOWN_MINUTES} minutes.",
+            low=MIN_COOLDOWN_MINUTES,
+            high=MAX_COOLDOWN_MINUTES,
+        )
     return {
         "enabled": 1 if enabled else 0,
         "smtp_host": host,
@@ -303,7 +310,9 @@ def send_test(actor, sender=None):
         )
     except Exception as exc:
         audit.log(actor, "alert.test", "test message", "failed: " + str(exc)[:200])
-        raise ValueError(f"The test message could not be sent: {exc}") from None
+        raise refusals.Refusal(
+            "alerts.test_message_failed", f"The test message could not be sent: {exc}", detail=str(exc)
+        ) from None
     audit.log(actor, "alert.test", "test message", "sent")
     return {"ok": True, "recipients": settings["recipients"]}
 

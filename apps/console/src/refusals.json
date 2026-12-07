@@ -1,0 +1,15 @@
+{
+  "alerts.address_invalid": "«{address}» ليس عنوان بريد إلكتروني.",
+  "alerts.cooldown_out_of_range": "كرّر التنبيه كل مدة بين {low} و{high} دقيقة.",
+  "alerts.test_message_failed": "تعذّر إرسال رسالة الاختبار: {detail}",
+  "console.role_required": "هذا الإجراء يحتاج صلاحية {role}.",
+  "digest.morning_note_failed": "تعذّر إرسال ملاحظة الصباح: {detail}",
+  "digest.unknown_timezone": "{zone} ليس منطقة زمنية يعرفها الخادم.",
+  "management.address_invalid": "«{address}» لا يبدو عنوان بريد إلكتروني.",
+  "management.summary_failed": "تعذّر إرسال الملخص: {detail}",
+  "management.too_many_recipients": "احتفظ بـ {limit} مستلم كحد أقصى.",
+  "report.send_failed": "تعذّر إرسال التقرير: {detail}",
+  "whatsapp.flag_not_boolean": "قيمة {field} لازم تكون true أو false.",
+  "whatsapp.number_invalid": "«{number}» ليس رقم هاتف. اكتب كود الدولة، مثال 201234567890.",
+  "whatsapp.too_many_numbers": "احتفظ بـ {limit} رقم واتساب كحد أقصى."
+}

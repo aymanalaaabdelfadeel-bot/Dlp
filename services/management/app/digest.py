@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import current_app
 
-from . import alerts, audit, db
+from . import alerts, audit, db, refusals
 
 DEFAULT_HOUR = 7
 LANGUAGES = ("en", "ar", "both")
@@ -69,7 +69,9 @@ def normalize(payload):
     try:
         ZoneInfo(zone)
     except (ZoneInfoNotFoundError, ValueError):
-        raise ValueError(f"{zone} is not a time zone the server knows.") from None
+        raise refusals.Refusal(
+            "digest.unknown_timezone", f"{zone} is not a time zone the server knows.", zone=zone
+        ) from None
     language = str(payload.get("language") or "en").strip().lower()
     if language not in LANGUAGES:
         raise ValueError("The language is en, ar or both.")
@@ -360,7 +362,9 @@ def send(sender=None, force=False, actor="digest", now=None):
             sender(mail_settings, subject, text)
     except Exception as exc:
         audit.log(actor, "digest.failed", data["local_day"], str(exc)[:200])
-        raise ValueError(f"The morning note could not be sent: {exc}") from None
+        raise refusals.Refusal(
+            "digest.morning_note_failed", f"The morning note could not be sent: {exc}", detail=str(exc)
+        ) from None
     with db.transaction():
         db.q("UPDATE digest_settings SET last_sent_date=? WHERE id=1", (data["local_day"],))
         audit.log(actor, "digest.sent", data["local_day"], f"{data['alert_total']} alert(s) overnight")

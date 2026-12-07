@@ -24,7 +24,7 @@ import re
 import urllib.error
 import urllib.request
 
-from . import audit, db
+from . import audit, db, refusals
 
 PROVIDERS = ("cloud_api", "gateway")
 MAX_RECIPIENTS = 10
@@ -95,7 +95,7 @@ def normalize(payload):
         raise ValueError("Send the WhatsApp settings as a JSON object.")
     for key in ("enabled", "notify_burst", "notify_signals"):
         if key in payload and not isinstance(payload[key], bool):
-            raise ValueError(f"{key} must be true or false.")
+            raise refusals.Refusal("whatsapp.flag_not_boolean", f"{key} must be true or false.", field=key)
     enabled_flag = bool(payload.get("enabled", False))
     provider = str(payload.get("provider", "cloud_api")).strip().lower()
     if provider not in PROVIDERS:
@@ -110,11 +110,17 @@ def normalize(payload):
     for raw in raw_numbers:
         digits = _digits(raw)
         if not MIN_DIGITS <= len(digits) <= MAX_DIGITS:
-            raise ValueError(f"'{raw}' is not a phone number. Include the country code, for example 201234567890.")
+            raise refusals.Refusal(
+                "whatsapp.number_invalid",
+                f"'{raw}' is not a phone number. Include the country code, for example 201234567890.",
+                number=raw,
+            )
         if digits not in numbers:
             numbers.append(digits)
     if len(numbers) > MAX_RECIPIENTS:
-        raise ValueError(f"Keep at most {MAX_RECIPIENTS} WhatsApp numbers.")
+        raise refusals.Refusal(
+            "whatsapp.too_many_numbers", f"Keep at most {MAX_RECIPIENTS} WhatsApp numbers.", limit=MAX_RECIPIENTS
+        )
 
     phone_number_id = str(payload.get("phone_number_id", "")).strip()
     template_name = str(payload.get("template_name", "fileguard_alert")).strip().lower()
