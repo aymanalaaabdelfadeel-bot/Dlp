@@ -56,7 +56,7 @@ def test_agent_task_bypasses_execution_policy_and_failed_start_is_an_error():
     assert "$arguments = '-NoProfile -ExecutionPolicy Bypass -NonInteractive -File" in text
     assert "Get-ScheduledTaskInfo -TaskName $taskName" in text
     assert "$installStep = 'copy the agent program'" in text
-    assert "FileGuard setup failed while trying to $installStep" in text
+    assert "FileGuard setup failed while trying to ${installStep}" in text
     assert "$failureStep = if (Test-Path (Join-Path $stateDir 'key.txt'))" in text
     assert "'agent enrollment'" in text
     assert "FileGuard agent is installed but did not start" not in text

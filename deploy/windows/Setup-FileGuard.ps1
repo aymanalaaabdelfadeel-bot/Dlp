@@ -148,7 +148,7 @@ try {
   $installStep = 'start the scheduled task'
   Start-ScheduledTask -TaskName $taskName
 } catch {
-  throw "FileGuard setup failed while trying to $installStep: $($_.Exception.Message)"
+  throw "FileGuard setup failed while trying to ${installStep}: $($_.Exception.Message)"
 }
 
 # ---- wait for proof, then say one plain line ------------------------------------------------
