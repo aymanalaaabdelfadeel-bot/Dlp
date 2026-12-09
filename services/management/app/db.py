@@ -159,6 +159,7 @@ def migrate_indexes():
     for statement in (
         "CREATE INDEX ix_file_events_ts ON file_events (ts)",
         "CREATE INDEX ix_security_alerts_device ON security_alerts (device, id)",
+        "CREATE INDEX ix_agent_requests_created ON agent_requests (created_at)",
     ):
         try:
             q(statement)

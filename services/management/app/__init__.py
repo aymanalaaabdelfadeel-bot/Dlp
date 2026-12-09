@@ -1,6 +1,7 @@
 import os
 import secrets
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 import click
 from flask import Flask, abort, request, session
@@ -95,6 +96,35 @@ def create_app(config=None):
         # defaults, or an FC_ENV nobody set, cannot quietly issue a cookie a browser sends in clear.
         scheme = request.headers.get("X-Forwarded-Proto", request.scheme)
         app.config["SESSION_COOKIE_SECURE"] = bool(prod) or scheme.split(",")[0].strip().lower() == "https"
+
+    @app.before_request
+    def refuse_cross_site_mutations():
+        """A mutation must come from the console's own pages.
+
+        The CSRF token already stops a forged form from working. This refuses the request before any
+        view runs, and it also covers the JSON endpoints where a browser will send a cross-site POST
+        even though it will not let the attacker read the reply. Agent clients send neither header
+        and are authenticated by their device key, so they are unaffected.
+        """
+        if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+            return None
+        site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        origin = request.headers.get("Origin")
+        if not site and origin is None:
+            return None
+        if site == "cross-site":
+            abort(403, "Cross-site requests are refused")
+        if origin is None:
+            return None
+        allowed = {request.host.lower()}
+        public = app.config.get("PUBLIC_CONSOLE_URL") or ""
+        if public:
+            netloc = urlsplit(public).netloc
+            if netloc:
+                allowed.add(netloc.lower())
+        if origin.strip().lower() in ("", "null") or urlsplit(origin).netloc.lower() not in allowed:
+            abort(403, "Cross-site requests are refused")
+        return None
 
     @app.before_request
     def csrf_protect():

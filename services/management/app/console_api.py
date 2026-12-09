@@ -9,7 +9,7 @@ from functools import wraps
 from flask import Blueprint, Response, current_app, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import ad_auth, alerts, audit, auth, db, health, refusals, services
+from . import ad_auth, alerts, audit, auth, db, health, refusals, services, spreadsheets
 from .shares import valid_linux_path, valid_local_path, valid_windows_path
 
 console = Blueprint("console", __name__, url_prefix="/api/console")
@@ -384,6 +384,59 @@ def recovery_purge_revoke(grant_key):
     return revoke_purge(grant_key, session["admin"])
 
 
+# One-use approvals. A create with a request ID that already exists returns that record, and the
+# same ID with different metadata is a conflict: a retry over a flaky link is not a second approval.
+@console.get("/approvals")
+@authenticated
+def approval_list():
+    from . import approvals
+
+    return jsonify(items=approvals.listing(request.args.get("limit", 50)))
+
+
+@console.post("/approvals")
+@requires("approver")
+def approval_create():
+    from . import approvals
+
+    data = body()
+    try:
+        record = approvals.request_approval(
+            data.get("kind"),
+            data.get("payload", {}),
+            session["admin"],
+            request_id=data.get("request_id"),
+            minutes=data.get("minutes"),
+        )
+    except approvals.ApprovalError as exc:
+        return jsonify(error=exc.message, code=exc.code), exc.status
+    return jsonify(record), 201
+
+
+@console.post("/approvals/<request_id>/consume")
+@requires("approver")
+def approval_consume(request_id):
+    from . import approvals
+
+    try:
+        record = approvals.consume(request_id, session["admin"])
+    except approvals.ApprovalError as exc:
+        return jsonify(error=exc.message, code=exc.code), exc.status
+    return jsonify(record)
+
+
+@console.post("/approvals/<request_id>/revoke")
+@requires("approver")
+def approval_revoke(request_id):
+    from . import approvals
+
+    try:
+        record = approvals.revoke(request_id, session["admin"])
+    except approvals.ApprovalError as exc:
+        return jsonify(error=exc.message, code=exc.code), exc.status
+    return jsonify(record)
+
+
 @console.post("/offsite/probe")
 @requires("approver")
 def offsite_probe():
@@ -618,16 +671,9 @@ def export_events():
     )
     writer.writerow(columns)
     for row in rows:
-        values = []
-        for col in columns:
-            value = str(row[col] or "")
-            # Spreadsheet applications must treat untrusted metadata as text, not formulas.
-            values.append(
-                "'" + value
-                if value.lstrip().startswith(("=", "+", "-", "@", "\t", "\r"))
-                else value
-            )
-        writer.writerow(values)
+        # Spreadsheet applications must treat untrusted metadata as text, not formulas. The rule
+        # lives in one place so every export applies it the same way.
+        writer.writerow(spreadsheets.row(row[col] for col in columns))
     audit.log(session["admin"], "events.export", f"{len(rows)} rows")
     return Response(
         output.getvalue(),
