@@ -50,11 +50,33 @@ for ($attempt=0;$attempt -lt 15;$attempt++) {
 }
 if ($LASTEXITCODE -ne 0) { throw 'The gateway started, but its public root certificate is not ready. Inspect its logs.' }
 $certificate | Set-Content $root -Encoding ASCII
+# The rule is pinned to the address the gateway listens on and to the networks an administrator
+# named. A rule with no local address follows the machine onto every interface it later acquires,
+# and an "any" client range would publish the console to whatever network this PC joins next.
+$bindIp=$null
+if (-not [Net.IPAddress]::TryParse($AgentHost,[ref]$bindIp)) {
+  $resolved=@(Resolve-DnsName -Name $AgentHost -Type A -ErrorAction Stop | Where-Object { $_.IPAddress } | ForEach-Object { [Net.IPAddress]::Parse($_.IPAddress) })
+  if ($resolved.Count -eq 0) { throw "Cannot resolve $AgentHost to an IPv4 address for the firewall rule. Pass the server LAN address instead." }
+  $bindIp=$resolved[0]
+}
+$trustedNetworks=@()
+foreach ($network in $AllowedClientNetworks) {
+  if ($network -notmatch '^\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?$') { throw "AllowedClientNetworks must be IPv4 addresses or CIDR ranges; got '$network'." }
+  $parts=$network.Split('/')
+  $bits=if ($parts.Count -eq 2) { [int]$parts[1] } else { 32 }
+  if ($bits -lt 8) { throw "Refusing '$network': a client range wider than /8 is not a trusted network." }
+  if ([Net.IPAddress]::Parse($parts[0]).Equals([Net.IPAddress]::Any)) { throw "Refusing '$network': it allows every client address." }
+  $trustedNetworks+=$network
+}
 $ruleName='NileHope-Local-Agent-HTTPS'
 $existing=Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue
-if ($existing) { $existing | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -RemoteAddress $AllowedClientNetworks }
-else { New-NetFirewallRule -Name $ruleName -DisplayName 'Nile of Hope Local Agent HTTPS' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8443 -RemoteAddress $AllowedClientNetworks -Profile Any | Out-Null }
-@{Host=$AgentHost;AllowedClientNetworks=$AllowedClientNetworks;CertificateKeyType=$certificateKeyType} | ConvertTo-Json | Set-Content $lanConfigPath -Encoding UTF8
+if ($existing) {
+  $existing | Get-NetFirewallAddressFilter | Set-NetFirewallAddressFilter -LocalAddress $bindIp.IPAddressToString -RemoteAddress $trustedNetworks
+}
+else {
+  New-NetFirewallRule -Name $ruleName -DisplayName 'Nile of Hope Local Agent HTTPS' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8443 -LocalAddress $bindIp.IPAddressToString -RemoteAddress $trustedNetworks -Profile Any | Out-Null
+}
+@{Host=$AgentHost;LocalAddress=$bindIp.IPAddressToString;AllowedClientNetworks=$trustedNetworks;CertificateKeyType=$certificateKeyType} | ConvertTo-Json | Set-Content $lanConfigPath -Encoding UTF8
 Write-Host "Agent URL: https://${AgentHost}:8443"
 Write-Host "Public CA certificate: $root . Copy only this certificate to clients and trust it before enrolling."
 Write-Host 'No file-share permissions, DNS records or endpoint restrictions were changed. The HTTP UI and MySQL remain loopback-only.'

@@ -101,3 +101,33 @@ def test_lan_docs_explain_private_ca_revocation_behavior():
     assert "not a gateway failure" in text
     assert "curl.exe --ssl-no-revoke" in text
     assert "do not use that option for public internet sites" in text
+
+
+def test_the_lan_firewall_rule_is_pinned_to_one_local_address_and_named_networks():
+    compact = compact_script("deploy/local/Enable-LanAgents.ps1")
+
+    # A rule without a local address follows the PC onto every interface it later joins.
+    assert "-LocalAddress$bindIp.IPAddressToString" in compact
+    assert "-RemoteAddress$trustedNetworks" in compact
+    # A client range wider than /8, or 0.0.0.0, is not a trusted network.
+    assert "widerthan/8isnotatrustednetwork" in compact
+    assert "itallowseveryclientaddress" in compact
+    assert "AllowedClientNetworksmustbeIPv4addressesorCIDRranges" in compact
+
+
+def test_the_console_installer_refuses_python_that_lives_in_a_user_profile():
+    compact = compact_script("deploy/windows/Install-Console.ps1")
+
+    assert "$env:USERPROFILE" in compact
+    assert "isinsideauserprofile" in compact
+    assert "InstallPythonforallusers" in compact
+    assert "[StringComparison]::OrdinalIgnoreCase" in compact
+
+
+def test_the_console_task_runs_as_local_service_and_restarts_on_failure():
+    compact = compact_script("deploy/windows/Install-Console.ps1")
+
+    assert "-UserId'S-1-5-19'-LogonTypeServiceAccount" in compact
+    assert "-RestartCount100" in compact
+    assert "-RestartInterval(New-TimeSpan-Minutes1)" in compact
+    assert "'*S-1-5-19:(OI)(CI)RX'" in compact
