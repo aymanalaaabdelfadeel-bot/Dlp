@@ -42,6 +42,16 @@ if ((Get-Content $TlsCertificatePath -Raw) -notmatch '-----BEGIN CERTIFICATE----
 }
 $source = (Resolve-Path (Join-Path $scriptDirectory '..\..')).Path
 if ([IO.Path]::GetFullPath($source).TrimEnd('\') -eq [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')) { throw 'Extract the package outside InstallDir first.' }
+# Python inside a user profile is not a service dependency. The scheduled task runs as LOCAL
+# SERVICE, which cannot read that profile, and the account that owns the profile can replace the
+# interpreter the console starts. Refuse before anything is installed, and name the fix.
+$pythonFull=$PythonPath
+try { $pythonFull=(Get-Command $PythonPath -ErrorAction Stop).Source } catch { }
+foreach ($profileRoot in @($env:USERPROFILE, $env:LOCALAPPDATA, $env:APPDATA)) {
+  if ($profileRoot -and $pythonFull.StartsWith($profileRoot, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "Python at $pythonFull is inside a user profile ($profileRoot). Install Python for all users, for example C:\Program Files\Python312, and pass -PythonPath."
+  }
+}
 & $PythonPath -c 'import sys; assert sys.version_info >= (3,11), "Python 3.11+ required"'
 if ($LASTEXITCODE -ne 0) { throw 'Python 3.11+ is required.' }
 if ($EnableDirectoryApprovals -and (-not $LdapUri.StartsWith('ldaps://') -or -not $LdapBindDn -or -not $LdapBaseDn -or -not $AdGroupBase)) {

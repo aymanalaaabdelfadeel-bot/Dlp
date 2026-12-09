@@ -139,6 +139,18 @@ CREATE TABLE IF NOT EXISTS recovery_purges (
   id {PK}, grant_key VARCHAR(64) UNIQUE NOT NULL, ts VARCHAR(40) NOT NULL, device_id INTEGER NOT NULL,
   relative_path VARCHAR(4000) NOT NULL, reason VARCHAR(200) NOT NULL, actor VARCHAR(64) NOT NULL,
   expires_at VARCHAR(40) NOT NULL, state VARCHAR(16) NOT NULL DEFAULT 'approved', applied_at VARCHAR(40));
+-- An approval is used once. The request ID is also the idempotency key, so a retried request
+-- returns the same answer and a reused ID with different metadata is refused instead of overwriting.
+-- A device retry with the same X-Request-Id replays this row instead of doing the work twice.
+CREATE TABLE IF NOT EXISTS agent_requests (
+  id {PK}, request_key VARCHAR(160) UNIQUE NOT NULL, device_id INTEGER NOT NULL,
+  body_hash VARCHAR(64) NOT NULL, status INTEGER NOT NULL DEFAULT 0, response TEXT NOT NULL DEFAULT '',
+  created_at VARCHAR(40) NOT NULL);
+CREATE TABLE IF NOT EXISTS approval_requests (
+  id {PK}, request_id VARCHAR(64) UNIQUE NOT NULL, kind VARCHAR(40) NOT NULL,
+  payload_hash VARCHAR(64) NOT NULL, payload TEXT NOT NULL, actor VARCHAR(64) NOT NULL,
+  state VARCHAR(16) NOT NULL DEFAULT 'approved', created_at VARCHAR(40) NOT NULL,
+  expires_at VARCHAR(40) NOT NULL, consumed_at VARCHAR(40), consumed_by VARCHAR(64));
 CREATE TABLE IF NOT EXISTS upload_requests (
   id {PK}, storage_key VARCHAR(32) UNIQUE NOT NULL, file_name VARCHAR(255) NOT NULL,
   sha256 VARCHAR(64) NOT NULL, bytes BIGINT NOT NULL, reason TEXT NOT NULL,

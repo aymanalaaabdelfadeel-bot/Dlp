@@ -7,8 +7,9 @@ from functools import wraps
 
 from flask import Blueprint, abort, current_app, jsonify, request
 
-from . import audit, db, services
+from . import audit, db, payloads, services
 from .db import IntegrityError, q
+from .idempotency import idempotent
 from .shares import (
     configured_linux_paths,
     configured_paths,
@@ -18,6 +19,12 @@ from .shares import (
 from .telemetry import validate as validate_telemetry
 
 api = Blueprint("api", __name__, url_prefix="/api/agent")
+
+
+@api.errorhandler(ValueError)
+def invalid_device_payload(exc):
+    """A payload the device API cannot accept is the agent's mistake, so it is a 400, not a 500."""
+    return jsonify(error=str(exc)), 400
 
 
 def agent_required(view):
@@ -200,6 +207,7 @@ def recovery_enroll(dev):
 
 @api.post("/heartbeat")
 @agent_required
+@idempotent
 def heartbeat(dev):
     b = _body()
     try:
@@ -273,11 +281,12 @@ def heartbeat(dev):
 
 @api.post("/probe-result")
 @agent_required
+@idempotent
 def probe_result(dev):
     """The file server reports what a ping or traceroute actually printed."""
     from .offsite import ForeignProbe, UnknownProbe, record_probe
 
-    b = _body()
+    b = payloads.strict(_body(), payloads.PROBE_RESULT, "probe result")
     probe_id = b.get("probe_id")
     if type(probe_id) is not int or probe_id < 1:
         return jsonify(error="A connectivity result needs the test ID it belongs to."), 400
@@ -295,6 +304,7 @@ def probe_result(dev):
 
 @api.post("/ad-events")
 @agent_required
+@idempotent
 def ad_events(dev):
     """Windows Security log events the agent was told to watch."""
     from .ad_alerts import ingest
@@ -304,12 +314,13 @@ def ad_events(dev):
 
 @api.post("/restore-result")
 @agent_required
+@idempotent
 def restore_result(dev):
     """The file server reports what happened to one restore, staff or verification."""
     from .selfrestore import record_result
     from .verify import record_result as record_verification
 
-    b = _body()
+    b = payloads.strict(_body(), payloads.RESTORE_RESULT, "restore result")
     request_id = b.get("request_id")
     if type(request_id) is not int or request_id < 1:
         raise ValueError("A restore result needs the request ID it belongs to.")
@@ -322,8 +333,9 @@ def restore_result(dev):
 
 @api.post("/command-result")
 @agent_required
+@idempotent
 def command_result(dev):
-    b = _body()
+    b = payloads.strict(_body(), payloads.COMMAND_RESULT, "command result")
     cmd_id = b.get("command_id")
     output = str(b.get("output", ""))
     if type(cmd_id) is not int or cmd_id < 1:
@@ -339,6 +351,7 @@ def command_result(dev):
 
 @api.post("/events")
 @agent_required
+@idempotent
 def events(dev):
     items = _body().get("events", [])
     if (
@@ -347,6 +360,10 @@ def events(dev):
         or any(not isinstance(e, dict) for e in items)
     ):
         return jsonify(error="events must be an array of at most 200 objects"), 400
+    try:
+        payloads.strict_all(items, payloads.FILE_EVENT, "file event")
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
     prepared = []
     allowed_windows_ids = {4656, 4660, 4663, 5145}
     for e in items:
@@ -499,12 +516,13 @@ def events(dev):
 
 @api.post("/signal")
 @agent_required
+@idempotent
 def signal(dev):
     """One signal from the agent: a deleted shadow copy, a high-entropy file, a renamed file."""
     from . import signals
 
     try:
-        result = signals.record(dev["hostname"], _body())
+        result = signals.record(dev["hostname"], payloads.strict(_body(), payloads.SIGNAL, "signal"))
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(result)
@@ -512,6 +530,7 @@ def signal(dev):
 
 @api.post("/removable")
 @agent_required
+@idempotent
 def removable_media(dev):
     """The agent reports a removable volume it can see. The console decides if that is news."""
     from . import removable
@@ -525,8 +544,9 @@ def removable_media(dev):
 
 @api.post("/probe")
 @agent_required
+@idempotent
 def probe(dev):
-    b = _body()
+    b = payloads.strict(_body(), payloads.PROBE, "probe")
     folder, result = str(b.get("folder", "")), b.get("result")
     if result not in (
         "review_required",
@@ -543,6 +563,7 @@ def probe(dev):
 
 @api.post("/recovery-events")
 @agent_required
+@idempotent
 def recovery_events(dev):
     from .recovery import ingest
 
@@ -551,6 +572,7 @@ def recovery_events(dev):
 
 @api.post("/usage")
 @agent_required
+@idempotent
 def usage_scan(dev):
     from .usage import ingest
 
@@ -559,6 +581,7 @@ def usage_scan(dev):
 
 @api.post("/recovery-status")
 @agent_required
+@idempotent
 def recovery_status(dev):
     from .recovery import ingest_status
 

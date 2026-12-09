@@ -11,7 +11,7 @@ import io
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from . import audit, db, refusals
+from . import audit, db, refusals, spreadsheets
 
 MAX_ROWS = 50000
 DEFAULT_ROWS = 5000
@@ -85,8 +85,7 @@ def rows(filters_):
 
 def _text(value):
     """A spreadsheet must treat metadata as text, never as a formula."""
-    text = str(value if value is not None else "")
-    return "'" + text if text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")) else text
+    return spreadsheets.cell(value)
 
 
 def csv_text(records):

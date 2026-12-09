@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from flask import current_app, g, jsonify, request
 
-from . import audit, db, signals
+from . import approvals, audit, db, payloads, signals
 
 
 def _threshold():
@@ -26,6 +26,8 @@ KINDS = {
 def validate_event(value):
     if not isinstance(value, dict):
         raise ValueError("Each recovery event must be an object.")
+    # An allow-list, not a filter: a field nobody defined is refused so it cannot travel unnoticed.
+    payloads.strict(value, payloads.RECOVERY_EVENT, "recovery event")
     event_id = value.get("eventId", "")
     if not isinstance(event_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", event_id):
         raise ValueError("Invalid recovery event ID.")
@@ -250,6 +252,15 @@ def approve_purge(payload, actor):
             "VALUES (?,?,?,?,?,?,?,'approved')",
             (key, audit.now(), target["id"], path, reason, actor, expires),
         )
+        # The same grant is a one-use approval: the request ID is the grant key, so consumption is
+        # decided by one state machine and a second apply of the same grant cannot win a race.
+        approvals.request_approval(
+            "purge",
+            {"device": device, "path": path, "minutes": minutes},
+            actor,
+            request_id=key,
+            minutes=minutes,
+        )
         audit.log(actor, "recovery.purge.approve", f"{device}:{path}", f"{minutes}m")
     return jsonify(grant_key=key, expires_at=expires), 201
 
@@ -260,12 +271,28 @@ def revoke_purge(grant_key, actor):
     with db.transaction():
         if not db.q("UPDATE recovery_purges SET state='revoked' WHERE grant_key=? AND state='approved'", (grant_key,)):
             return jsonify(error="No active grant with that key."), 404
+        try:
+            approvals.revoke(grant_key, actor)
+        except approvals.ApprovalError:
+            # The grant row is the authority for what the device may apply; the approval is the
+            # record that it was revoked. A grant without one (an older row) still revokes.
+            pass
         audit.log(actor, "recovery.purge.revoke", grant_key)
     return jsonify(ok=True)
 
 
 def _mark_applied(grant_key, device_id):
+    """The agent reported the delete. Consume the approval, then record it on the grant.
+
+    The conditional UPDATE on the approval is what makes two simultaneous reports of the same
+    grant produce one application: the second consume finds the approval already used.
+    """
+    try:
+        approvals.consume(grant_key, f"agent:{device_id}")
+    except approvals.ApprovalError:
+        return False
     db.q(
         "UPDATE recovery_purges SET state='applied',applied_at=? WHERE grant_key=? AND device_id=? AND state='approved'",
         (audit.now(), grant_key, device_id),
     )
+    return True
